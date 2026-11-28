@@ -92,8 +92,8 @@ quick and steady.
 | | Step | Who | Done when |
 |---|---|---|---|
 | ✅ | **5.1** Answer the questions above | 🧑 You | Answers written here |
-| ⬜ | **5.2** GitHub Actions: Ruff and pytest (with a Postgres service), the web checks and JS tests, and the browser checks (compose up, seed, `make e2e`). The iOS tests stay local for now (macOS runners cost more) | 🤖 Claude | A push shows green checks; a broken test shows red |
-| ⬜ | **5.3** Cheaper Argon2 settings for tests only | 🤖 Claude | `make test` under 10 seconds, run after run |
+| ⬜ | **5.2** GitHub Actions (`.github/workflows/prod-checks.yml`): the stack in Docker as on a Mac, then Ruff, the web checks and JS tests, pytest, and the browser checks (seed, `make e2e`). The iOS tests stay local for now (macOS runners cost more). *Written; proven by the first push* | 🤖 Claude | A push shows green checks; a broken test shows red |
+| ✅ | **5.3** Cheaper Argon2 settings for tests only (`tests/conftest.py`): 78 tests in about 1.2 seconds, three runs in a row | 🤖 Claude | `make test` under 10 seconds, run after run |
 | ⏸️ | **5.4** Later (Question 3): move the prototype into `prototype/`, with its own checks, Playwright tests, and cloudflare-deploy.md updated | 🤖 Claude | Its `npm run check` and tests pass from the new folder |
 | ⬜ | **5.5** Review and commit | 🧑 You | Committed; CI green |
 
@@ -108,14 +108,124 @@ log.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **6.1** Design note (added here): tables (`invites`, `join_requests`, `audit_log`), endpoints (create and edit a group, invite links that expire, join, ask to join, leave, change roles, remove someone), and the web and iOS screens they replace | 🤖 Claude | Note written |
-| ⬜ | **6.2** Read the note and approve or adjust it | 🧑 You | Approved |
+| ✅ | **6.1** Design note (below): tables (`invites`, `join_requests`, `audit_log`), endpoints (create and edit a group, invite links that expire, join, ask to join, leave, change roles, remove someone), and the web and iOS screens they replace | 🤖 Claude | Note written |
+| ✅ | **6.2** Read the note and approve or adjust it | 🧑 You | Approved |
 | ⬜ | **6.3** Migrations, models, endpoints, with the permission checks from `shared/permissions.json` (`editDetails`, `manageMembers`) and an allowed and a denied test for each | 🤖 Claude | `make test` passes |
 | ⬜ | **6.4** Audit log for role changes, ownership transfer, removing members, and deleting a group | 🤖 Claude | Tests show the rows |
 | ⬜ | **6.5** Web server mode: New group, the group's Members and Roles settings, and the invite page (`#join-<code>`) use the API | 🤖 Claude | A browser check: make, invite, join, promote |
 | ⬜ | **6.6** iOS: New group, Members (with roles), share an invite link, and open one (a `threeden://` link until there's a domain) | 🤖 Claude | Builds; tests pass |
 | ⬜ | **6.7** Try it: make a group as Tony on the web, invite Leo, join on the phone, make him an admin | 🧑 You | Works |
 | ⬜ | **6.8** Review and commit | 🧑 You | Committed |
+
+### Design note for Cycle 6 (step 6.1)
+
+**The rules come from the prototype**, so the web looks and behaves as it
+does now. The prototype doesn't enforce them (the UI just hides buttons);
+the server does.
+
+How people join is the prototype's `space.joining`, separate from who can
+see the group (`visibility`):
+
+| `joining` | Means | Who sees the invite link |
+|---|---|---|
+| `open` | Anyone can join, right away (public groups) | Admins |
+| `request` | People ask; an admin says yes | Admins |
+| `invite` (default for new groups) | Any member can share the invite link | Every member |
+| `admins` | Only admins bring people in | Admins |
+
+Whatever the setting, a live invite link lets its holder join, so an admin
+controls a link by making a new one or turning it off. Admins and the
+owner are "admin or above" below; `manageMembers` and `editDetails` are
+permissions from `shared/permissions.json`, which a group can change.
+
+**Tables (migration 0004)**
+
+- `spaces` gains `joining` (default `invite`) and `invite_expiry` (`never`,
+  `1d`, `7d`, `30d`; the prototype's Security tab setting, default `30d`).
+  Seeded: Juniper is private and invite only; Mutual Aid is public, ask to
+  join.
+- `invites`: `id`, `space_id`, `code` (12 random letters and digits, unique),
+  `created_by`, `created_at`, `expires_at` (empty for never), `revoked_at`.
+  One live link per group (a partial unique index). A new group gets one;
+  so does switching to `invite`.
+- `join_requests`: `space_id`, `account_id` (together the key), `created_at`.
+  Accepting makes a membership and deletes the request; declining or
+  withdrawing deletes it.
+- `audit_log`: `id`, `space_id` and `space_name` (kept after a group is
+  deleted, so no foreign key), `actor_id`, `action`, `target_id`, `details`
+  (`jsonb`: from and to), `created_at`. Actions: `role_changed`,
+  `ownership_transferred`, `member_removed`, `group_deleted`,
+  `permission_changed`, `access_changed` (visibility, joining, invite
+  expiry), `invite_link_reset`, `invite_link_turned_off`. Joining and
+  leaving aren't audited (the member list shows them).
+
+**Endpoints** (under `/api/v1`; each gets an allowed and a refused test)
+
+| Endpoint | Does | Who |
+|---|---|---|
+| `POST /spaces` | Make a group (name, description, visibility, joining); you're its owner | Anyone signed in |
+| `GET /spaces/{id}` | One group, with your role (none if you're not in it), its joining, and its permission changes | Members; anyone for a public group; 404 otherwise |
+| `PATCH /spaces/{id}` | Name, description, visibility, joining, invite expiry; with `version` (409 if someone saved first) | `editDetails` |
+| `PATCH /spaces/{id}` with `permissions` | The Roles tab's table | Admin or above |
+| `DELETE /spaces/{id}` | Delete the group, its events, and its members' places in it | The owner |
+| `GET /spaces/{id}/invite` | The live link (`code`, `expires_at`), or none | The table above |
+| `POST /spaces/{id}/invite` | A new link (the old one stops working) | Admin or above (`manageMembers`) |
+| `DELETE /spaces/{id}/invite` | Turn the link off | Same |
+| `GET /invites/{code}` | What the link is for: group name, description, member count, who made the link, when it expires, whether you're in already | Anyone, even signed out (rate limited); 404 if it's wrong, expired, or off |
+| `POST /invites/{code}/accept` | Join as a member (already in: nothing changes) | Anyone signed in |
+| `POST /spaces/{id}/join` | `open`: join; `request`: ask | Public groups only (private: 404); 403 for `invite` and `admins` |
+| `DELETE /spaces/{id}/join` | Take back your request | You |
+| `GET /spaces/{id}/join-requests` | Who's asking | `manageMembers` |
+| `POST /spaces/{id}/join-requests/{account}/accept`, `DELETE /spaces/{id}/join-requests/{account}` | Say yes, or no | `manageMembers` |
+| `PATCH /spaces/{id}/members/{account}` | Make someone an admin or a member | Admin or above; never the owner, never yourself (the prototype's `canManageMember`) |
+| `DELETE /spaces/{id}/members/{account}` | Remove someone; or, for yourself, leave | Others: `manageMembers`, never the owner, and a member can't remove an admin. Yourself: anyone but the owner (409: "Make someone else the owner first, or delete the group") |
+| `POST /spaces/{id}/owner` | Hand the group to another member; you become an admin | The owner |
+| `GET /spaces/{id}/audit` | The last 100 changes, newest first | Admin or above |
+
+Refusals are the usual `{"detail": "…"}` sentences. The invite code is
+shown to people, so it's stored as it is; it's 12 characters from 31 (about
+60 bits), and guesses are rate limited per address.
+
+**The web, in server groups** (each place calls the API, then syncs; demo
+mode and local groups are unchanged):
+
+- **New group** (`#new-group`), signed in to the server: makes it on the
+  server and opens it. Its homepage gets the server copy's modules (Up next,
+  Events, Calendar); anything else added stays in the browser, as the
+  header says.
+- **Settings › General** (name, description, who can see it, how people
+  join) and **Security** (invite expiry) save through `PATCH`; **Roles**
+  (the permission table) too.
+- **Settings › Members**: the invite link from the server (Copy, QR code,
+  New link, Turn off), join requests (Accept, Decline), and role changes
+  and removals on Save. The "add by username" form is hidden for server
+  groups for now, since adding someone without asking them should wait for
+  notifications (Cycle 9); the link is the way in.
+- **Leave, Transfer ownership, Delete** go to the API. The prototype's Undo
+  isn't offered for server groups; a confirm step is, instead.
+- **`#join-<code>`**: a code that isn't a local group's is looked up on the
+  server. Signed out, it asks you to sign in or sign up first, then comes
+  back to the invite.
+- **Public groups you're not in**: opening one's link (`#<group id>`) shows
+  it, with **Join** or **Ask to join**.
+- **History**: Settings › Members shows the audit log to admins and the
+  owner ("Maya made Leo an admin · 2 min ago").
+
+**iOS**
+
+- **Groups tab**: **+** makes a group (name, description, private or
+  public); **Join with a link** takes a pasted invite link or code.
+- **A group's page**: a **Members** screen (roles; make admin or member,
+  remove; join requests to accept or decline), **Invite** (the system share
+  sheet with the web link, so it works for people without the app), and
+  **Leave**; for the owner, **Hand over** and **Delete**.
+- **Opening a link**: `threeden://join/<code>` opens the app's invite screen
+  (universal links need a domain, Cycle 8). A web invite link pasted into
+  **Join with a link** works too.
+
+**Not in this cycle**: inviting someone by username (it needs notifications,
+Cycle 9), child accounts' parent approval (the prototype's `childRequests`),
+and Undo for leaving.
 
 ## Cycle 7: Making and editing events
 

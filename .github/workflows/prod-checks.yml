@@ -1,0 +1,56 @@
+# The production code's checks (prod/), on every push and pull request: the
+# same make targets as on a Mac (docs/development_setup.md §9), in Docker.
+# The iOS tests stay local for now (macOS runners cost more).
+name: prod checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: prod
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up the stack
+        run: |
+          cp .env.example .env
+          # The containers run as their own users; let them write caches
+          # (pytest, Ruff, node_modules) into the checked-out folders.
+          chmod -R a+w server web
+          make build
+          docker compose up -d --wait
+          make migrate
+
+      - name: Ruff (server)
+        run: make check-server
+
+      - name: ESLint, TypeScript, and JS tests (web)
+        run: make check-web
+
+      # Includes test_openapi.py: shared/openapi.json matches the code.
+      - name: pytest (server)
+        run: make test
+
+      - name: Browser checks (web)
+        run: |
+          make seed
+          make e2e
+
+      - name: The API's logs, if something failed
+        if: failure()
+        run: docker compose logs api web

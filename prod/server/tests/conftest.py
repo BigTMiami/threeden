@@ -13,12 +13,16 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import passwords
 from app.core import ratelimit
 from app.core.db import Base, get_db
 from app.core.settings import get_settings
 from app.main import app
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
+
+# Real Argon2 takes about 50 ms a hash (much more on a busy Docker VM).
+passwords.use_cheapest_settings()
 
 
 def _test_url() -> str:

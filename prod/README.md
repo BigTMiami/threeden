@@ -61,3 +61,6 @@ server in a later cycle, the same way: the API first, then a copy in
 | `make check` | Ruff for `server/`; ESLint, TypeScript, and the JS tests for `web/` |
 | `make e2e` | the web app in Chromium: accounts (`web_auth.py`), groups and RSVPs (`web_events.py`) |
 | `make ios-test` | the iOS unit tests (a fake server; no stack needed) |
+
+GitHub Actions (`.github/workflows/prod-checks.yml`) runs all of these but
+the iOS tests on every push to `main` and every pull request.

@@ -1,6 +1,6 @@
 """Argon2id password hashing (argon2-cffi's defaults, which follow RFC 9106)."""
 
-from argon2 import PasswordHasher
+from argon2 import PasswordHasher, profiles
 from argon2.exceptions import InvalidHashError, VerificationError
 
 _hasher = PasswordHasher()
@@ -8,6 +8,14 @@ _hasher = PasswordHasher()
 # Checked against when there's no such account, so a wrong username takes as
 # long as a wrong password and doesn't reveal which accounts exist.
 _DUMMY_HASH = _hasher.hash("not a real password")
+
+
+def use_cheapest_settings() -> None:
+    """For tests only: Argon2's cheapest settings, so the tests spend their time
+    on what they check rather than on hashing (tests/conftest.py)."""
+    global _hasher, _DUMMY_HASH
+    _hasher = PasswordHasher.from_parameters(profiles.CHEAPEST)
+    _DUMMY_HASH = _hasher.hash("not a real password")
 
 
 def hash_password(password: str) -> str:

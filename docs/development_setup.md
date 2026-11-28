@@ -285,7 +285,9 @@ After `make up`, the API takes about 10 seconds to start (Caddy answers
   `GET /api/v1/me/sessions` and `DELETE /api/v1/me/sessions/{id}` (your
   devices). Try them at `/api/docs`.
 - Passwords are hashed with Argon2id. A session is a random token; the
-  database keeps only its SHA-256, with the device name and last use.
+  database keeps only its SHA-256, with the device name and last use. The
+  tests switch Argon2 to its cheapest settings (`tests/conftest.py`), so
+  `make test` takes a second or two.
 - The web gets the token as an httpOnly cookie (`threeden_session`,
   SameSite=Lax, Secure outside development); apps send `"client": "ios"` and
   get it in the answer, then send `Authorization: Bearer …`.
@@ -390,7 +392,16 @@ flowchart LR
 ```
 
 Images are built once in CI and the server only pulls them, so what runs
-there is exactly what was tested. Details come in a later plan.
+there is exactly what was tested. Details come with the testing server
+(dev_plan_2.md, Cycle 8).
+
+**Checks on every push (Cycle 5):** `.github/workflows/prod-checks.yml` runs
+on GitHub for every push to `main` and every pull request: it starts the
+stack from `.env.example`, then runs `make check-server`, `make check-web`,
+`make test`, `make seed`, and `make e2e`, the same commands as on your Mac.
+The results are on the repository's **Actions** tab, and as a ✓ or ✗ next to
+each commit. The iOS tests aren't in it (macOS runners cost more); run
+`make ios-test` locally.
 
 ## 8. The iOS project
 
@@ -483,8 +494,9 @@ there is exactly what was tested. Details come in a later plan.
   | `make ios-build` | build the app for the Simulator |
   | `make ios-test` | iOS unit tests in the Simulator |
 
-- **Which version is running:** `prod/shared/version.json` (0.4.x is
-  Cycle 4) is shown in the web app's footer ("3den 0.4.1"; both versions if
+- **Which version is running:** `prod/shared/version.json` (the middle
+  number is the cycle: 0.6.x is Cycle 6) is shown in the web app's footer
+  ("3den 0.6.0"; both versions if
   the web and server differ), in `/api/health`, and in the iOS app (on the
   sign-in screen and in Me → This app, with the time it was built and the
   server's version). Caddy tells browsers to check for changed files on every
@@ -517,7 +529,7 @@ make migrate         # if anything new came in
 make logs            # watch the API while you work
 # … work …
 make test
-git commit / git push
+git commit / git push   # then check the ✓ on GitHub (Actions tab)
 make down            # when you're done for the day (optional)
 ```
 
