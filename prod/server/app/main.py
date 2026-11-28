@@ -6,15 +6,18 @@ from fastapi.routing import APIRoute
 from app import health
 from app.accounts import routes as me
 from app.auth import routes as auth
+from app.core import ratelimit
 from app.core.openapi import simplify_optionals
 from app.core.origin import OriginCheckMiddleware
 from app.core.settings import get_settings
 from app.core.version import VERSION
 from app.events import routes as events
 from app.hello import routes as hello
+from app.spaces import joining, manage
 from app.spaces import routes as spaces
 
 settings = get_settings()
+ratelimit.RateLimiter.scale = settings.rate_limit_scale
 
 
 def operation_id(route: APIRoute) -> str:
@@ -52,4 +55,6 @@ app.include_router(hello.router)
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(spaces.router)
+app.include_router(manage.router)
+app.include_router(joining.router)
 app.include_router(events.router)

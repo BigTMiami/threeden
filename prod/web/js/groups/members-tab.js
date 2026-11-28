@@ -19,6 +19,11 @@
  *   - "Add and remove members" decides who sees Add and Remove
  *   - admins and the owner change roles; nobody changes the owner's role
  *     (the owner hands the group on in General → Transfer ownership)
+ *
+ * A group on the 3den server (`space.server`, Cycle 6): the invite link,
+ * join requests, roles and removals go through js/api/groups-api.js, the
+ * link is the way in (adding by username waits for notifications), and
+ * admins see the group's history (the server's audit log).
  */
 
 import { joiningOf } from '../state/group-access.js';
@@ -27,7 +32,7 @@ import { icon } from '../ui/icons.js';
 import { avatar } from '../ui/avatar.js';
 import { showToast } from '../ui/toast.js';
 import { getSpaceMembers, getMember } from '../state/store.js';
-import { ROLES, roleOf, roleLabel, can, canManageMember } from '../state/permissions.js';
+import { ROLES, roleOf, roleLabel, can, canManageMember, canManageRoles } from '../state/permissions.js';
 import { getAccounts, findAccountByLogin } from '../state/accounts.js';
 import { renderMemberImport } from './member-import.js';
 import {
@@ -36,6 +41,9 @@ import {
 import { section, lockedNote } from './settings-page.js';
 import { getDraft, setDraft } from './settings-drafts.js';
 import { openInviteQr } from './invite-qr.js';
+import {
+  answerServerJoinRequest, newServerInviteLink, turnOffServerInviteLink, serverGroupHistory,
+} from '../api/groups-api.js';
 
 /** Owners first, then admins, then members; A–Z within each. */
 const ROLE_ORDER = { owner: 0, admin: 1, member: 2 };
@@ -57,6 +65,14 @@ export function renderMembersTab(space, me, redraw, onDraftChange) {
   const inviteOnly = joiningOf(space) === 'invite';
   // The invite link sits in the Add people (or Invite people) box.
   const linkBlock = canInvite(space, me.id) ? renderInviteLink(space, me, canAddRemove, redraw) : null;
+  if (space.server) {
+    return [
+      canAddRemove ? renderJoinRequests(space, redraw) : null,
+      linkBlock ? section('Add people', 'Share the invite link: whoever opens it can join. (Adding people by username comes later.)', linkBlock) : null,
+      renderMemberList(space, me, members, canAddRemove, redraw, onDraftChange),
+      canManageRoles(space, me.id) ? renderHistory(space) : null,
+    ];
+  }
   const addBox = canAddRemove && !inviteOnly ? renderAddForm(space, redraw, linkBlock)
     : inviteOnly && canInvite(space, me.id) ? renderInviteForm(space, me, redraw, linkBlock)
       : linkBlock ? section('Add people', null, linkBlock) : null;
@@ -66,6 +82,28 @@ export function renderMembersTab(space, me, redraw, onDraftChange) {
     canInvite(space, me.id) ? renderMemberImport(space, me, redraw) : null,
     renderMemberList(space, me, members, canAddRemove, redraw, onDraftChange),
   ];
+}
+
+/** A server group's history: role changes, removals, settings (newest first). */
+function renderHistory(space) {
+  const list = h('ul', { class: 'group-history' }, h('li', { class: 'settings-field__hint' }, 'Loading…'));
+  serverGroupHistory(space).then((entries) => {
+    if (!entries) { list.replaceChildren(h('li', { class: 'settings-field__hint' }, 'Couldn’t load the history.')); return; }
+    list.replaceChildren(...(entries.length ? entries.slice(0, 20).map((entry) => h('li', { class: 'group-history__entry' },
+      h('span', {}, entry.text),
+      h('time', { class: 'group-history__when', datetime: entry.created_at }, whenText(entry.created_at))))
+      : [h('li', { class: 'settings-field__hint' }, 'Nothing yet. Role changes, removals, and changes to who can join show up here.')]));
+  });
+  return section('History', 'Who changed roles, removed someone, or changed how people join. Only admins and the owner see this.', list);
+}
+
+/** "just now", "5 min ago", "3 h ago", or "Nov 26". */
+function whenText(iso) {
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /** The members, with a search box, 50 at a time. */
@@ -127,12 +165,19 @@ function renderJoinRequests(space, redraw) {
       h('button', {
         type: 'button',
         class: 'button button--small button--primary',
-        onClick: () => { addMember(space.id, member.id); showToast(`${member.name} joined ${space.name}.`); redraw(); },
+        onClick: async () => {
+          if (space.server) { if (!(await answerServerJoinRequest(space, member.id, true))) return; } else addMember(space.id, member.id);
+          showToast(`${member.name} joined ${space.name}.`);
+          redraw();
+        },
       }, 'Accept'),
       h('button', {
         type: 'button',
         class: 'link-button link-button--danger',
-        onClick: () => { declineJoinRequest(space.id, member.id); redraw(); },
+        onClick: async () => {
+          if (space.server) await answerServerJoinRequest(space, member.id, false); else declineJoinRequest(space.id, member.id);
+          redraw();
+        },
       }, 'Decline'),
     ))));
 }
@@ -233,14 +278,21 @@ function renderInviteLink(space, me, isAdmin, redraw) {
       link || isAdmin
         ? h('button', {
             type: 'button', class: 'button button--small invite-link-block__reveal',
-            onClick: () => { if (!link) resetInviteLink(space.id); shownLinks.add(space.id); redraw(); },
+            onClick: async () => {
+              if (!link) {
+                if (space.server) { if (!(await newServerInviteLink(space))) return; } else resetInviteLink(space.id);
+              }
+              shownLinks.add(space.id);
+              redraw();
+            },
           }, icon('link', 14), ' Invite link')
-        : h('p', { class: 'settings-field__hint' }, 'There’s no invite link yet. An admin can make one.'));
+        : h('p', { class: 'settings-field__hint' }, space.server ? 'There’s no working invite link (it may have expired). An admin can make a new one.' : 'There’s no invite link yet. An admin can make one.'));
   }
   const field = h('input', { type: 'text', class: 'input invite-link__field', value: link, readonly: true, 'aria-label': 'Invite link', onFocus: (event) => event.target.select() });
   return block(
     h('h3', { class: 'invite-link-block__title' }, icon('link', 13), ' Invite link'),
-    h('p', { class: 'settings-field__hint' }, 'Anyone who opens this link can join the group, so share it only with people you want in.'),
+    h('p', { class: 'settings-field__hint' }, 'Anyone who opens this link can join the group, so share it only with people you want in.',
+      space.inviteExpiresAt ? ` It works until ${new Date(space.inviteExpiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.` : ''),
     h('div', { class: 'form-row invite-link' },
       field,
       h('button', { type: 'button', class: 'button button--primary', onClick: copy }, 'Copy'),
@@ -248,11 +300,20 @@ function renderInviteLink(space, me, isAdmin, redraw) {
       h('button', { type: 'button', class: 'button', onClick: () => openInviteQr(space, link) }, 'QR code'),
       isAdmin ? h('button', {
         type: 'button', class: 'button', title: 'The old link stops working',
-        onClick: () => { resetInviteLink(space.id); showToast('Made a new link. The old one no longer works.'); redraw(); },
+        onClick: async () => {
+          if (space.server) { if (!(await newServerInviteLink(space))) return; } else resetInviteLink(space.id);
+          showToast('Made a new link. The old one no longer works.');
+          redraw();
+        },
       }, 'New link') : null,
       isAdmin ? h('button', {
         type: 'button', class: 'link-button link-button--danger',
-        onClick: () => { turnOffInviteLink(space.id); shownLinks.delete(space.id); showToast('Invite link turned off.'); redraw(); },
+        onClick: async () => {
+          if (space.server) { if (!(await turnOffServerInviteLink(space))) return; } else turnOffInviteLink(space.id);
+          shownLinks.delete(space.id);
+          showToast('Invite link turned off.');
+          redraw();
+        },
       }, 'Turn off') : null));
 }
 

@@ -24,6 +24,7 @@
  * shows for people whose role allows it (js/state/permissions.js).
  */
 
+import { joinServerGroup, withdrawServerRequest } from '../api/groups-api.js';
 import { renderBlogQuestion } from '../groups/blog-choice.js';
 import { passkeyNeededIn, groupSecurity } from '../state/security.js';
 import { isChild, isWaitingFor } from '../state/children.js';
@@ -143,8 +144,8 @@ export function renderSpaceHeader() {
           blogAbout ? [' · ', blogAbout.toggle] : null),
         // A blog keeps its header to the name and one line; the rest opens under "About".
         blogEditing ? aboutInPlace(space) : blogAbout ? blogAbout.panel : space.description ? h('p', { class: 'space-header__description' }, space.description) : null,
-        // A group from the 3den server (js/api/sync.js): only its events and RSVPs are saved there so far.
-        space.server ? h('p', { class: 'space-header__server-note' }, icon('info', 13), ' Events and RSVPs are saved on the 3den server. Anything else you change here stays in this browser for now.') : null,
+        // A group from the 3den server (js/api/sync.js): its members, settings, events, and RSVPs are saved there so far.
+        space.server && isMine ? h('p', { class: 'space-header__server-note' }, icon('info', 13), ' Members, settings, events, and RSVPs are saved on the 3den server. Anything else you change here (modules, the look) stays in this browser for now.') : null,
         // Organizers: one quiet line when something needs a nudge (health-tab.js).
         space.kind === 'group' && !editMode && canManageRoles(space, me.id) && !isPreviewing(space.id) ? healthNudge(space, me) : null,
       ),
@@ -283,6 +284,7 @@ function renderBlogAbout(space, me) {
  * Following (next to this) works either way.
  */
 function renderJoinButton(space, me) {
+  if (space.server) return renderServerJoinButton(space, me);
   if ((space.invites ?? []).some((i) => i.memberId === me.id)) {
     return h('button', {
       type: 'button',
@@ -320,6 +322,28 @@ function renderJoinButton(space, me) {
       else { showToast(`Asked to join ${space.name}. Its admins will see your request.`); renderSpaceHeader(); }
     },
   }, icon('plus', 16), isChild(me.id) ? ' Ask a parent to join' : open ? ' Join group' : ' Ask to join');
+}
+
+/** The same, for a public group on the 3den server (js/api/groups-api.js). */
+function renderServerJoinButton(space, me) {
+  if (space.serverRequested) {
+    return h('span', { class: 'space-header__friend' },
+      h('span', { class: 'space-header__friend-state' }, icon('check', 14), ' Asked to join'),
+      h('button', { type: 'button', class: 'link-button', onClick: async () => { if (await withdrawServerRequest(space)) renderSpaceHeader(); } }, 'Cancel'));
+  }
+  const joining = joiningOf(space);
+  if (joining === 'invite' || joining === 'admins') return null;
+  const open = joining === 'open';
+  return h('button', {
+    type: 'button',
+    class: 'button button--primary',
+    onClick: async () => {
+      if (requireAccount({ reason: `to ${open ? 'join' : 'ask to join'} ${space.name}`, action: open ? 'join' : 'ask to join', arrival: { source: 'group', spaceId: space.id }, then: () => {} })) return;
+      const result = await joinServerGroup(space);
+      if (result === 'joined') { showToast(`You joined ${space.name}.`); goTo(spaceHref(space.id)); }
+      else if (result === 'requested') { showToast(`Asked to join ${space.name}. Its admins will see your request.`); renderSpaceHeader(); }
+    },
+  }, icon('plus', 16), open ? ' Join group' : ' Ask to join');
 }
 
 /**
@@ -731,7 +755,8 @@ function describeSpace(space, me) {
   }
   // Groups: how many people, and followers once there are some. Who can see
   // it is the icon; how to join is the button (or nothing); your role is in Settings.
-  const count = getSpaceMembers(space).length;
+  // A server group you're visiting has no member list here, just the server's count.
+  const count = space.serverVisit && space.serverMemberCount !== undefined ? space.serverMemberCount : getSpaceMembers(space).length;
   const followers = followerCount({ kind: 'space', id: space.id });
   const label = `${count} ${count === 1 ? 'member' : 'members'}`;
   // Members can open the directory (directory-page.js) from the count.

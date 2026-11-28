@@ -14,6 +14,7 @@ import sys
 import time
 
 from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 BASE = os.environ.get("BASE_URL", "http://web:8080")
 SCREENSHOTS = os.environ.get("SCREENSHOTS")  # a folder, to keep screenshots
@@ -23,6 +24,16 @@ DEMO_ACCOUNT = ".auth__demo:not(.auth__preview-new) .auth__demo-account"
 SIGN_OUT = {"name": "Sign out", "exact": True}
 
 results: list[bool] = []
+sent: list[str] = []  # the sign-up and sign-in requests' usernames, to explain a failure
+
+
+def watch_auth_requests(page: Page) -> None:
+    def note(request) -> None:
+        if "/api/v1/auth/sign" in request.url and request.post_data:
+            body = request.post_data_json or {}
+            sent.append(f"{request.url.rsplit('/', 1)[1]} as {body.get('username') or body.get('login')}")
+
+    page.on("request", note)
 
 
 def check(name: str, ok: bool, extra: str = "") -> None:
@@ -47,17 +58,40 @@ def screenshot(page: Page, name: str) -> None:
         page.screenshot(path=f"{SCREENSHOTS}/{name}.png")
 
 
+def settle(page: Page) -> None:
+    """Wait until the page has stopped loading, so a late redraw can't empty a form."""
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+
+
 def form_error(page: Page) -> str:
-    page.wait_for_function("document.querySelector('.auth .form-error').textContent.length > 0")
-    return page.inner_text(".auth .form-error")
+    """The form's error line once it says something; if it never does, what happened instead."""
+    try:
+        page.wait_for_function(
+            "document.querySelector('.auth .form-error')?.textContent.length > 0", timeout=10000
+        )
+        return page.inner_text(".auth .form-error")
+    except PlaywrightTimeout:
+        state = "signed in" if not signed_out(page) else "still signed out"
+        return f"no error shown after 10 s; {state}; at {page.url}; sent {sent[-1:] or 'nothing'}"
 
 
 def fill_sign_up(page: Page, name: str, username: str, email: str) -> None:
-    page.fill("input[aria-label='Your name']", name)
-    page.fill("input[aria-label='Username']", username)
-    page.fill("input[aria-label='Email']", email)
-    page.fill("input[aria-label='Password']", PASSWORD)
+    settle(page)
+    fields = {"Your name": name, "Username": username, "Email": email, "Password": PASSWORD}
+    for label, value in fields.items():
+        page.fill(f"input[aria-label='{label}']", value)
+    # Each field still holds what was typed (nothing redrew the form or rewrote the username).
+    typed = {label: page.input_value(f"input[aria-label='{label}']") for label in fields}
+    if typed != fields:
+        print(f"  (the form changed while it was filled in: {typed}; filling it again)")
+        for label, value in fields.items():
+            page.fill(f"input[aria-label='{label}']", value)
     page.click("form.auth__form button[type=submit]")
+
+
+def me_username(page: Page) -> str | None:
+    return page.evaluate("fetch('/api/v1/me').then(r => r.ok ? r.json() : null).then(a => a?.username ?? null)")
 
 
 def switch_mode(page: Page, link: str) -> None:
@@ -77,6 +111,7 @@ def sign_out_from_account_page(page: Page) -> None:
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(viewport={"width": 1280, "height": 900})
+    watch_auth_requests(page)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     # Script errors only: a 401 from GET /api/v1/me (not signed in) is expected.
@@ -95,10 +130,13 @@ with sync_playwright() as p:
 
     # Create an account
     page.click("a.auth__tab[href='#signup']")
+    page.wait_for_selector("input[aria-label='Your name']")
     fill_sign_up(page, "Web Check", USER, f"{USER}@example.com")
     page.wait_for_function("!document.body.classList.contains('is-signed-out')", timeout=10000)
     check("signed up and in", not signed_out(page))
     check("server session after sign-up", me_status(page) == 200)
+    username = me_username(page)
+    check(f"the account is @{USER}", username == USER, f"it's @{username}; sent {sent}")
     screenshot(page, "2-after-signup")
 
     page.reload()
@@ -107,6 +145,7 @@ with sync_playwright() as p:
 
     # The same username from a second browser tab: the server says it's taken
     other = browser.new_page()
+    watch_auth_requests(other)
     other.goto(f"{BASE}/index.html#signup")
     other.wait_for_selector(".auth")
     fill_sign_up(other, "Someone Else", USER, f"other.{USER}@example.com")
@@ -123,6 +162,7 @@ with sync_playwright() as p:
     # Wrong password, then the right one
     page.goto(f"{BASE}/index.html#signin")
     page.wait_for_selector(".auth")
+    settle(page)
     page.fill("input[autocomplete='username']", USER)
     page.fill("input[aria-label='Password']", "not the password")
     page.click("form.auth__form button[type=submit]")

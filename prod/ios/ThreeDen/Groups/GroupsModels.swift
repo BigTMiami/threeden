@@ -9,12 +9,18 @@ final class GroupsModel {
     private(set) var error: String?
     private(set) var loaded = false
 
+    /// An invite code from a threeden://join/… link, for the tab to open.
+    var pendingCode: String?
+
     let api: EventsAPI
+    /// Your account id, for the Members screen.
+    let meID: String
     /// Called with any error, so a 401 can sign out (SessionModel.handle).
     let onError: @MainActor (APIError) -> Void
 
-    init(api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
+    init(api: EventsAPI, meID: String = "", onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
         self.api = api
+        self.meID = meID.lowercased()
         self.onError = onError
     }
 

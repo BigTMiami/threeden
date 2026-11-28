@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     session_days: int = 90
     # Origins allowed to make changes besides the site's own (comma-separated).
     extra_allowed_origins: str = ""
+    # Multiplies every rate limit (app/core/ratelimit.py). compose.yaml sets 10
+    # for local development; the testing server keeps 1.
+    rate_limit_scale: float = 1.0
 
     @property
     def is_development(self) -> bool:

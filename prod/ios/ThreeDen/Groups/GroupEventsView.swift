@@ -2,16 +2,23 @@ import SwiftUI
 
 /// A group's upcoming events, by day, like the prototype's Upcoming events on
 /// a phone. Events open their page; calendar entries ("Rent due") are listed
-/// but have no page or RSVPs.
+/// but have no page or RSVPs. Members (top right) opens who's in it.
 struct GroupEventsScreen: View {
     @State private var model: GroupEventsModel
     private let api: EventsAPI
+    private let meID: String
     private let onError: @MainActor (APIError) -> Void
+    private let onGone: () -> Void
 
-    init(space: Space, api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void) {
+    init(
+        space: Space, meID: String = "", api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void,
+        onGone: @escaping () -> Void = {}
+    ) {
         _model = State(initialValue: GroupEventsModel(space: space, api: api, onError: onError))
         self.api = api
+        self.meID = meID
         self.onError = onError
+        self.onGone = onGone
     }
 
     var body: some View {
@@ -41,6 +48,15 @@ struct GroupEventsScreen: View {
             }
         }
         .navigationTitle(model.space.name)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink {
+                    MembersScreen(space: model.space, meID: meID, api: api, onError: onError, onGone: onGone)
+                } label: {
+                    Label("Members", systemImage: "person.2")
+                }
+            }
+        }
         .navigationDestination(for: Event.self) { event in
             EventScreen(event: event, api: api, onError: onError) { model.replace($0) }
         }

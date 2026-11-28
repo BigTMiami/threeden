@@ -1,4 +1,4 @@
-"""A simple in-memory rate limit (sliding window), for sign-in and sign-up.
+"""A simple in-memory rate limit (sliding window), for sign-in, sign-up, and invites.
 
 Good for one API process, which is what runs locally and on the first testing
 server. With several workers or servers it moves to Postgres or Redis.
@@ -13,6 +13,10 @@ from fastapi import HTTPException, status
 
 
 class RateLimiter:
+    # Every limit is multiplied by this (settings.rate_limit_scale): 10 in local
+    # development, where the browser checks sign in many times from one address.
+    scale: float = 1.0
+
     def __init__(self, limit: int, window_seconds: int) -> None:
         self.limit = limit
         self.window = window_seconds
@@ -26,7 +30,7 @@ class RateLimiter:
             hits = self._hits[key]
             while hits and hits[0] <= now - self.window:
                 hits.popleft()
-            if len(hits) >= self.limit:
+            if len(hits) >= self.limit * self.scale:
                 retry = math.ceil(hits[0] + self.window - now)
                 minutes = max(1, math.ceil(retry / 60))
                 raise HTTPException(
@@ -47,5 +51,7 @@ class RateLimiter:
 signin_by_ip = RateLimiter(limit=20, window_seconds=15 * 60)
 signin_by_login = RateLimiter(limit=10, window_seconds=15 * 60)
 signup_by_ip = RateLimiter(limit=10, window_seconds=60 * 60)
+# Opening invite links: plenty for people, too few to guess codes.
+invites_by_ip = RateLimiter(limit=60, window_seconds=15 * 60)
 
-ALL = (signin_by_ip, signin_by_login, signup_by_ip)
+ALL = (signin_by_ip, signin_by_login, signup_by_ip, invites_by_ip)

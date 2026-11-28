@@ -10,10 +10,15 @@
  *   syncFromServer()        your groups (GET /v1/me/spaces), their members,
  *                           and their events, copied in as groups marked
  *                           `server: true`, with Up next, Calendar, and
- *                           Upcoming events modules. Called after sign-in
- *                           and on each load.
+ *                           Upcoming events modules; with how people join,
+ *                           the permission table, the invite link and join
+ *                           requests (for those who may see them). Called
+ *                           after sign-in, on each load, and after every
+ *                           change made through js/api/groups-api.js.
  *   fetchServerEvent(id)    one event you have a link to (a public event of a
  *                           group you're not in), for the event page.
+ *   fetchServerGroup(id)    a public group you're not in, opened by link, so
+ *                           its header can offer Join or Ask to join.
  *   forgetServerData()      remove the copies (signing out, switching modes).
  *
  * RSVPs: every RSVP button saves through the store, so one watcher
@@ -25,9 +30,10 @@
  * "m-<account id>", as for your own account (js/state/accounts.js). People
  * copied in for their names are marked `serverPerson`.
  *
- * Anything else changed in a server group (editing an event, adding a
- * module) stays in this browser for now; the group's header says so
- * (js/editor/space-header.js).
+ * Settings, members, roles, invite links and joining go to the server
+ * through js/api/groups-api.js (Cycle 6). Anything else changed in a server
+ * group (editing an event, adding a module, its look) stays in this browser
+ * for now; the group's header says so (js/editor/space-header.js).
  */
 
 import { api, ApiError } from './client.js';
@@ -91,9 +97,10 @@ export function toLocalEvent(e) {
 }
 
 /** Everyone a server reply mentions, for their names and faces. */
-function peopleIn({ members = [], events = [] }) {
+function peopleIn({ members = [], events = [], requests = [] }) {
   const people = new Map();
   for (const m of members) people.set(m.account.id, m.account);
+  for (const r of requests) people.set(r.account.id, r.account);
   for (const e of events) {
     for (const r of e.rsvps) people.set(r.account.id, r.account);
     for (const p of e.invitees) people.set(p.id, p);
@@ -135,6 +142,30 @@ function newGroupCopy(space) {
   };
 }
 
+/**
+ * Bring a copy's settings up to date from the server's group: how people
+ * join, the permission table, invite expiry, the invite link (`invite`: the
+ * server's, or null for none; undefined leaves it), and join requests.
+ * @param {any} copy
+ * @param {any} space
+ * @param {{ invite?: any, requests?: any[] }} [extras]
+ */
+function copySettings(copy, space, { invite, requests } = {}) {
+  Object.assign(copy, {
+    name: space.name, description: space.description, visibility: space.visibility,
+    joining: space.joining, permissions: { ...space.permissions },
+    serverVersion: space.version, serverRequested: space.requested, serverMemberCount: space.member_count,
+    security: { ...copy.security, inviteExpiry: space.invite_expiry },
+  });
+  if (invite !== undefined) {
+    if (invite) Object.assign(copy, { inviteCode: invite.code, inviteExpiresAt: invite.expires_at });
+    else { delete copy.inviteCode; delete copy.inviteExpiresAt; }
+  }
+  if (requests !== undefined) {
+    copy.joinRequests = requests.map((r) => ({ memberId: memberIdOf(r.account.id), at: Date.parse(r.created_at) }));
+  }
+}
+
 /** The calendar module of a group copy, added back if it was removed. */
 function calendarOf(copy) {
   let calendar = copy.modules.find((m) => m.id === calendarIdOf(copy.id));
@@ -149,6 +180,16 @@ function calendarOf(copy) {
 
 let syncing = null;
 
+/** A group's events, from 60 days ago to 180 days ahead. */
+function eventsPath(spaceId) {
+  const from = new Date(Date.now() - PAST_DAYS * DAY_MS).toISOString();
+  const to = new Date(Date.now() + FUTURE_DAYS * DAY_MS).toISOString();
+  return `/v1/spaces/${spaceId}/events?${new URLSearchParams({ from, to })}`;
+}
+
+/** A visitor sees a public group's homepage as one public tab, with its public events. */
+const VISITOR_TABS = [{ id: 'home', name: 'Home', visibility: 'public' }];
+
 /**
  * Copy your groups and their events from the server. Groups you've left
  * disappear; your own changes to a group's layout are kept.
@@ -158,26 +199,28 @@ export function syncFromServer() {
     try {
       const me = getCurrentUser();
       if (!me?.server) return;
-      const from = new Date(Date.now() - PAST_DAYS * DAY_MS).toISOString();
-      const to = new Date(Date.now() + FUTURE_DAYS * DAY_MS).toISOString();
       const spaces = await api('/v1/me/spaces');
       const groups = await Promise.all(spaces.map(async (space) => {
-        const [members, events] = await Promise.all([
+        const [members, events, invite, requests] = await Promise.all([
           api(`/v1/spaces/${space.id}/members`),
-          api(`/v1/spaces/${space.id}/events?${new URLSearchParams({ from, to })}`),
+          api(eventsPath(space.id)),
+          space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invite`).then((r) => r.invite) : null,
+          space.allowed.manage_members ? api(`/v1/spaces/${space.id}/join-requests`) : [],
         ]);
-        return { space, members, events };
+        return { space, members, events, invite, requests };
       }));
       changeState((state) => {
         putPeople(state, groups.flatMap(peopleIn));
         const mine = new Set(spaces.map((s) => s.id));
         // Gone: groups you're no longer in (a public event you opened by link stays until sign-out).
         state.spaces = state.spaces.filter((s) => !s.server || mine.has(s.id) || s.serverVisit);
-        for (const { space, members, events } of groups) {
+        for (const { space, members, events, invite, requests } of groups) {
           let copy = state.spaces.find((s) => s.id === space.id);
           if (!copy) { copy = newGroupCopy(space); state.spaces.push(copy); }
+          copySettings(copy, space, { invite, requests });
+          if (copy.serverVisit) delete copy.tabs; // joined: the members' homepage, not the visitor's
           Object.assign(copy, {
-            name: space.name, description: space.description, visibility: space.visibility, serverVisit: false,
+            serverVisit: false,
             memberIds: members.map((m) => memberIdOf(m.account.id)),
             roles: Object.fromEntries(members.map((m) => [memberIdOf(m.account.id), m.role])),
           });
@@ -220,9 +263,40 @@ export async function fetchServerEvent(eventId) {
   return true;
 }
 
+const groupNotThere = new Set();
+
+/**
+ * Fetch a group that isn't in local data: a public group opened by link.
+ * One you're in brings a full sync. Resolves true if it's now there.
+ * @param {string} spaceId
+ */
+export async function fetchServerGroup(spaceId) {
+  if (!isServerId(spaceId) || groupNotThere.has(spaceId)) return false;
+  let space;
+  try {
+    space = await api(`/v1/spaces/${spaceId}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) groupNotThere.add(spaceId);
+    return false;
+  }
+  if (space.role) { await syncFromServer(); return true; }
+  const events = space.visibility === 'public' ? await api(eventsPath(space.id)).catch(() => []) : [];
+  changeState((state) => {
+    putPeople(state, peopleIn({ events }));
+    let copy = state.spaces.find((s) => s.id === space.id);
+    if (!copy) { copy = { ...newGroupCopy(space), serverVisit: true }; state.spaces.push(copy); }
+    copySettings(copy, space);
+    copy.tabs = VISITOR_TABS.map((tab) => ({ ...tab }));
+    const calendar = calendarOf(copy);
+    calendar.data = { ...calendar.data, events: events.map(toLocalEvent) };
+  }, 'space', 'layout');
+  return true;
+}
+
 /** Remove everything copied from the server (on sign-out, or switching to demo mode). */
 export function forgetServerData() {
   notThere.clear();
+  groupNotThere.clear();
   const state = getState();
   if (!state.spaces.some((s) => s.server) && !state.members.some((m) => m.serverPerson)) return;
   changeState((s) => {

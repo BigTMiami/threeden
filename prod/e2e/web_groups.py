@@ -1,0 +1,190 @@
+"""Browser check of making groups and bringing people in (Cycle 6).
+
+Run with `make e2e` from prod/ (the stack must be up, with `make seed` done).
+Maya makes a group on the web and copies its invite link; Leo opens it and
+joins; Maya makes him an admin, and the group's history says so. Someone
+signed out sees the invite too. Then Maya asks to join Eastside Mutual Aid
+(public, ask to join) and Grace declines. Maya deletes her group at the end,
+so the seeded data is as it was.
+"""
+
+import os
+import re
+import sys
+import time
+
+from playwright.sync_api import Browser, Page, sync_playwright
+
+BASE = os.environ.get("BASE_URL", "http://web:8080")
+PASSWORD = os.environ.get("DEMO_PASSWORD", "password")
+
+results: list[bool] = []
+
+
+def check(name: str, ok: bool, extra: str = "") -> None:
+    results.append(ok)
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({extra})" if extra and not ok else ""))
+
+
+def new_page(browser: Browser, who: str, errors: list[str]) -> Page:
+    page = browser.new_context(viewport={"width": 1280, "height": 900}).new_page()
+    page.on("pageerror", lambda e: errors.append(f"{who}: {e}"))
+    # Expected: 401 before signing in, 403/404 for what someone may not see.
+    page.on(
+        "console",
+        lambda m: m.type == "error"
+        and not re.search(r"status of (401|403|404)", m.text)
+        and errors.append(f"{who}: {m.text}"),
+    )
+    page.on("dialog", lambda d: d.accept())  # "Delete … for everyone?"
+    return page
+
+
+def sign_in(browser: Browser, username: str, errors: list[str]) -> Page:
+    page = new_page(browser, username, errors)
+    page.goto(f"{BASE}/index.html#signin")
+    page.wait_for_selector(".auth")
+    page.fill("input[autocomplete='username']", username)
+    page.fill("input[aria-label='Password']", PASSWORD)
+    page.click("form.auth__form button[type=submit]")
+    page.wait_for_function("!document.body.classList.contains('is-signed-out')", timeout=10000)
+    # A first sign-in in a new browser shows two seconds of "Welcome to 3den",
+    # then the homepage: wait it out, or it takes over the next page opened.
+    page.wait_for_timeout(2600)
+    settle(page)
+    return page
+
+
+def api(page: Page, path: str, method: str = "GET", body: object = None):
+    return page.evaluate(
+        """async ([path, method, body]) => {
+            const r = await fetch('/api/v1' + path, {
+                method, headers: { 'Content-Type': 'application/json' },
+                body: body === null ? undefined : JSON.stringify(body) });
+            return { status: r.status, json: r.status === 204 ? null : await r.json() };
+        }""",
+        [path, method, body],
+    )
+
+
+def settle(page: Page) -> None:
+    """Wait until the page has stopped loading (the first sync redraws it)."""
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(300)
+
+
+def toast(page: Page, text: str) -> bool:
+    try:
+        page.wait_for_selector(f".toast:has-text('{text}')", timeout=8000)
+        return True
+    except Exception:
+        return False
+
+
+SCREENSHOTS = os.environ.get("SCREENSHOTS")  # a folder: on a crash, each page's screenshot goes there
+
+
+def run(browser: Browser, errors: list[str]) -> None:
+    name = f"Check club {int(time.time())}"
+
+    # Maya makes a group.
+    maya = sign_in(browser, "maya", errors)
+    maya.goto(f"{BASE}/index.html#new-group")
+    settle(maya)
+    maya.fill("input[aria-label='Group name']", name)
+    maya.fill("textarea[aria-label='Description']", "Made by the browser check")
+    maya.click(".new-group-form button[type=submit]")
+    maya.wait_for_url(re.compile(r"#space-[0-9a-f-]{36}$"), timeout=10000)
+    group_id = maya.url.split("#space-")[1]
+    made = api(maya, f"/spaces/{group_id}")["json"]
+    check("a new group is made on the server", made.get("name") == name and made.get("role") == "owner", str(made))
+    maya.wait_for_selector(".space-header__server-note")
+    check("and opens, saying it's on the server", name in maya.inner_text(".space-header"))
+
+    # Her invite link, from Members.
+    maya.goto(f"{BASE}/index.html#settings-{group_id}--members")
+    settle(maya)
+    maya.click(".invite-link-block__reveal")
+    link = maya.input_value(".invite-link__field")
+    code = link.split("#join-")[-1]
+    live = api(maya, f"/spaces/{group_id}/invite")["json"]["invite"]
+    check("the invite link is the server's", live and live["code"] == code, link)
+
+    # Someone signed out sees what it's for, and is asked to make an account.
+    stranger = new_page(browser, "signed out", errors)
+    stranger.goto(f"{BASE}/index.html#join-{code}")
+    stranger.wait_for_selector(".join-page__name", timeout=10000)
+    check(
+        "signed out, the invite shows the group",
+        stranger.inner_text(".join-page__name") == name
+        and "Create an account and join" in stranger.inner_text(".join-page"),
+    )
+
+    # Leo opens it and joins.
+    leo = sign_in(browser, "leo", errors)
+    leo.goto(f"{BASE}/index.html#join-{code}")
+    leo.wait_for_selector(".join-page__name", timeout=10000)
+    kicker = leo.text_content(".join-page__kicker") or ""
+    check("Leo sees who invited him", kicker.startswith("Maya") and "invited you" in kicker, kicker)
+    leo.click(".join-page button.button--primary")
+    leo.wait_for_url(re.compile(f"#space-{group_id}$"), timeout=10000)
+    check("Leo joins", api(leo, f"/spaces/{group_id}")["json"].get("role") == "member")
+    leo.wait_for_selector(".space-header")
+    check("and sees the group", name in leo.inner_text(".space-header"))
+
+    # Maya makes him an admin (Members → role → Save).
+    maya.goto(f"{BASE}/index.html#settings-{group_id}--members")
+    maya.reload()
+    settle(maya)
+    maya.wait_for_selector("select[aria-label=\"Leo L's role\"], select[aria-label^='Leo']", timeout=10000)
+    maya.select_option("select[aria-label^='Leo']", "admin")
+    maya.click(".settings-save-bar button.button--primary")
+    check("saving says so", toast(maya, "Changes saved"))
+    members = api(maya, f"/spaces/{group_id}/members")["json"]
+    leo_role = next((m["role"] for m in members if m["account"]["username"] == "leo"), None)
+    check("Leo is an admin on the server", leo_role == "admin", str(leo_role))
+    maya.wait_for_selector(".group-history__entry", timeout=10000)
+    history = maya.inner_text(".group-history__entry")
+    check("the history says who did it", re.match(r"Maya .* made Leo .* an admin", history) is not None, history)
+
+    # Maya asks to join Eastside Mutual Aid (public, ask to join); Grace says no.
+    aid = next(s for s in api(leo, "/me/spaces")["json"] if s["slug"] == "mutualaid")
+    api(maya, f"/spaces/{aid['id']}/join", "DELETE")  # from an earlier run
+    maya.goto(f"{BASE}/index.html#space-{aid['id']}")
+    ask = maya.wait_for_selector(".space-header button:has-text('Ask to join')", timeout=10000)
+    ask.click()
+    check("asking to join says so", toast(maya, "Asked to join"))
+    grace = sign_in(browser, "grace", errors)
+    grace.goto(f"{BASE}/index.html#settings-{aid['id']}--members")
+    grace.reload()
+    settle(grace)
+    grace.wait_for_selector(".settings-section:has-text('Requests to join')", timeout=10000)
+    check("Grace sees Maya's request", "Maya" in grace.inner_text(".settings-section:has-text('Requests to join')"))
+    grace.click(".settings-section:has-text('Requests to join') .link-button--danger")
+    grace.wait_for_timeout(1000)
+    check("and declines it", api(grace, f"/spaces/{aid['id']}/join-requests")["json"] == [])
+
+    # Maya deletes her group (General → Delete, confirmed).
+    maya.goto(f"{BASE}/index.html#settings-{group_id}")
+    settle(maya)
+    maya.click("button:has-text('Delete this group')")
+    check("deleting says so", toast(maya, "Deleted"))
+    check("and it's gone from the server", api(maya, f"/spaces/{group_id}")["status"] == 404)
+
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    errors: list[str] = []
+    try:
+        run(browser, errors)
+    finally:
+        if SCREENSHOTS:
+            for i, context in enumerate(browser.contexts):
+                for page in context.pages:
+                    page.screenshot(path=f"{SCREENSHOTS}/groups-{i}.png")
+    check("no script errors", not errors, "; ".join(errors[:3]))
+    browser.close()
+
+print(f"\n{sum(results)}/{len(results)} passed")
+sys.exit(0 if all(results) else 1)

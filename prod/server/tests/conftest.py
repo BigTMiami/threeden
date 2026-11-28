@@ -23,6 +23,8 @@ SERVER_DIR = Path(__file__).resolve().parent.parent
 
 # Real Argon2 takes about 50 ms a hash (much more on a busy Docker VM).
 passwords.use_cheapest_settings()
+# The real limits, whatever the stack sets for the browser checks.
+ratelimit.RateLimiter.scale = 1.0
 
 
 def _test_url() -> str:

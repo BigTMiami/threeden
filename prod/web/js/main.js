@@ -88,7 +88,8 @@ import { getRoute, onRouteChange, spaceHref, settingsHref, goTo } from './router
 import { h, replaceChildren } from './ui/dom.js';
 import { showToast } from './ui/toast.js';
 import { initScrollFlow } from './ui/scroll-flow.js';
-import { startServerMode } from './api/server-mode.js';
+import { startServerMode, isServerMode } from './api/server-mode.js';
+import { fetchServerGroup, isServerId } from './api/sync.js';
 
 // Demo mode or server mode, and in server mode who's signed in on the server
 // (js/api/server-mode.js). Before anything is drawn, so the first screen is right.
@@ -251,6 +252,8 @@ function isPublicRoute(route) {
   return false;
 }
 
+const askedServerFor = new Set(); // server groups asked for by showViewForRoute
+
 /** Hide every view except `visible` (and the library unless editing). */
 function showOnly(visible) {
   for (const view of [homepageView, modulePageView, settingsView, messagesView, authView]) view.hidden = view !== visible;
@@ -266,6 +269,17 @@ function showViewForRoute() {
   // (the + for making something shows only on the Feed: css/base.css).
   document.body.dataset.page = route.page;
   setPageMeta(null); // public pages set their own title and description (js/ui/page-meta.js)
+
+  // A group on the 3den server that isn't copied here (a public group opened
+  // by link): ask for it once, then draw again (js/api/sync.js).
+  // (A copy made for one of its events has no settings yet: serverVersion.)
+  const known = route.spaceId ? getSpace(route.spaceId) : null;
+  if (route.spaceId && isServerMode() && isServerId(route.spaceId) && (!known || (known.serverVisit && known.serverVersion === undefined)) && !askedServerFor.has(route.spaceId)) {
+    askedServerFor.add(route.spaceId);
+    // Until it answers, stay on the page you were on (not "no such group").
+    fetchServerGroup(route.spaceId).finally(() => { if (getRoute().spaceId === route.spaceId) showViewForRoute(); });
+    return;
+  }
 
   // Signed out: public things (a public event, a group's public tabs, a
   // blog, an invite link) can still be looked at, as a guest. Pressing

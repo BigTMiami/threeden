@@ -29,11 +29,15 @@ from app.auth.passwords import hash_password
 from app.core.db import SessionLocal
 from app.core.settings import get_settings
 from app.events.models import Event, EventInvitee, EventRsvp
+from app.spaces.access import live_invite, new_invite
 from app.spaces.models import Membership, Space
 
 # Fixed, so the same prototype id always becomes the same UUID.
 NAMESPACE = uuid.UUID("5d3c1e0a-7b1f-4c55-9a43-3de0de0de001")
 DEFAULT_PASSWORD = "password"
+# How people join, where the server's seed differs from the prototype's demo
+# (admins, open), so the two seeded groups show the invite link and Ask to join.
+JOINING = {"juniper": "invite", "mutualaid": "request"}
 
 
 def id_for(key: str) -> uuid.UUID:
@@ -111,11 +115,12 @@ def load(db: Session, data: dict[str, Any], password: str = DEFAULT_PASSWORD) ->
                     "name": space["name"],
                     "description": space["description"],
                     "visibility": space["visibility"],
+                    "joining": JOINING.get(space["key"], space.get("joining", "admins")),
                     "permissions": space["permissions"],
                 }
             ],
             ["id"],
-            ["slug", "kind", "name", "description", "visibility", "permissions"],
+            ["slug", "kind", "name", "description", "visibility", "joining", "permissions"],
         )
         upsert(
             db,
@@ -127,6 +132,11 @@ def load(db: Session, data: dict[str, Any], password: str = DEFAULT_PASSWORD) ->
             ["space_id", "account_id"],
             ["role"],
         )
+        # A working invite link, made by the owner, if the group has none.
+        row = db.get(Space, space_id)
+        if row is not None and live_invite(db, space_id) is None:
+            owner = next((m["key"] for m in space["members"] if m["role"] == "owner"), None)
+            new_invite(db, row, id_for(owner) if owner else None)
         for item in space["events"]:
             event_id = id_for(item["key"])
             starts_at, ends_at = times_of(item, zone)

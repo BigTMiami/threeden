@@ -27,11 +27,24 @@ services:
       # Trust Caddy's X-Forwarded-For, so the API sees each visitor's address
       # (for rate limits). Safe because only Caddy can reach the API.
       FORWARDED_ALLOW_IPS: "*"
+      # Development only: 10 times the rate limits, since the browser checks
+      # (make e2e) sign in many times from one address.
+      RATE_LIMIT_SCALE: "10"
     volumes:
       - ./server:/srv/server # edit on the Mac, reload in the container
       - ./shared:/srv/shared:ro
     depends_on:
       db: { condition: service_healthy }
+    # Ready once it answers (and can reach the database), so `up --wait` and
+    # the browser checks don't start while Uvicorn is still starting.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"
+      interval: 2s
+      retries: 30
 
   web:
     image: caddy:2
@@ -42,7 +55,8 @@ services:
       - ./web:/srv/web:ro
       # Caddy serves only the shared files the browser reads (infra/Caddyfile).
       - ./shared:/srv/shared:ro
-    depends_on: [api]
+    depends_on:
+      api: { condition: service_healthy }
 
   # ESLint, TypeScript, and the JS tests for web/ (make check-web). Not started by `make up`.
   webcheck:

@@ -314,6 +314,23 @@ After `make up`, the API takes about 10 seconds to start (Caddy answers
   zone. Running it again changes nothing new; answers given while testing
   are kept, and the demo accounts' password is set back to `password`.
 
+**Your own groups** (Cycle 6; design note in dev_plan_2.md):
+
+- `POST /api/v1/spaces` makes a group; `GET`, `PATCH` (with `version`), and
+  `DELETE /api/v1/spaces/{id}` read, change, and delete it. Members:
+  `PATCH` and `DELETE /api/v1/spaces/{id}/members/{account}` (roles,
+  removing, leaving), `POST …/owner` (handing over).
+- Invite links: `GET`, `POST` (new), `DELETE` (off) `/api/v1/spaces/{id}/invite`;
+  `GET /api/v1/invites/{code}` (what it's for, even signed out) and
+  `POST …/accept`. Public groups: `POST /api/v1/spaces/{id}/join` (join or
+  ask), and `…/join-requests` for admins. `GET …/audit` is the history.
+- The rules are the prototype's (`web/js/state/permissions.js`), enforced in
+  `app/spaces/access.py`; each group answers with `allowed` (what you may
+  do), so the iOS app doesn't repeat them.
+- Rate limits are 10 times higher locally (`RATE_LIMIT_SCALE` in
+  `compose.yaml`), since the browser checks sign in many times from one
+  address; the tests use the real ones.
+
 Useful addresses once it's running:
 
 - `http://localhost:8080/api/health`: says whether the API can reach the
@@ -440,7 +457,13 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   `Session/` signing in (the token in the Keychain, the sign-in and Me
   screens), `Groups/` the Coming up tab (events in all your groups, with
   RSVP buttons) and the Groups tab (your groups → a group's events → an
-  event's page), and `Hello/` the server check (Me → Server check).
+  event's page; + for New group and Join with a link; a group's Members
+  screen), and `Hello/` the server check (Me → Server check).
+- **Invite links in the app:** `threeden://join/<code>` opens the app's Join
+  screen (`CFBundleURLTypes` in `project.yml`). Opened from outside the app,
+  iOS asks "Open in 3den?" first. Members → Share sends the web link
+  (`<server>/index.html#join-<code>`), which works for anyone, and the app
+  link. **Join with a link** takes either, pasted.
 - **Generated API types:** Apple's `swift-openapi-generator` runs as a build
   plugin and makes the types and client for the groups and events endpoints
   from `ThreeDen/openapi.json` (`openapi-generator-config.yaml` says which).
@@ -512,7 +535,11 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   Microsoft's Playwright image (Chromium) on the compose network, so they
   open `http://web:8080`. `web_auth.py` checks signing up and in (each run
   makes an account `web.check<number>`); `web_events.py` checks groups,
-  events, and RSVPs as Leo and Maya in two browsers (run `make seed` first).
+  events, and RSVPs as Leo and Maya in two browsers (run `make seed` first);
+  `web_groups.py` makes a group as Maya, invites and promotes Leo, asks to
+  join Mutual Aid, then deletes the group. On a failure,
+  `docker compose run --rm -v /some/folder:/x -e SCREENSHOTS=/x e2e python3 web_groups.py`
+  keeps screenshots.
 - **Debugging Python from VS Code (optional):** start the API with `debugpy`
   listening on port 5678, published to localhost only, and attach with a
   "Remote Attach" launch configuration. Cycle 1 can add this if you want it.

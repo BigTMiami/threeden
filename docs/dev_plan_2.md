@@ -110,12 +110,30 @@ log.
 |---|---|---|---|
 | ✅ | **6.1** Design note (below): tables (`invites`, `join_requests`, `audit_log`), endpoints (create and edit a group, invite links that expire, join, ask to join, leave, change roles, remove someone), and the web and iOS screens they replace | 🤖 Claude | Note written |
 | ✅ | **6.2** Read the note and approve or adjust it | 🧑 You | Approved |
-| ⬜ | **6.3** Migrations, models, endpoints, with the permission checks from `shared/permissions.json` (`editDetails`, `manageMembers`) and an allowed and a denied test for each | 🤖 Claude | `make test` passes |
-| ⬜ | **6.4** Audit log for role changes, ownership transfer, removing members, and deleting a group | 🤖 Claude | Tests show the rows |
-| ⬜ | **6.5** Web server mode: New group, the group's Members and Roles settings, and the invite page (`#join-<code>`) use the API | 🤖 Claude | A browser check: make, invite, join, promote |
-| ⬜ | **6.6** iOS: New group, Members (with roles), share an invite link, and open one (a `threeden://` link until there's a domain) | 🤖 Claude | Builds; tests pass |
-| ⬜ | **6.7** Try it: make a group as Tony on the web, invite Leo, join on the phone, make him an admin | 🧑 You | Works |
+| ✅ | **6.3** Migrations, models, endpoints, with the permission checks from `shared/permissions.json` (`editDetails`, `manageMembers`) and an allowed and a denied test for each. *Migration 0004; `app/spaces/access.py`, `manage.py`, `joining.py`; `tests/test_groups.py` (26 tests, 104 in all)* | 🤖 Claude | `make test` passes |
+| ✅ | **6.4** Audit log for role changes, ownership transfer, removing members, and deleting a group. *Also permission, access, and invite link changes; each entry reads as a sentence (`app/spaces/audit.py`)* | 🤖 Claude | Tests show the rows |
+| ✅ | **6.5** Web server mode: New group, the group's Members and Roles settings, and the invite page (`#join-<code>`) use the API. *`web/js/api/groups-api.js`; also Security's invite expiry, Leave / Hand over / Delete, Ask to join on public groups, and History in Members. `e2e/web_groups.py`: 16/16* | 🤖 Claude | A browser check: make, invite, join, promote |
+| ✅ | **6.6** iOS: New group, Members (with roles), share an invite link, and open one (a `threeden://` link until there's a domain). *Groups tab +: New group, Join with a link (paste a web link or code); a group's Members screen; 52 tests (10 new)* | 🤖 Claude | Builds; tests pass |
+| ⬜ | **6.7** Try it: make a group as Tony on the web, invite Leo, join on the phone, make him an admin (steps below) | 🧑 You | Works |
 | ⬜ | **6.8** Review and commit | 🧑 You | Committed |
+
+**Trying it (step 6.7).** Version 0.6.0. Run `make migrate` and `make seed`
+first, and `make ios` before building the app.
+
+1. On the Mac, open `http://<your-mac-name>.local:8080` (not `localhost`, so
+   the link works from the phone) and sign in as Tony. Groups → New group
+   (or `#new-group`): give it a name, Create group.
+2. In the group, Settings (the gear) → Members → **Invite link** → Copy.
+   Send it to yourself (Messages, Notes…) so it's on the phone.
+3. On the iPhone, in the 3den app, sign in as Leo (password `password`).
+   Groups → **+** → **Join with a link** → Paste. It shows who invited him
+   and the group; **Join**. (Opening the link in Safari works too: that's
+   the web app's invite page.)
+4. Back on the Mac: Members → Leo's role → **Admin** → **Save changes**.
+   History, at the bottom of Members, says "Tony … made Leo L an admin".
+5. On the phone, pull to refresh the group's Members screen (the person
+   icon at top right of the group): Leo is an Admin, and now sees the
+   invite link controls.
 
 ### Design note for Cycle 6 (step 6.1)
 

@@ -15,6 +15,10 @@
  * to move and resize them (group-setup.js). There's no template picker
  * and no "Who can see it" / "How people join" here any more; both can be
  * changed later in Group settings. You become the group's owner.
+ *
+ * Signed in to the 3den server, the group is made there (js/api/groups-api.js)
+ * and opened; its homepage is the server copy's (Up next, Upcoming events,
+ * Calendar), so the module setup step is skipped.
  */
 
 import { isChild } from '../state/children.js';
@@ -28,6 +32,8 @@ import { getCurrentUser } from '../state/store.js';
 import { usernameProblem, suggestUsername, finishAccount } from '../state/accounts.js';
 import { hashPassword, passwordProblem, MIN_PASSWORD_LENGTH } from '../account/password.js';
 import { startGroupSetup } from './group-setup.js';
+import { isServerMode } from '../api/server-mode.js';
+import { createServerGroup } from '../api/groups-api.js';
 
 /** The modules a new group starts with (Nov 20: no template picker). */
 const PRIVATE_TEMPLATE = 'friends';
@@ -66,6 +72,18 @@ export function renderNewGroupPage(container) {
         finishAccount(me.id, { name: me.name, username: usernameInput.value.trim(), password: await hashPassword(passwordInput.value) });
       }
       const wantsPublic = form.querySelector('input[name=new-public]:checked')?.value === 'yes';
+      if (isServerMode() && me?.server) {
+        const button = form.querySelector('button[type=submit]');
+        button.disabled = true;
+        const id = await createServerGroup({
+          name, description: descriptionInput.value.trim(), visibility: wantsPublic ? 'public' : 'private', joining: 'invite', groupType: groupTypeField.value,
+        });
+        button.disabled = false;
+        if (!id) return;
+        goTo(spaceHref(id));
+        showToast(`Created ${name}. Invite people from Group settings › Members.`);
+        return;
+      }
       const group = createGroup({
         name,
         description: descriptionInput.value,

@@ -13,16 +13,9 @@ from app.core.db import get_db
 from app.events.models import Event
 from app.events.schemas import EventOut, event_out
 from app.events.visibility import visible_to
+from app.spaces.access import space_for, space_out
 from app.spaces.models import Membership, Space
-from app.spaces.schemas import (
-    MemberOut,
-    Person,
-    Role,
-    SpaceKind,
-    SpaceOut,
-    SpaceVisibility,
-    errors,
-)
+from app.spaces.schemas import MemberOut, Person, Role, SpaceOut, errors
 
 router = APIRouter(prefix="/api/v1", tags=["spaces"])
 
@@ -32,64 +25,23 @@ DEFAULT_RANGE = timedelta(days=60)
 LONGEST_RANGE = timedelta(days=400)
 MOST_EVENTS = 500
 
-NOT_FOUND = "There’s no such group, or it’s private."
-
-
-def _role(db: Session, space_id: uuid.UUID, account_id: uuid.UUID | None) -> str | None:
-    if account_id is None:
-        return None
-    return db.scalar(
-        select(Membership.role).where(
-            Membership.space_id == space_id, Membership.account_id == account_id
-        )
-    )
-
-
-def _space_for(
-    db: Session, space_id: uuid.UUID, account_id: uuid.UUID | None
-) -> tuple[Space, str | None]:
-    """The space and the person's role in it. A private space is 404 to outsiders."""
-    space = db.get(Space, space_id)
-    role = _role(db, space_id, account_id) if space else None
-    if space is None or (space.visibility == "private" and role is None):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
-    return space, role
-
 
 @router.get("/me/spaces", responses=errors(401))
 def my_spaces(auth: CurrentAuth, db: DB) -> list[SpaceOut]:
-    """Your groups, by name, with your role and how many people are in each."""
-    counts = (
-        select(Membership.space_id, func.count().label("n"))
-        .group_by(Membership.space_id)
-        .subquery()
-    )
+    """Your groups, by name, with your role and what you may do in each."""
     rows = db.execute(
-        select(Space, Membership.role, counts.c.n)
+        select(Space, Membership.role)
         .join(Membership, Membership.space_id == Space.id)
-        .join(counts, counts.c.space_id == Space.id)
         .where(Membership.account_id == auth.account.id)
         .order_by(func.lower(Space.name))
     ).all()
-    return [
-        SpaceOut(
-            id=space.id,
-            slug=space.slug,
-            kind=SpaceKind(space.kind),
-            name=space.name,
-            visibility=SpaceVisibility(space.visibility),
-            description=space.description,
-            role=Role(role),
-            member_count=n,
-        )
-        for space, role, n in rows
-    ]
+    return [space_out(db, space, role, auth.account.id) for space, role in rows]
 
 
 @router.get("/spaces/{space_id}/members", responses=errors(401, 403, 404))
 def space_members(space_id: uuid.UUID, auth: CurrentAuth, db: DB) -> list[MemberOut]:
     """Who's in a group (members only), the owner and admins first, then by name."""
-    _, role = _space_for(db, space_id, auth.account.id)
+    _, role = space_for(db, space_id, auth.account.id)
     if role is None:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, detail="Only members can see who’s in this group."
@@ -121,7 +73,7 @@ def space_events(
     hasn't ended). A public group's public events are open to everyone.
     """
     account_id = auth.account.id if auth else None
-    _space_for(db, space_id, account_id)
+    space_for(db, space_id, account_id)
     start = _utc(start) if start else datetime.now(UTC)
     end = _utc(end) if end else start + DEFAULT_RANGE
     if end <= start or end - start > LONGEST_RANGE:

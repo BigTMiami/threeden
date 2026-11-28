@@ -63,35 +63,46 @@ struct RootView: View {
 }
 
 /// The tab bar, as in the prototype's phone layout: Coming up (events in all
-/// your groups, with RSVP buttons), Groups (each group's events), and Me.
+/// your groups, with RSVP buttons), Groups (each group's events and members),
+/// and Me. A threeden://join/<code> link opens the Groups tab's Join sheet.
 struct MainTabs: View {
     let session: SessionModel
     let account: Account
     let hello: HelloModel
     @State private var groups: GroupsModel
     @State private var upcoming: UpcomingModel
+    @State private var tab = AppTab.upcoming
 
     init(session: SessionModel, account: Account, hello: HelloModel, events: EventsAPI) {
         self.session = session
         self.account = account
         self.hello = hello
-        _groups = State(initialValue: GroupsModel(api: events) { error in session.handle(error) })
+        _groups = State(initialValue: GroupsModel(api: events, meID: account.id.uuidString) { error in session.handle(error) })
         _upcoming = State(initialValue: UpcomingModel(api: events) { error in session.handle(error) })
     }
 
     var body: some View {
-        TabView {
-            Tab("Coming up", systemImage: "calendar") {
+        TabView(selection: $tab) {
+            Tab("Coming up", systemImage: "calendar", value: AppTab.upcoming) {
                 UpcomingView(model: upcoming)
             }
-            Tab("Groups", systemImage: "person.3") {
-                NavigationStack { GroupsView(model: groups) }
+            Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
+                GroupsView(model: groups)
             }
-            Tab("Me", systemImage: "person.crop.circle") {
+            Tab("Me", systemImage: "person.crop.circle", value: AppTab.me) {
                 NavigationStack { MeView(session: session, account: account, hello: hello) }
             }
         }
+        .onOpenURL { url in
+            guard let code = InviteLink.code(from: url.absoluteString) else { return }
+            tab = .groups
+            groups.pendingCode = code
+        }
     }
+}
+
+enum AppTab: Hashable {
+    case upcoming, groups, me
 }
 
 extension Color {

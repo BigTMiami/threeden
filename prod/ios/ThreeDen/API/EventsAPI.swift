@@ -14,9 +14,13 @@ typealias Person = Components.Schemas.Person
 /// Your groups, their events, and RSVPs. Every call throws only `APIError`,
 /// like APIClient, whose connection, session token, and errors it shares.
 struct EventsAPI: Sendable {
-    private let client: Client
+    /// The generated client (also used by GroupsAPI.swift).
+    let client: Client
+    /// The server, for links to share (GroupsAPI.swift's InviteLink.web).
+    let serverURL: URL
 
     init(api: APIClient) {
+        serverURL = api.baseURL
         client = Client(
             serverURL: api.baseURL,
             configuration: Configuration(dateTranscoder: ServerDates()),
@@ -52,7 +56,7 @@ struct EventsAPI: Sendable {
     }
 
     /// Turns whatever the generated client throws into APIError.
-    private func call<T>(_ body: () async throws -> T) async throws(APIError) -> T {
+    func call<T>(_ body: () async throws -> T) async throws(APIError) -> T {
         do {
             return try await body()
         } catch let error as APIError {

@@ -66,6 +66,11 @@ targets:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: >-
           3den connects to the development server on your Mac over your Wi-Fi.
+        # threeden://join/<code> opens an invite in the app (universal links
+        # need a domain: dev_plan_2.md Cycle 8).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.threeden.invites
+            CFBundleURLSchemes: [threeden]
 
   ThreeDenTests:
     type: bundle.unit-test

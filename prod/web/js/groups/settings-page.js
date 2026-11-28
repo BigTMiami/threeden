@@ -40,6 +40,7 @@ import {
 import { renderMembersTab } from './members-tab.js';
 import { renderLayoutTab } from './layout-tab.js';
 import { renderAppearanceEditor } from './appearance-editor.js';
+import { saveServerDraft, leaveServerGroup, handOverServerGroup, deleteServerGroup } from '../api/groups-api.js';
 import { goTo, settingsHref, spaceHref } from '../router.js';
 import { INTERESTS, ONLINE, groupInterests, groupPlace, setGroupExplore } from '../state/explore.js';
 import { PLACES } from '../utils/places.js';
@@ -243,10 +244,18 @@ function drawSaveBar(bar, space, redraw) {
       h('button', {
         type: 'button',
         class: 'button button--primary',
-        onClick: () => {
+        onClick: async (event) => {
           const latest = getDraft(space.id);
           if (latest.details && !latest.details.name?.trim()) { showToast('The name can’t be empty.'); return; }
-          saveDraft(space.id);
+          if (space.server) {
+            // A server group: saved through the API (js/api/groups-api.js), then synced.
+            event.currentTarget.disabled = true;
+            const saved = await saveServerDraft(space, latest);
+            if (!saved) { redraw(); return; }
+            discardDraft(space.id);
+          } else {
+            saveDraft(space.id);
+          }
           showToast('Changes saved.');
           redraw();
         },
@@ -388,6 +397,7 @@ function renderOnExplore(space, canEdit) {
 
 /** Leave the group; for the owner, hand it over or delete it. */
 function renderDangerZone(space, me) {
+  if (space.server) return renderServerDangerZone(space, me);
   if (!isOwner(space, me.id)) {
     return section('Leave group', 'You’ll stop seeing this group. You can undo for a few seconds; after that, someone will have to add you back.',
       h('button', {
@@ -439,6 +449,49 @@ function renderDangerZone(space, me) {
     section('Transfer ownership', 'You’ll become an admin. Owners can’t leave a group without handing it on first.',
       others.length ? h('div', { class: 'form-row' }, transferSelect, transferButton) : h('p', { class: 'module-empty' }, 'Add another member first.')),
     section('Delete group', 'Deletes the homepage and everything in its modules for every member. You’ll have a few seconds to undo it.',
+      h('div', { class: 'form-row' }, deleteButton)),
+  ];
+}
+
+/**
+ * The same, for a group on the 3den server: there's no Undo there (yet), so
+ * each asks first.
+ */
+function renderServerDangerZone(space, me) {
+  if (!isOwner(space, me.id)) {
+    return section('Leave group', 'You’ll stop seeing this group. To come back, you’ll need a new invite.',
+      h('button', {
+        type: 'button',
+        class: 'button button--danger',
+        onClick: async () => {
+          if (!window.confirm(`Leave ${space.name}?`)) return;
+          if (await leaveServerGroup(space, me.id)) { goTo('#'); showToast(`You left ${space.name}.`); }
+        },
+      }, 'Leave group'));
+  }
+
+  const others = getSpaceMembers(space).filter((m) => m.id !== me.id);
+  const transferSelect = h('select', { class: 'input', 'aria-label': 'New owner' },
+    others.map((m) => h('option', { value: m.id }, `${m.name} (@${m.username})`)));
+  const transferButton = h('button', { type: 'button', class: 'button', disabled: others.length === 0 }, 'Make them the owner');
+  transferButton.addEventListener('click', async () => {
+    const newOwner = others.find((m) => m.id === transferSelect.value);
+    if (!newOwner || !window.confirm(`Make ${newOwner.name} the owner of ${space.name}? You’ll become an admin.`)) return;
+    if (await handOverServerGroup(space, newOwner.id)) {
+      goTo(settingsHref(space.id));
+      showToast(`${newOwner.name} now owns ${space.name}. You’re an admin.`);
+    }
+  });
+  const deleteButton = h('button', { type: 'button', class: 'button button--danger' }, 'Delete this group');
+  deleteButton.addEventListener('click', async () => {
+    if (!window.confirm(`Delete ${space.name} for everyone? Its events go too. This can’t be undone.`)) return;
+    if (await deleteServerGroup(space)) { goTo('#'); showToast(`Deleted ${space.name}.`); }
+  });
+
+  return [
+    section('Transfer ownership', 'You’ll become an admin. Owners can’t leave a group without handing it on first.',
+      others.length ? h('div', { class: 'form-row' }, transferSelect, transferButton) : h('p', { class: 'module-empty' }, 'Invite someone first.')),
+    section('Delete group', 'Deletes the group and its events for every member, on the 3den server. This can’t be undone.',
       h('div', { class: 'form-row' }, deleteButton)),
   ];
 }

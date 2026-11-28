@@ -55,6 +55,7 @@ const out = spaces.map((space) => ({
   name: space.name,
   description: space.description ?? '',
   visibility: space.visibility === 'public' ? 'public' : 'private',
+  joining: space.joining ?? 'admins',
   permissions: space.permissions ?? {},
   members: space.memberIds.filter(known).map((id) => ({ key: id, role: space.roles?.[id] ?? 'member' })),
   events: space.modules

@@ -46,10 +46,16 @@ jobs:
       - name: pytest (server)
         run: make test
 
+      # Each FAIL line, and a Python error's last line, also becomes an
+      # annotation, shown on the run's summary page.
       - name: Browser checks (web)
         run: |
           make seed
-          make e2e
+          set -o pipefail
+          make e2e 2>&1 | tee e2e.log || {
+            grep -E '^FAIL |Error:|^── ' e2e.log | sed 's/^/::error title=Browser check::/'
+            exit 1
+          }
 
       - name: The API's logs, if something failed
         if: failure()

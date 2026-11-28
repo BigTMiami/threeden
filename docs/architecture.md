@@ -322,7 +322,8 @@ Conventions:
 - **Events and calendar entries share a table** (`kind`: `event` has a page
   and RSVPs; `entry` is something to remember, like "Rent due"), as they
   share the prototype's calendar. Built in Cycle 4: `spaces`,
-  `memberships`, `events`, `event_rsvps`, and `event_invitees`.
+  `memberships`, `events`, `event_rsvps`, and `event_invitees`; in Cycle 6:
+  `invites`, `join_requests`, and `audit_log` (dev_plan_2.md's design note).
 - **Every editable row has a `version`.** A save says which version it
   started from; if someone else saved first, the server answers
   `409 Conflict` and the client offers to reload or merge, instead of

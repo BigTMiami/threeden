@@ -43,7 +43,9 @@ private final class FakeEventsServer: @unchecked Sendable {
         case ("GET", "/api/v1/me/spaces"):
             return (200, """
                 [{"id":"\(Self.juniper)","slug":"juniper","kind":"group","name":"14 Juniper Lane",
-                  "visibility":"private","description":"The house.","role":"owner","member_count":4}]
+                  "visibility":"private","description":"The house.","role":"owner","member_count":4,
+                  "joining":"invite","invite_expiry":"30d","permissions":{},"version":1,"requested":false,
+                  "allowed":{"edit_details":true,"manage_members":true,"manage_roles":true,"share_invite":true,"delete":true}}]
                 """)
         case ("GET", "/api/v1/spaces/\(Self.juniper)/events"):
             return (200, "[\(meetingJSON()),\(Self.rentJSON)]")

@@ -2399,3 +2399,8 @@ body.is-guest .app-bar__search {
 
 /* A group that asks you for a passkey (space-header.js). */
 .passkey-ask { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; padding: 8px 12px; border-radius: 12px; background: var(--color-accent-soft); font-size: var(--font-size-small); }
+
+/* A server group's history (Settings › Members, admins only). */
+.group-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.group-history__entry { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+.group-history__when { color: var(--color-text-muted); white-space: nowrap; font-size: 0.8rem; }

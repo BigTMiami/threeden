@@ -21,6 +21,7 @@ import { avatar } from '../ui/avatar.js';
 import { showToast } from '../ui/toast.js';
 import { getMember } from '../state/store.js';
 import { resetInviteLink } from '../state/groups.js';
+import { newServerInviteLink, setServerInviteExpiry } from '../api/groups-api.js';
 import { openDirectConversation, setDisappearing } from '../state/messages.js';
 import { goTo } from '../router.js';
 import { groupSecurity, setGroupSecurity, adminPasskeys, groupChatIds, DISAPPEAR_LABELS, DISAPPEAR_MS } from '../state/security.js';
@@ -93,12 +94,21 @@ export function renderSecurityTab(space, me, redraw) {
       h('span', { class: 'settings-field__label' }, 'Invite links stop working'),
       h('select', {
         class: 'input input--compact', 'aria-label': 'Invite links stop working',
-        onChange: (e) => save({ inviteExpiry: e.target.value }),
+        // A server group: new links get this expiry on the server (the current one keeps its own).
+        onChange: async (e) => {
+          if (!space.server) { save({ inviteExpiry: e.target.value }); return; }
+          if (await setServerInviteExpiry(space, e.target.value)) showToast('Saved. New invite links follow it; make a new link to use it now.');
+          redraw();
+        },
       }, [['never', 'Never'], ['1d', 'After a day'], ['7d', 'After a week'], ['30d', 'After 30 days']].map(([id, label]) => h('option', { value: id, selected: sec.inviteExpiry === id }, label))),
       h('span', { class: 'settings-field__hint' }, 'A link that gets forwarded around keeps working until it expires or you reset it.')),
     space.inviteCode ? h('div', { class: 'form-row' }, h('button', {
       type: 'button', class: 'button',
-      onClick: () => { resetInviteLink(space.id); showToast('Invite links were reset. Old links don’t work anymore.'); redraw(); },
+      onClick: async () => {
+        if (space.server) { if (!(await newServerInviteLink(space))) return; } else resetInviteLink(space.id);
+        showToast('Invite links were reset. Old links don’t work anymore.');
+        redraw();
+      },
     }, 'Reset invite links')) : null);
 
   const chat = section('Group chat', null,
