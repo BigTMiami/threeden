@@ -307,10 +307,10 @@ After `make up`, the API takes about 10 seconds to start (Caddy answers
   OpenAPI document so generated clients can read them.
 - `make seed` loads two demo groups (14 Juniper Lane, private; Eastside
   Mutual Aid, public) and their people: sign in as `leo`, `maya`, `theo`,
-  `owen`, `grace`, `priya`, or `nora` with the password `3den-demo`
+  `owen`, `grace`, `priya`, or `nora` with the password `password`
   (development only). Their dates are relative to today, at your Mac's time
   zone. Running it again changes nothing new; answers given while testing
-  are kept.
+  are kept, and the demo accounts' password is set back to `password`.
 
 Useful addresses once it's running:
 
@@ -473,7 +473,7 @@ there is exactly what was tested. Details come in a later plan.
   | `make test` | pytest in the container, against a separate test database |
   | `make e2e` | browser checks of the web app (Chromium in Docker) against the running stack |
   | `make psql` | a database prompt |
-  | `make seed` | load two demo groups and their people (password `3den-demo`) |
+  | `make seed` | load two demo groups and their people (password `password`) |
   | `make reset-db` | delete the database and start fresh |
   | `make check` | `check-server` and `check-web` |
   | `make check-server` | Ruff lint and format check |
@@ -543,5 +543,5 @@ make down            # when you're done for the day (optional)
 | `test_shared_openapi_is_up_to_date` fails | the API changed: `make openapi`, then `make ios` |
 | Xcode: "OpenAPIGenerator must be enabled before it can be used" | open the project in Xcode and choose "Trust & Enable" for the plugin (Xcode shows it as a build error with that button) |
 | "…’s account is on the 3den server" when signing in | the page is in demo mode (the stack was down when it loaded, or demo mode was picked): `make up`, reload, or "Use the 3den server" |
-| The web app shows no groups in server mode | `make seed`, then sign in as `leo` (password `3den-demo`) |
+| The web app shows no groups in server mode | `make seed`, then sign in as `leo` (password `password`) |
 | Start completely fresh | `docker compose down -v`, then `make up && make migrate && make seed` |

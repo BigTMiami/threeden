@@ -15,7 +15,7 @@ import sys
 from playwright.sync_api import Browser, Page, sync_playwright
 
 BASE = os.environ.get("BASE_URL", "http://web:8080")
-PASSWORD = os.environ.get("DEMO_PASSWORD", "3den-demo")
+PASSWORD = os.environ.get("DEMO_PASSWORD", "password")
 VISIBLE = ":visible"
 
 results: list[bool] = []

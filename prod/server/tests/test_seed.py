@@ -50,7 +50,7 @@ def count(db: Session, model) -> int:
 
 
 def test_load_twice_changes_nothing_new(db: Session) -> None:
-    first = load(db, DATA, "demo-password")
+    first = load(db, DATA, "first-password")
     assert first == {"people": 2, "new_people": 2, "groups": 1, "items": 2}
     # Leo answers while testing; loading again keeps it.
     db.add(EventRsvp(event_id=id_for("house-ev-2"), account_id=id_for("m-leo"), answer="maybe"))
@@ -60,7 +60,7 @@ def test_load_twice_changes_nothing_new(db: Session) -> None:
     assert second["new_people"] == 0
     assert [count(db, m) for m in (Account, Space, Membership, Event, EventRsvp)] == [2, 1, 2, 2, 2]
     leo = db.get(Account, id_for("m-leo"))
-    assert leo is not None and check_password("demo-password", leo.password_hash)  # not reset
+    assert leo is not None and check_password("another-password", leo.password_hash)  # set again
 
 
 def test_times_are_in_the_time_zone(db: Session) -> None:

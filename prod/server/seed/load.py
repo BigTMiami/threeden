@@ -7,8 +7,8 @@ groups, memberships, and calendar items are brought up to date (dates move
 with today), and RSVPs are added only where that person hasn't answered, so
 answers given while testing are kept.
 
-Demo accounts get the password in DEMO_PASSWORD (default 3den-demo) when
-they're first made.
+Demo accounts get the password in DEMO_PASSWORD (default: password), set
+again on every load, so they always have the one you expect.
 """
 
 import json
@@ -33,7 +33,7 @@ from app.spaces.models import Membership, Space
 
 # Fixed, so the same prototype id always becomes the same UUID.
 NAMESPACE = uuid.UUID("5d3c1e0a-7b1f-4c55-9a43-3de0de0de001")
-DEFAULT_PASSWORD = "3den-demo"
+DEFAULT_PASSWORD = "password"
 
 
 def id_for(key: str) -> uuid.UUID:
@@ -73,7 +73,7 @@ def load(db: Session, data: dict[str, Any], password: str = DEFAULT_PASSWORD) ->
     """Write the demo data; returns how many of each thing it covers."""
     zone = ZoneInfo(data["timeZone"])
 
-    # People: a password only for new accounts.
+    # People, with the demo password (set again each time).
     existing = set(
         db.scalars(
             select(Account.id).where(Account.id.in_([id_for(p["key"]) for p in data["people"]]))
@@ -94,7 +94,7 @@ def load(db: Session, data: dict[str, Any], password: str = DEFAULT_PASSWORD) ->
             for p in data["people"]
         ],
         ["id"],
-        ["username", "email", "name"],
+        ["username", "email", "name", "password_hash"],
     )
 
     items = 0
