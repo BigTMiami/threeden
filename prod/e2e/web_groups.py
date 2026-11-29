@@ -15,6 +15,8 @@ import time
 
 from playwright.sync_api import Browser, Page, sync_playwright
 
+from signout import sign_out_all
+
 BASE = os.environ.get("BASE_URL", "http://web:8080")
 PASSWORD = os.environ.get("DEMO_PASSWORD", "password")
 
@@ -216,6 +218,7 @@ with sync_playwright() as p:
                 for page in context.pages:
                     page.screenshot(path=f"{SCREENSHOTS}/groups-{i}.png")
     check("no script errors", not errors, "; ".join(errors[:3]))
+    sign_out_all(browser)
     browser.close()
 
 print(f"\n{sum(results)}/{len(results)} passed")

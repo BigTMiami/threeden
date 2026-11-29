@@ -92,10 +92,10 @@ quick and steady.
 | | Step | Who | Done when |
 |---|---|---|---|
 | ✅ | **5.1** Answer the questions above | 🧑 You | Answers written here |
-| ⬜ | **5.2** GitHub Actions (`.github/workflows/prod-checks.yml`): the stack in Docker as on a Mac, then Ruff, the web checks and JS tests, pytest, and the browser checks (seed, `make e2e`). The iOS tests stay local for now (macOS runners cost more). *Written; proven by the first push* | 🤖 Claude | A push shows green checks; a broken test shows red |
+| ✅ | **5.2** GitHub Actions (`.github/workflows/prod-checks.yml`): the stack in Docker as on a Mac, then Ruff, the web checks and JS tests, pytest, and the browser checks (seed, `make e2e`). The iOS tests stay local for now (macOS runners cost more). *Green from fd9db16 on (the first run's failure was a timing problem in `web_auth.py`)* | 🤖 Claude | A push shows green checks; a broken test shows red |
 | ✅ | **5.3** Cheaper Argon2 settings for tests only (`tests/conftest.py`): 78 tests in about 1.2 seconds, three runs in a row | 🤖 Claude | `make test` under 10 seconds, run after run |
 | ⏸️ | **5.4** Later (Question 3): move the prototype into `prototype/`, with its own checks, Playwright tests, and cloudflare-deploy.md updated | 🤖 Claude | Its `npm run check` and tests pass from the new folder |
-| ⬜ | **5.5** Review and commit | 🧑 You | Committed; CI green |
+| ✅ | **5.5** Review and commit | 🧑 You | Committed; CI green |
 
 ## Cycle 6: Your own groups
 
@@ -114,8 +114,8 @@ log.
 | ✅ | **6.4** Audit log for role changes, ownership transfer, removing members, and deleting a group. *Also permission, access, and invite link changes; each entry reads as a sentence (`app/spaces/audit.py`)* | 🤖 Claude | Tests show the rows |
 | ✅ | **6.5** Web server mode: New group, the group's Members and Roles settings, and the invite page (`#join-<code>`) use the API. *`web/js/api/groups-api.js`; also Security's invite expiry, Leave / Hand over / Delete, Ask to join on public groups, and History in Members. `e2e/web_groups.py`: 16/16* | 🤖 Claude | A browser check: make, invite, join, promote |
 | ✅ | **6.6** iOS: New group, Members (with roles), share an invite link, and open one (a `threeden://` link until there's a domain). *Groups tab +: New group, Join with a link (paste a web link or code); a group's Members screen; 52 tests (10 new)* | 🤖 Claude | Builds; tests pass |
-| ⬜ | **6.7** Try it: make a group as Tony on the web, invite Leo, join on the phone, make him an admin (steps below) | 🧑 You | Works |
-| ⬜ | **6.8** Review and commit | 🧑 You | Committed |
+| ✅ | **6.7** Try it: make a group as Tony on the web, invite Leo, join on the phone, make him an admin (steps below) | 🧑 You | Works |
+| ✅ | **6.8** Review and commit. *fd9db16; fixes in d0a8180 (0.6.4): syncing after signing out on a group's page, the invite link shown at once, Manage members in the directory, and the iPhone app icon* | 🧑 You | Committed |
 
 **Trying it (step 6.7).** Version 0.6.0. Run `make migrate` and `make seed`
 first, and `make ios` before building the app.
@@ -253,13 +253,128 @@ instead of overwriting it.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **7.1** Design note: who may create and edit (the prototype's rules: hosts, the group for group events, moderators; or a new `createEvents` permission), invitations, capacity and the waitlist, soft delete (`deleted_at`), and the conflict screens | 🤖 Claude | Note written |
-| ⬜ | **7.2** Approve or adjust | 🧑 You | Approved |
+| ✅ | **7.1** Design note: who may create and edit (the prototype's rules: hosts, the group for group events, moderators; or a new `createEvents` permission), invitations, capacity and the waitlist, soft delete (`deleted_at`), and the conflict screens. *Below, with four questions* | 🤖 Claude | Note written |
+| ✅ | **7.2** Approve or adjust *(approved as written, with the four defaults)* | 🧑 You | Approved |
 | ⬜ | **7.3** `POST /spaces/{id}/events`, `PATCH` and `DELETE /events/{id}` (with `version`; 409 shows both versions), invitees, waitlist | 🤖 Claude | `make test` passes |
 | ⬜ | **7.4** Web: the calendar's and Upcoming events' new and edit forms, in server groups, save through the API; "Someone else changed this: see theirs, or keep yours" | 🤖 Claude | A browser check with two people editing |
 | ⬜ | **7.5** iOS: New event, Edit, Delete, and the same conflict choice | 🤖 Claude | Builds; tests pass |
 | ⬜ | **7.6** Try it on the web and the phone, including editing at the same time | 🧑 You | Works |
 | ⬜ | **7.7** Review and commit | 🧑 You | Committed |
+
+### Design note for Cycle 7 (step 7.1)
+
+Today the server has events (Cycle 4) but only reads them and takes RSVPs;
+in a server group, the web's event editor still saves to the browser only.
+This cycle makes, edits, and deletes events on the server, with the
+prototype's rules, so the web looks and behaves as it does now.
+
+**Questions for you** (the default is what this note assumes):
+
+1. **Who makes events?** A new permission, `createEvents`, "Add events to
+   the calendar", default **Member**, so a group can limit it to admins in
+   Settings › Roles. (The prototype lets every member; this keeps that as the
+   default.)
+2. **Who edits a group event?** The prototype lets **any member** edit or
+   delete an event the whole group can see (a shared household calendar:
+   anyone can fix "Rent due"), while invite-only and public events are
+   edited by their hosts. Default: keep that. The alternative: only the
+   hosts and admins edit, whatever the visibility.
+3. **The waitlist.** When a spot opens (someone leaves Going, or the host
+   raises the capacity), the first person waiting moves up **automatically**
+   (default). The prototype waits for the host to press "Let the next N
+   in"; automatic is simpler and fairer, and needs no button.
+4. **Repeating events.** Not this cycle (default): in a server group the
+   editor's Repeat option is hidden, and existing events don't repeat. A
+   repeating event needs exceptions ("not this week") and "this one or all",
+   which is a cycle of its own.
+
+**Who may do what** (the server's `allowed` on each event, so the web and
+the app only show buttons that work):
+
+| Action | Who |
+|---|---|
+| Make an event or entry | Members with `createEvents` (default: everyone) |
+| Edit or delete one | Its host, its co-hosts, anyone with `moderate` (default: admins and the owner), and, for items the whole group sees (`visibility: group`, and every entry), anyone with `createEvents` |
+| Add or remove co-hosts, invite people | The same people as editing |
+| Answer (RSVP) | As now: anyone who can see the event |
+
+The host (`created_by`) can't be removed; the owner of the group can
+always edit, through `moderate`.
+
+**What an event holds.** As in Cycle 4, plus:
+
+- **Co-hosts**: a new `event_cohosts` table (`event_id`, `account_id`),
+  shown with the host.
+- **Invitees**: any account, in the group or not. The web's editor offers
+  the group's members, plus an `@username` box, as now; a new
+  `GET /api/v1/accounts/{username}` (signed in, rate limited) finds the
+  person. Being invited lets you see the event; telling you about it is
+  Cycle 9's notifications.
+- **The waitlist**: an RSVP answer, `waitlist`, ordered by when you joined.
+  "Join the waitlist" is offered only when the event is full; a Going
+  answer when it's full is still refused (409, "It's full"). Lowering the
+  capacity moves nobody off Going.
+- `updated_by`, so the conflict screen can say who changed it.
+- `deleted_at`: deleting hides the event everywhere at once (every query
+  skips it, like `visible_to`), and **Undo** brings it back. Deleted events
+  stay in the database; clearing them out is for later.
+
+**Not this cycle** (hidden in the editor for server groups, still there in
+demo mode): repeating events, cover photos (they need file storage, Cycle
+8's S3), tags, time polls, guest links (`friendCodes`), photos and minutes,
+a custom event page layout, shared and co-hosting groups, and events on
+your personal calendar (still kept in the browser). Nobody is told about
+changes until Cycle 9.
+
+**Times.** The web and the app send `starts_at` and `ends_at` as times with
+their offset, plus `time_zone` (the IANA name, from the browser or the
+phone), as the server already stores them. An all-day item sends dates; the
+server stores midnight to midnight in `time_zone`, as Cycle 4 does.
+
+**Endpoints** (each with an allowed and a denied test):
+
+| Endpoint | What it does |
+|---|---|
+| `POST /spaces/{id}/events` | Make an event or entry (201); `createEvents` |
+| `PATCH /events/{id}` | Change some fields; send the `version` you started from |
+| `DELETE /events/{id}` | Delete it (204) |
+| `POST /events/{id}/restore` | Undo a delete |
+| `PUT /events/{id}/rsvp` | As now, plus `waitlist`; leaving Going moves the first person waiting up |
+| `GET /accounts/{username}` | Find someone to invite |
+
+`EventOut` gains `cohosts`, `waitlist` (people, in order), `counts.waitlist`,
+`updated_by`, `updated_at`, and `allowed {edit, delete}`.
+
+**Editing at the same time.** `PATCH` sends only the fields you changed,
+and the `version` you started from. If the event changed since then, the
+server answers 409 with the event as it is now. The web and the app then
+compare three copies: the one you started from, theirs, and yours.
+
+- **Different fields** (you changed the place, Maya the time): your change
+  is sent again on top of hers, without asking. Both stick.
+- **The same field**: a dialog, "Maya changed this event while you were
+  editing", lists each field both of you changed (hers and yours), with
+  **Use mine** (send yours on top of hers) or **Use Maya's** (drop your
+  changes to those fields).
+- **Deleted meanwhile**: "Maya deleted this event", with **Put it back with
+  my changes** or **Leave it deleted**.
+
+**Web (server groups).** The event editor (Calendar, Upcoming events, and
+the phone sheet), the `#new-event` page, dragging an event on the calendar,
+the event page's title and time edits, and its host tools (co-hosts,
+invitations) save through the API, like Cycle 6's group screens; Delete
+keeps its Undo toast. A new `web/js/api/events-api.js`, and a browser check
+with Maya and Leo editing the same event.
+
+**iOS.** A group's events screen gets **+** (New event: title, all day,
+start and end, place, notes, who can see it, capacity); an event's page gets
+**Edit** and **Delete** (asks first, then offers Undo) when `allowed` says
+so, Join the waitlist when it's full, and the same conflict dialog. Tests
+with the fake server.
+
+**Migration 0005**: `events.updated_by`, `events.deleted_at`,
+`event_cohosts`, `waitlist` in the RSVP answers' check, and `createEvents`
+in `shared/permissions.json` (default `member`).
 
 ## Cycle 8: The testing server
 

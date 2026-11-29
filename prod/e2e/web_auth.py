@@ -16,6 +16,8 @@ import time
 from playwright.sync_api import Page, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
+from signout import sign_out_all
+
 BASE = os.environ.get("BASE_URL", "http://web:8080")
 SCREENSHOTS = os.environ.get("SCREENSHOTS")  # a folder, to keep screenshots
 USER = f"web.check{int(time.time()) % 1_000_000}"
@@ -194,6 +196,7 @@ with sync_playwright() as p:
     check("hello page still works", page.inner_text("#db-status") == "connected")
 
     check("no script errors", not errors, "; ".join(errors[:3]))
+    sign_out_all(browser)
     browser.close()
 
 print(f"\n{sum(results)}/{len(results)} passed")

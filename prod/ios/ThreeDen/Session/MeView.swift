@@ -6,6 +6,9 @@ struct MeView: View {
     let account: Account
     var hello: HelloModel?
     @State private var serverVersion: String?
+    @State private var showOtherDevices = false
+
+    private var others: [DeviceSession] { session.devices.filter { !$0.current } }
 
     var body: some View {
         List {
@@ -21,20 +24,31 @@ struct MeView: View {
                 if let error = session.devicesError {
                     Text(error).foregroundStyle(.red)
                 }
-                ForEach(session.devices) { device in
+                // This device first; the rest folded away (a long list of old
+                // browsers otherwise pushes everything else down the screen).
+                ForEach(session.devices.filter(\.current)) { device in
                     DeviceRow(device: device)
-                        .swipeActions {
-                            if !device.current {
-                                Button("Sign out", role: .destructive) {
-                                    Task { await session.signOutDevice(device) }
+                }
+                if !others.isEmpty {
+                    DisclosureGroup(isExpanded: $showOtherDevices) {
+                        ForEach(others) { device in
+                            DeviceRow(device: device)
+                                .swipeActions {
+                                    Button("Sign out", role: .destructive) {
+                                        Task { await session.signOutDevice(device) }
+                                    }
                                 }
-                            }
                         }
+                    } label: {
+                        Text(others.count == 1 ? "1 other device" : "\(others.count) other devices")
+                    }
                 }
             } header: {
                 Text("Your devices")
             } footer: {
-                Text("Swipe left on a device to sign it out.")
+                if !others.isEmpty {
+                    Text(showOtherDevices ? "Swipe left on a device to sign it out." : "Tap to see your other signed-in devices.")
+                }
             }
 
             Section {
