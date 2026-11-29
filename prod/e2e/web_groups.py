@@ -42,6 +42,11 @@ def new_page(browser: Browser, who: str, errors: list[str]) -> Page:
 
 def sign_in(browser: Browser, username: str, errors: list[str]) -> Page:
     page = new_page(browser, username, errors)
+    sign_in_here(page, username)
+    return page
+
+
+def sign_in_here(page: Page, username: str) -> None:
     page.goto(f"{BASE}/index.html#signin")
     page.wait_for_selector(".auth")
     page.fill("input[autocomplete='username']", username)
@@ -52,7 +57,13 @@ def sign_in(browser: Browser, username: str, errors: list[str]) -> Page:
     # then the homepage: wait it out, or it takes over the next page opened.
     page.wait_for_timeout(2600)
     settle(page)
-    return page
+
+
+def sign_out_from_menu(page: Page) -> None:
+    page.locator("button[aria-label$=': account menu']:visible").first.click()
+    page.locator(".account-menu__sign-out:visible").first.click()
+    page.wait_for_function("document.body.classList.contains('is-signed-out')")
+    settle(page)
 
 
 def api(page: Page, path: str, method: str = "GET", body: object = None):
@@ -101,10 +112,13 @@ def run(browser: Browser, errors: list[str]) -> None:
     maya.wait_for_selector(".space-header__server-note")
     check("and opens, saying it's on the server", name in maya.inner_text(".space-header"))
 
-    # Her invite link, from Members.
-    maya.goto(f"{BASE}/index.html#settings-{group_id}--members")
+    # Her invite link: the directory (the group's member count) leads to
+    # Group settings › Members, where it shows straight away.
+    maya.goto(f"{BASE}/index.html#directory-{group_id}")
+    maya.click("a.directory__invite", timeout=10000)
+    maya.wait_for_url(re.compile(f"#settings-{group_id}--members$"))
     settle(maya)
-    maya.click(".invite-link-block__reveal")
+    check("the directory's Manage members leads to the link", maya.locator(".invite-link__field").count() == 1)
     link = maya.input_value(".invite-link__field")
     code = link.split("#join-")[-1]
     live = api(maya, f"/spaces/{group_id}/invite")["json"]["invite"]
@@ -163,6 +177,24 @@ def run(browser: Browser, errors: list[str]) -> None:
     grace.click(".settings-section:has-text('Requests to join') .link-button--danger")
     grace.wait_for_timeout(1000)
     check("and declines it", api(grace, f"/spaces/{aid['id']}/join-requests")["json"] == [])
+
+    # Leo signs out on the group's page, and Maya signs in in the same tab:
+    # her groups load. (Signing out there once left a finished sync behind,
+    # and no sync ran again until the page was reloaded.)
+    leo.goto(f"{BASE}/index.html#space-{group_id}")
+    settle(leo)
+    sign_out_from_menu(leo)
+    synced: list[str] = []
+    leo.on("request", lambda r: r.url.endswith("/api/v1/me/spaces") and synced.append(r.url))
+    sign_in_here(leo, "maya")
+    check("signing in after signing out on a group's page loads your groups", bool(synced))
+    leo.goto(f"{BASE}/index.html#space-{group_id}")
+    try:
+        leo.wait_for_selector(".space-header__server-note", timeout=10000)
+        shown = name in leo.inner_text(".space-header") and "Join" not in leo.inner_text(".space-header")
+    except Exception:
+        shown = False
+    check("and her group opens as hers", shown)
 
     # Maya deletes her group (General → Delete, confirmed).
     maya.goto(f"{BASE}/index.html#settings-{group_id}")

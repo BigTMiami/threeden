@@ -14,13 +14,13 @@
  * group's name. People you've blocked aren't listed (blocks.js).
  */
 
-import { blogShownIn } from '../state/groups.js';
+import { blogShownIn, canInvite } from '../state/groups.js';
 import { h, replaceChildren } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { avatar } from '../ui/avatar.js';
 import { showToast } from '../ui/toast.js';
 import { getSpace, getSpaceMembers, getCurrentUser } from '../state/store.js';
-import { roleOf, roleLabel } from '../state/permissions.js';
+import { roleOf, roleLabel, canManageRoles } from '../state/permissions.js';
 import { blogHref, goTo, spaceHref } from '../router.js';
 import { openDirectConversation } from '../state/messages.js';
 import { friendStatus } from '../state/friends.js';
@@ -120,7 +120,11 @@ export function renderDirectoryPage(container, spaceId) {
   replaceChildren(container, h('div', { class: 'directory' },
     h('header', { class: 'settings-page__header directory__header' },
       h('a', { class: 'link-button directory__back', href: spaceHref(spaceId) }, '← ', space.name),
-      h('h1', { class: 'settings-page__title' }, 'Members ', count)),
+      h('h1', { class: 'settings-page__title' }, 'Members ', count),
+      // The invite link and roles live in Group settings › Members; this is the way there from here.
+      canManageRoles(space, me.id)
+        ? h('a', { class: 'button button--small directory__invite', href: `#settings-${spaceId}--members` }, icon('settings', 14), ' Manage members')
+        : canInvite(space, me.id) ? h('a', { class: 'button button--small directory__invite', href: `#settings-${spaceId}--members` }, icon('link', 14), ' Invite people') : null),
     h('div', { class: 'directory__tools' }, chips, search),
     list));
 }

@@ -50,6 +50,8 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_PREVIEWS: YES
+        # ThreeDen/Assets.xcassets; drawn from app-icon/app-icon.html by `make ios-icon`.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: ThreeDen/Info.plist
       properties:

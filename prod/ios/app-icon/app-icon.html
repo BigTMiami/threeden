@@ -1,0 +1,40 @@
+<!doctype html>
+<!--
+  The iPhone app's icon: the demo's icon (icons/icon-512.png at the repo
+  root) drawn at 1024 × 1024, the size iOS asks for. Same blue fade, same
+  white "3den" in Liberation Serif (the font the demo's icon was made with;
+  measured against it pixel by pixel). `make ios-icon` (from prod/) renders
+  it into ThreeDen/Assets.xcassets/AppIcon.appiconset/AppIcon.png.
+
+  iOS rounds the corners itself, so the square is filled edge to edge.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #3366cc; }
+  .icon {
+    width: 1024px;
+    height: 1024px;
+    position: relative;
+    overflow: hidden;
+    /* #4578de at the top, #3366cc from halfway down (the demo icon's fade). */
+    background: linear-gradient(#4578de 0%, #3366cc 50%);
+  }
+  .icon span {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 310px;
+    text-align: center;
+    color: #fff;
+    font-family: 'Liberation Serif', serif;
+    font-size: 368px;
+    line-height: 1;
+  }
+</style>
+</head>
+<body>
+  <div class="icon"><span>3den</span></div>
+</body>
+</html>

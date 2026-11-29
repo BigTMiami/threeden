@@ -488,6 +488,11 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   needn't be running). It uses the iPhone 17 Simulator; pick another with
   `make ios-test IOS_SIM="iPhone 16"` (`xcrun simctl list devices` lists
   them). `make ios-build` just builds.
+- **App icon:** the demo's icon (`icons/icon-512.png`) redrawn at 1024 × 1024,
+  the one size iOS needs. Its design is `prod/ios/app-icon/app-icon.html`;
+  `make ios-icon` draws it (Chromium, in the browser-check container) into
+  `ThreeDen/Assets.xcassets/AppIcon.appiconset/AppIcon.png`, which is
+  committed, so you only run it after changing the design.
 
 ## 9. Other pieces
 

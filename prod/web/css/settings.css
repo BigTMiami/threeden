@@ -2121,6 +2121,8 @@ body.is-guest .app-bar__search {
 /* Member directory (directory-page.js) */
 .directory { max-width: 760px; }
 .directory__back { display: inline-block; margin-bottom: 6px; }
+.directory__header { position: relative; }
+.directory__invite { position: absolute; right: 0; bottom: 12px; }
 .directory__count { font-size: var(--font-size-body); color: var(--color-text-muted); font-weight: 400; margin-left: 6px; }
 .directory__tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .directory__search { max-width: 260px; }

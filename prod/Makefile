@@ -4,7 +4,7 @@ SHELL := /bin/bash
 COMPOSE := docker compose
 RUN_API := $(COMPOSE) run --rm api
 
-.PHONY: help up down build logs migrate revision openapi test e2e psql seed reset-db check check-server check-web format ios ios-build ios-test
+.PHONY: help up down build logs migrate revision openapi test e2e psql seed reset-db check check-server check-web format ios ios-build ios-test ios-icon
 
 help: ## list the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -86,3 +86,6 @@ ios-test: ios ## iOS unit tests in the Simulator (IOS_SIM="iPhone 16" to pick an
 	xcrun simctl bootstatus '$(IOS_SIM)' -b > /dev/null
 	set -o pipefail; $(XCODEBUILD) -destination '$(IOS_DEST)' test 2>&1 \
 		| grep -E '✘|Test run with|TEST (SUCCEEDED|FAILED)|error:|Failure Reason'
+
+ios-icon: ## draw the app icon (ios/app-icon/app-icon.html) into the app's asset catalog
+	$(COMPOSE) run --rm --no-deps -v "$(CURDIR)/ios:/srv/ios" e2e python3 /srv/ios/app-icon/render.py

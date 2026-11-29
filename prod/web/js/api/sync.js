@@ -195,45 +195,48 @@ const VISITOR_TABS = [{ id: 'home', name: 'Home', visibility: 'public' }];
  * disappear; your own changes to a group's layout are kept.
  */
 export function syncFromServer() {
-  syncing ??= (async () => {
-    try {
-      const me = getCurrentUser();
-      if (!me?.server) return;
-      const spaces = await api('/v1/me/spaces');
-      const groups = await Promise.all(spaces.map(async (space) => {
-        const [members, events, invite, requests] = await Promise.all([
-          api(`/v1/spaces/${space.id}/members`),
-          api(eventsPath(space.id)),
-          space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invite`).then((r) => r.invite) : null,
-          space.allowed.manage_members ? api(`/v1/spaces/${space.id}/join-requests`) : [],
-        ]);
-        return { space, members, events, invite, requests };
-      }));
-      changeState((state) => {
-        putPeople(state, groups.flatMap(peopleIn));
-        const mine = new Set(spaces.map((s) => s.id));
-        // Gone: groups you're no longer in (a public event you opened by link stays until sign-out).
-        state.spaces = state.spaces.filter((s) => !s.server || mine.has(s.id) || s.serverVisit);
-        for (const { space, members, events, invite, requests } of groups) {
-          let copy = state.spaces.find((s) => s.id === space.id);
-          if (!copy) { copy = newGroupCopy(space); state.spaces.push(copy); }
-          copySettings(copy, space, { invite, requests });
-          if (copy.serverVisit) delete copy.tabs; // joined: the members' homepage, not the visitor's
-          Object.assign(copy, {
-            serverVisit: false,
-            memberIds: members.map((m) => memberIdOf(m.account.id)),
-            roles: Object.fromEntries(members.map((m) => [memberIdOf(m.account.id), m.role])),
-          });
-          const calendar = calendarOf(copy);
-          // Your own local items in the calendar stay; the server's are replaced.
-          calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []).filter((e) => !e.server), ...events.map(toLocalEvent)] };
-        }
-      }, 'account', 'space', 'layout');
-    } finally {
-      syncing = null;
-    }
-  })();
+  // Not signed in to the server (just signed out, say): nothing to copy.
+  if (!getCurrentUser()?.server) return Promise.resolve();
+  // One sync at a time; `.finally` runs after `syncing` is set, so the next
+  // call starts a new one (never a finished one kept by mistake).
+  syncing ??= copyFromServer().finally(() => { syncing = null; });
   return syncing;
+}
+
+async function copyFromServer() {
+  const meId = getCurrentUser()?.id;
+  const spaces = await api('/v1/me/spaces');
+  const groups = await Promise.all(spaces.map(async (space) => {
+    const [members, events, invite, requests] = await Promise.all([
+      api(`/v1/spaces/${space.id}/members`),
+      api(eventsPath(space.id)),
+      space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invite`).then((r) => r.invite) : null,
+      space.allowed.manage_members ? api(`/v1/spaces/${space.id}/join-requests`) : [],
+    ]);
+    return { space, members, events, invite, requests };
+  }));
+  // Signed out (or in as someone else) while this was loading: it's not yours to copy.
+  if (getCurrentUser()?.id !== meId) return;
+  changeState((state) => {
+    putPeople(state, groups.flatMap(peopleIn));
+    const mine = new Set(spaces.map((s) => s.id));
+    // Gone: groups you're no longer in (a public event you opened by link stays until sign-out).
+    state.spaces = state.spaces.filter((s) => !s.server || mine.has(s.id) || s.serverVisit);
+    for (const { space, members, events, invite, requests } of groups) {
+      let copy = state.spaces.find((s) => s.id === space.id);
+      if (!copy) { copy = newGroupCopy(space); state.spaces.push(copy); }
+      copySettings(copy, space, { invite, requests });
+      if (copy.serverVisit) delete copy.tabs; // joined: the members' homepage, not the visitor's
+      Object.assign(copy, {
+        serverVisit: false,
+        memberIds: members.map((m) => memberIdOf(m.account.id)),
+        roles: Object.fromEntries(members.map((m) => [memberIdOf(m.account.id), m.role])),
+      });
+      const calendar = calendarOf(copy);
+      // Your own local items in the calendar stay; the server's are replaced.
+      calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []).filter((e) => !e.server), ...events.map(toLocalEvent)] };
+    }
+  }, 'account', 'space', 'layout');
 }
 
 const notThere = new Set(); // events the server said you can't see, so the page doesn't ask again

@@ -273,7 +273,8 @@ function renderInviteLink(space, me, isAdmin, redraw) {
   };
   const block = (...children) => h('div', { class: 'invite-link-block' }, ...children);
   // At first just a button; clicking it shows the link (making one first if there isn't one yet).
-  if (!link || !shownLinks.has(space.id)) {
+  // A server group's working link shows straight away: it's what Add people is for.
+  if (!link || (!shownLinks.has(space.id) && !space.server)) {
     return block(
       link || isAdmin
         ? h('button', {
