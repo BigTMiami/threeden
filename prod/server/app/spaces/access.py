@@ -121,6 +121,7 @@ def space_out(
             manage_members=can(space, role, "manageMembers"),
             manage_roles=admin_or_above(space, role),
             share_invite=can_share_invite(space, role),
+            create_events=can(space, role, "createEvents"),
             delete=role == "owner",
         ),
     )

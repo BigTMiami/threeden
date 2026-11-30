@@ -889,3 +889,13 @@
     user-select: none;
   }
 }
+
+/* Someone else changed the event while you were editing (js/api/events-api.js). */
+.event-conflict-modal { width: min(520px, calc(100vw - 24px)); }
+.event-conflict { display: flex; flex-direction: column; gap: 12px; }
+.event-conflict__title { margin: 0; font-size: 18px; }
+.event-conflict p { margin: 0; }
+.event-conflict__table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.event-conflict__table th, .event-conflict__table td { padding: 6px 8px; border-bottom: 1px solid var(--color-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.event-conflict__table thead th { font-weight: 600; color: var(--color-text-muted); }
+.event-conflict__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

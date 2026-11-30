@@ -72,9 +72,34 @@ final class GroupEventsModel {
         loaded = true
     }
 
-    /// After answering on the event's page: show the new counts here too.
+    /// After answering or editing on the event's page: show it here too
+    /// (back in its place, if Undo brought it back).
     func replace(_ event: Event) {
-        if let index = events.firstIndex(where: { $0.id == event.id }) { events[index] = event }
+        if let index = events.firstIndex(where: { $0.id == event.id }) {
+            events[index] = event
+        } else {
+            events.append(event)
+        }
+        events.sort { ($0.startsAt, $0.title) < ($1.startsAt, $1.title) }
+    }
+
+    /// Deleted on its page.
+    func remove(_ eventID: String) {
+        events.removeAll { $0.id == eventID }
+    }
+
+    /// May you add events here? (The group's createEvents permission.)
+    var canCreate: Bool { space.allowed.createEvents }
+
+    /// New event: returns why not, or nil when it's made.
+    func create(_ draft: EventDraft) async -> String? {
+        do {
+            replace(try await api.create(draft.newEvent(), in: space.id))
+            return nil
+        } catch {
+            onError(error)
+            return error.localizedDescription
+        }
     }
 
     /// The events grouped by the day they start (where they happen), soonest first.
@@ -95,30 +120,63 @@ final class GroupEventsModel {
     }
 }
 
-/// One event's page: its details, the RSVP buttons, and who's going.
+/// One event's page: its details, the RSVP buttons, and who's going; Edit,
+/// Delete (and Undo), and the choice when someone else changed it meanwhile.
 @MainActor
 @Observable
 final class EventModel {
+    /// Someone else saved (or deleted) the event while you were editing.
+    struct Conflict: Identifiable {
+        let id = UUID()
+        /// "Maya"
+        let who: String
+        /// Deleted meanwhile: put it back with your changes, or leave it.
+        let deleted: Bool
+        /// The fields you both changed, differently: (label, theirs, yours).
+        let rows: [(label: String, theirs: String, mine: String)]
+        fileprivate let mine: EventDraft
+        fileprivate let yourFields: [EventDraft.Field]
+        fileprivate let clashing: [EventDraft.Field]
+        fileprivate let theirs: Event
+
+        /// "Name: Maya’s “Potluck”, yours “Dinner”."
+        var message: String {
+            if deleted { return "It was deleted while you were editing it." }
+            let lines = rows.map { "\($0.label): \(who)’s “\($0.theirs)”, yours “\($0.mine)”." }
+            return "You both changed this.\n" + lines.joined(separator: "\n")
+        }
+    }
+
     private(set) var event: Event
-    /// Why the last answer didn't go through, if it didn't.
+    /// Why the last answer or change didn't go through, if it didn't.
     private(set) var message: String?
     private(set) var sending = false
+    /// Deleted from this page: Undo can bring it back.
+    private(set) var deleted = false
+    /// Waiting for your choice (shown as an alert).
+    var conflict: Conflict?
 
     private let api: EventsAPI
     private let onError: @MainActor (APIError) -> Void
     private let onChange: @MainActor (Event) -> Void
+    private let onRemove: @MainActor (String) -> Void
 
     init(
         event: Event, api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void = { _ in },
-        onChange: @escaping @MainActor (Event) -> Void = { _ in }
+        onChange: @escaping @MainActor (Event) -> Void = { _ in },
+        onRemove: @escaping @MainActor (String) -> Void = { _ in }
     ) {
         self.event = event
         self.api = api
         self.onError = onError
         self.onChange = onChange
+        self.onRemove = onRemove
     }
 
+    var canEdit: Bool { event.allowed.edit && !deleted }
+
     func refresh() async {
+        guard !deleted else { return }
         do {
             show(try await api.event(event.id))
         } catch {
@@ -146,6 +204,121 @@ final class EventModel {
             onError(error)
             // Changed (or full) since you looked: show it as it is now.
             if case .http(409, _) = error, let now = try? await api.event(before.id) { show(now) }
+        }
+    }
+
+    // MARK: Editing
+
+    /// Save the Edit form: only the fields you changed, from the version you
+    /// opened. Returns why not, or nil (also when someone else's change needs
+    /// your choice: `conflict` is then set).
+    func save(_ mine: EventDraft, from base: EventDraft) async -> String? {
+        let fields = mine.changed(from: base)
+        guard !fields.isEmpty else { return nil }
+        do {
+            switch try await api.update(event.id, mine.changes(fields, version: event.version)) {
+            case .saved(let saved):
+                show(saved)
+            case .conflict(let theirs):
+                try await resolve(base: base, mine: mine, fields: fields, theirs: theirs)
+            }
+            message = nil
+            return nil
+        } catch {
+            onError(error)
+            return error.localizedDescription
+        }
+    }
+
+    /// Different fields: send yours on top, without asking. The same ones,
+    /// or deleted: ask (`conflict`).
+    private func resolve(base: EventDraft, mine: EventDraft, fields: [EventDraft.Field], theirs: Event) async throws(APIError) {
+        let who = theirs.updatedBy.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name } ?? "Someone"
+        if theirs.deletedAt != nil {
+            conflict = Conflict(who: who, deleted: true, rows: [], mine: mine, yourFields: fields, clashing: [], theirs: theirs)
+            return
+        }
+        let theirsDraft = EventDraft(event: theirs)
+        let theirFields = theirsDraft.changed(from: base)
+        let clashing = fields.filter { theirFields.contains($0) && !mine.same($0, as: theirsDraft) }
+        if clashing.isEmpty {
+            try await sendOnTop(mine, fields: fields, of: theirs)
+            return
+        }
+        show(theirs)
+        conflict = Conflict(
+            who: who, deleted: false,
+            rows: clashing.map { ($0.label, theirsDraft.describe($0), mine.describe($0)) },
+            mine: mine, yourFields: fields, clashing: clashing, theirs: theirs)
+    }
+
+    private func sendOnTop(_ mine: EventDraft, fields: [EventDraft.Field], of theirs: Event) async throws(APIError) {
+        guard !fields.isEmpty else { show(theirs); return }
+        switch try await api.update(theirs.id, mine.changes(fields, version: theirs.version)) {
+        case .saved(let saved):
+            show(saved)
+        case .conflict(let newer):
+            // Changed again in the meantime: compare with the newer copy.
+            try await resolve(base: EventDraft(event: theirs), mine: mine, fields: fields, theirs: newer)
+        }
+    }
+
+    /// Use mine (or, deleted: put it back with my changes).
+    func keepMine(_ conflict: Conflict) async {
+        self.conflict = nil
+        do {
+            if conflict.deleted {
+                let restored = try await api.restore(conflict.theirs.id)
+                deleted = false
+                try await sendOnTop(conflict.mine, fields: conflict.mine.changed(from: EventDraft(event: restored)), of: restored)
+            } else {
+                try await sendOnTop(conflict.mine, fields: conflict.yourFields, of: conflict.theirs)
+            }
+        } catch {
+            onError(error)
+            message = error.localizedDescription
+        }
+    }
+
+    /// Use theirs: your other changes still go (or, deleted: leave it deleted).
+    func keepTheirs(_ conflict: Conflict) async {
+        self.conflict = nil
+        if conflict.deleted {
+            deleted = true
+            onRemove(event.id)
+            return
+        }
+        do {
+            let rest = conflict.yourFields.filter { !conflict.clashing.contains($0) }
+            try await sendOnTop(conflict.mine, fields: rest, of: conflict.theirs)
+        } catch {
+            onError(error)
+            message = error.localizedDescription
+        }
+    }
+
+    // MARK: Deleting
+
+    func delete() async {
+        do {
+            try await api.delete(event.id)
+            deleted = true
+            message = nil
+            onRemove(event.id)
+        } catch {
+            onError(error)
+            message = error.localizedDescription
+        }
+    }
+
+    func undoDelete() async {
+        do {
+            let restored = try await api.restore(event.id)
+            deleted = false
+            show(restored)
+        } catch {
+            onError(error)
+            message = error.localizedDescription
         }
     }
 

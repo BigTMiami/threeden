@@ -1,17 +1,23 @@
-"""You: /api/v1/me, and your signed-in devices."""
+"""You: /api/v1/me, and your signed-in devices; finding someone by username."""
 
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.accounts.models import Account
+from app.accounts.rules import normalize_username
 from app.accounts.schemas import AccountOut, SessionOut
 from app.auth.models import AuthSession
 from app.auth.sessions import CurrentAuth, clear_session_cookie, live_sessions, revoke
+from app.core import ratelimit
 from app.core.db import get_db
+from app.spaces.schemas import Person, errors
 
 router = APIRouter(prefix="/api/v1/me", tags=["me"])
+people = APIRouter(prefix="/api/v1/accounts", tags=["me"])
 
 DB = Annotated[Session, Depends(get_db)]
 
@@ -43,3 +49,13 @@ def delete_session(session_id: uuid.UUID, auth: CurrentAuth, db: DB) -> Response
     if session.id == auth.session.id:
         clear_session_cookie(response)
     return response
+
+
+@people.get("/{username}", responses=errors(401, 404, 429))
+def find_account(username: str, auth: CurrentAuth, db: DB) -> Person:
+    """Someone, by username (with or without the @): to invite them to an event."""
+    ratelimit.lookups_by_account.hit(str(auth.account.id))
+    account = db.scalar(select(Account).where(Account.username == normalize_username(username)))
+    if account is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="There’s no one with that username.")
+    return Person.model_validate(account)

@@ -42,7 +42,17 @@ final class UpcomingModel {
     var days: [GroupEventsModel.Day] { GroupEventsModel.days(of: events) }
 
     func replace(_ event: Event) {
-        if let index = events.firstIndex(where: { $0.id == event.id }) { events[index] = event }
+        if let index = events.firstIndex(where: { $0.id == event.id }) {
+            events[index] = event
+        } else {
+            events.append(event)  // Undo after a delete
+        }
+        events.sort { ($0.startsAt, $0.title) < ($1.startsAt, $1.title) }
+    }
+
+    /// Deleted on its page.
+    func remove(_ eventID: String) {
+        events.removeAll { $0.id == eventID }
     }
 
     /// As on the event page: shown at once, put back if the server says no.
@@ -93,7 +103,9 @@ struct UpcomingView: View {
             }
             .navigationTitle("Coming up")
             .navigationDestination(for: Event.self) { event in
-                EventScreen(event: event, api: model.api, onError: model.onError) { model.replace($0) }
+                EventScreen(
+                    event: event, api: model.api, onError: model.onError,
+                    onChange: { model.replace($0) }, onRemove: { model.remove($0) })
             }
             .task { if !model.loaded { await model.load() } }
             .refreshable { await model.load() }

@@ -21,7 +21,8 @@
 import { api, ApiError } from './client.js';
 import { adoptServerAccount, signOut } from '../state/accounts.js';
 import { getState } from '../state/store.js';
-import { syncFromServer, forgetServerData, watchRsvps } from './sync.js';
+import { syncFromServer, forgetServerData } from './sync.js';
+import { watchEventChanges } from './events-api.js';
 import versionFile from '../../../shared/version.json' with { type: 'json' };
 
 /** This web app's version (prod/shared/version.json; read like permissions.json). */
@@ -60,7 +61,7 @@ export async function startServerMode() {
   mode = serverAvailable && wantedMode() === 'server' ? 'server' : 'demo';
   document.documentElement.dataset.mode = mode;
   showVersions();
-  watchRsvps(isServerMode);
+  watchEventChanges(isServerMode);
   if (mode !== 'server') return;
 
   try {

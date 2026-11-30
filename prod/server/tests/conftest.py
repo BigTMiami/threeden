@@ -18,6 +18,7 @@ from app.core import ratelimit
 from app.core.db import Base, get_db
 from app.core.settings import get_settings
 from app.main import app
+from tests.event_world import world  # noqa: F401  (the events tests' fixture)
 
 SERVER_DIR = Path(__file__).resolve().parent.parent
 

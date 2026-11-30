@@ -15,6 +15,8 @@
  *   eventsNear(occurrences, area) → { near, farther, unplaced } with each occurrence's distance
  *   canViewEvent(found, memberId)
  *   addConversationEvent(conversation, me, fields)   → a new event made in Messages
+ *   resolveEventId(id)       → the id it has now (a server group's new item is
+ *                              given a server id as it's saved: js/api/events-api.js)
  */
 
 import { placeById, distanceMiles } from '../utils/places.js';
@@ -34,7 +36,18 @@ function eventModules() {
   return found;
 }
 
-export function findEvent(eventId) {
+const savedIds = new Map(); // an id a screen made ('ev-x1y2') → the server id it was saved with
+
+/** For js/api/events-api.js: a new item `from` was saved as `to`. */
+export function rememberSavedId(from, to) {
+  savedIds.set(from, to);
+}
+
+/** The event's id now (a screen may still hold the one it made it with). */
+export const resolveEventId = (id) => savedIds.get(id) ?? id;
+
+export function findEvent(id) {
+  const eventId = resolveEventId(id);
   for (const { module, space } of eventModules()) {
     const event = module.data.events.find((e) => e.id === eventId);
     if (event) return { event: normalizeEvent(event), moduleId: module.id, space };
@@ -48,7 +61,7 @@ export function updateEvent(eventId, changeFn) {
   if (!found) return;
   const module = getModule(found.moduleId);
   const data = structuredClone(module.data);
-  const index = data.events.findIndex((e) => e.id === eventId);
+  const index = data.events.findIndex((e) => e.id === found.event.id);
   const event = normalizeEvent(data.events[index]);
   changeFn(event);
   data.events[index] = event;
@@ -61,6 +74,9 @@ export function updateEvent(eventId, changeFn) {
  * edit the event.
  */
 export function canEditEvent(event, memberId) {
+  // A server group's event: the server says (its hosts, admins, and for
+  // group events the group: js/api/events-api.js).
+  if (event.server) return Boolean(event.serverAllowed?.edit);
   if (isHostOf(event, memberId)) return true;
   return (event.hostGroupIds ?? []).some((groupId) => getSpace(groupId)?.memberIds.includes(memberId));
 }

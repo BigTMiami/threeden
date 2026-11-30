@@ -2,13 +2,14 @@ import SwiftUI
 
 /// A group's upcoming events, by day, like the prototype's Upcoming events on
 /// a phone. Events open their page; calendar entries ("Rent due") are listed
-/// but have no page or RSVPs. Members (top right) opens who's in it.
+/// but have no page or RSVPs. + makes one; Members (top right) opens who's in it.
 struct GroupEventsScreen: View {
     @State private var model: GroupEventsModel
     private let api: EventsAPI
     private let meID: String
     private let onError: @MainActor (APIError) -> Void
     private let onGone: () -> Void
+    @State private var making = false
 
     init(
         space: Space, meID: String = "", api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void,
@@ -49,6 +50,11 @@ struct GroupEventsScreen: View {
         }
         .navigationTitle(model.space.name)
         .toolbar {
+            if model.canCreate {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { making = true } label: { Label("New event", systemImage: "plus") }
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 NavigationLink {
                     MembersScreen(space: model.space, meID: meID, api: api, onError: onError, onGone: onGone)
@@ -58,7 +64,12 @@ struct GroupEventsScreen: View {
             }
         }
         .navigationDestination(for: Event.self) { event in
-            EventScreen(event: event, api: api, onError: onError) { model.replace($0) }
+            EventScreen(
+                event: event, meID: meID, api: api, onError: onError,
+                onChange: { model.replace($0) }, onRemove: { model.remove($0) })
+        }
+        .sheet(isPresented: $making) {
+            EventFormView(heading: "New event", draft: EventDraft()) { draft in await model.create(draft) }
         }
         .task { if !model.loaded { await model.load() } }
         .refreshable { await model.load() }

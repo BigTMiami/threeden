@@ -9,6 +9,9 @@ Mirrors the prototype's item shape (web/js/modules/calendar/calendar-data.js):
 
 All-day items start at midnight in `time_zone` and end at the midnight after
 their last day.
+
+Deleting sets `deleted_at` (Cycle 7): the event disappears everywhere
+(visibility.py skips it) and Undo brings it back.
 """
 
 import uuid
@@ -22,7 +25,7 @@ from app.core.db import Base
 from app.core.ids import uuid7
 from app.spaces.models import Space
 
-ANSWERS = ("going", "maybe", "no")
+ANSWERS = ("going", "maybe", "no", "waitlist")
 
 
 class Event(Base):
@@ -52,7 +55,11 @@ class Event(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="SET NULL")
     )
-    # Goes up when the event itself is edited (not when someone answers).
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Goes up when the event itself is edited or deleted (not when someone answers).
     version: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -60,18 +67,24 @@ class Event(Base):
     )
 
     space: Mapped[Space] = relationship(lazy="joined")
-    host: Mapped[Account | None] = relationship(lazy="joined")
+    host: Mapped[Account | None] = relationship(lazy="joined", foreign_keys=[created_by])
+    editor: Mapped[Account | None] = relationship(lazy="joined", foreign_keys=[updated_by])
     rsvps: Mapped[list["EventRsvp"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan", order_by="EventRsvp.answered_at"
     )
     invitees: Mapped[list["EventInvitee"]] = relationship(
         lazy="selectin", cascade="all, delete-orphan"
     )
+    cohosts: Mapped[list["EventCohost"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan"
+    )
 
 
 class EventRsvp(Base):
     __tablename__ = "event_rsvps"
-    __table_args__ = (CheckConstraint("answer IN ('going', 'maybe', 'no')", name="answer"),)
+    __table_args__ = (
+        CheckConstraint("answer IN ('going', 'maybe', 'no', 'waitlist')", name="answer"),
+    )
 
     event_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
@@ -80,6 +93,7 @@ class EventRsvp(Base):
         ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     answer: Mapped[str] = mapped_column(String(10))
+    # The waitlist's order: earliest first.
     answered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -89,6 +103,21 @@ class EventRsvp(Base):
 
 class EventInvitee(Base):
     __tablename__ = "event_invitees"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+    account: Mapped[Account] = relationship(lazy="joined")
+
+
+class EventCohost(Base):
+    """Someone in the group who hosts the event along with its host."""
+
+    __tablename__ = "event_cohosts"
 
     event_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("events.id", ondelete="CASCADE"), primary_key=True

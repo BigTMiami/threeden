@@ -14,11 +14,13 @@ export class ApiError extends Error {
   /**
    * @param {number} status  HTTP status, or 0 if the server couldn't be reached
    * @param {string} message
+   * @param {any} [data]  the whole answer (a 409 on an event carries the event as it is now)
    */
-  constructor(status, message) {
+  constructor(status, message, data = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -42,7 +44,7 @@ export async function api(path, { method = 'GET', body = undefined, timeoutMs = 
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, messageFrom(data, response.status));
+  if (!response.ok) throw new ApiError(response.status, messageFrom(data, response.status), data);
   return data;
 }
 

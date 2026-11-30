@@ -95,7 +95,7 @@ private final class FakeGroupsServer: @unchecked Sendable {
              "description":"The house.","role":"\(role)","member_count":\(roles.count),"joining":"invite",
              "invite_expiry":"30d","permissions":{},"version":1,"requested":false,
              "allowed":{"edit_details":\(admin),"manage_members":\(admin),"manage_roles":\(admin),
-                        "share_invite":true,"delete":\(role == "owner")}}
+                        "share_invite":true,"create_events":true,"delete":\(role == "owner")}}
             """
     }
 }

@@ -21,10 +21,9 @@
  *                           its header can offer Join or Ask to join.
  *   forgetServerData()      remove the copies (signing out, switching modes).
  *
- * RSVPs: every RSVP button saves through the store, so one watcher
- * (onModuleDataChange) sees your answer to a server event change and sends
- * it (PUT /v1/events/{id}/rsvp). The answer shows at once; if the server
- * refuses, the old one comes back with a toast saying why.
+ * Changes to a server group's events (new ones, edits, deletes, Undo, and
+ * RSVPs) are sent by js/api/events-api.js (Cycle 7), which uses
+ * toLocalEvent and putEvent from here.
  *
  * Ids: a server group or event keeps its server id; a person is
  * "m-<account id>", as for your own account (js/state/accounts.js). People
@@ -32,24 +31,25 @@
  *
  * Settings, members, roles, invite links and joining go to the server
  * through js/api/groups-api.js (Cycle 6). Anything else changed in a server
- * group (editing an event, adding a module, its look) stays in this browser
- * for now; the group's header says so (js/editor/space-header.js).
+ * group (adding a module, its look) stays in this browser for now; the
+ * group's header says so (js/editor/space-header.js).
  */
 
 import { api, ApiError } from './client.js';
-import { changeState, getState, getCurrentUser, getModule, getSpaceOfModule, onModuleDataChange } from '../state/store.js';
+import { changeState, getState, getCurrentUser, getModule } from '../state/store.js';
 import { AVATAR_COLORS, initialsFor } from '../state/accounts.js';
 import { upNextStarter } from '../data/starters.js';
-import { normalizeEvent, rsvpOf } from '../modules/calendar/calendar-data.js';
+import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
-import { showToast } from '../ui/toast.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAST_DAYS = 60; // the calendar can look back this far
 const FUTURE_DAYS = 180;
 
 export const memberIdOf = (accountId) => `m-${accountId}`;
-const calendarIdOf = (spaceId) => `${spaceId}--calendar`;
+/** A person's account id, from their local id ("m-<account id>"); null for a local-only person. */
+export const accountIdOf = (memberId) => (memberId?.startsWith('m-') && isServerId(memberId.slice(2)) ? memberId.slice(2) : null);
+export const calendarIdOf = (spaceId) => `${spaceId}--calendar`;
 
 /** Is this one of the server's ids (a UUID), rather than a local one like 'ev-3'? */
 export const isServerId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? '');
@@ -70,11 +70,15 @@ export function toLocalEvent(e) {
   const end = e.ends_at ? wallClock(e.ends_at, e.time_zone) : start;
   // All day: the server's end is the midnight after the last day.
   const endDate = e.all_day && e.ends_at ? addDays(end.date, -1) : end.date;
-  const rsvps = Object.fromEntries(e.rsvps.map((r) => [memberIdOf(r.account.id), r.answer]));
+  // The waitlist is its own list here (in order), not an answer.
+  const rsvps = Object.fromEntries(e.rsvps.filter((r) => r.answer !== 'waitlist').map((r) => [memberIdOf(r.account.id), r.answer]));
   return normalizeEvent({
     id: e.id,
     server: true,
     version: e.version,
+    timeZone: e.time_zone,
+    serverAllowed: e.allowed ?? { edit: false, delete: false },
+    updatedBy: e.updated_by ? memberIdOf(e.updated_by.id) : '',
     kind: e.kind,
     title: e.title,
     date: start.date,
@@ -89,28 +93,30 @@ export function toLocalEvent(e) {
     visibility: e.visibility,
     capacity: e.capacity,
     createdBy: e.host ? memberIdOf(e.host.id) : '',
+    cohostIds: (e.cohosts ?? []).map((p) => memberIdOf(p.id)),
     inviteeIds: e.invitees.map((p) => memberIdOf(p.id)),
     rsvps,
     attendeeIds: Object.keys(rsvps).filter((id) => rsvps[id] === 'going'),
-    waitlist: [],
+    waitlist: (e.waitlist ?? []).map((p) => memberIdOf(p.id)),
   });
 }
 
 /** Everyone a server reply mentions, for their names and faces. */
-function peopleIn({ members = [], events = [], requests = [] }) {
+export function peopleIn({ members = [], events = [], requests = [] }) {
   const people = new Map();
   for (const m of members) people.set(m.account.id, m.account);
   for (const r of requests) people.set(r.account.id, r.account);
   for (const e of events) {
     for (const r of e.rsvps) people.set(r.account.id, r.account);
-    for (const p of e.invitees) people.set(p.id, p);
+    for (const p of [...e.invitees, ...(e.cohosts ?? [])]) people.set(p.id, p);
     if (e.host) people.set(e.host.id, e.host);
+    if (e.updated_by) people.set(e.updated_by.id, e.updated_by);
   }
   return [...people.values()];
 }
 
 /** Add or update people (in a changeState). Accounts signed in here keep their own record. */
-function putPeople(state, people) {
+export function putPeople(state, people) {
   for (const person of people) {
     const id = memberIdOf(person.id);
     const existing = state.members.find((m) => m.id === id);
@@ -308,77 +314,39 @@ export function forgetServerData() {
   }, 'account', 'space', 'layout');
 }
 
-// ─── Sending RSVPs ──────────────────────────────────────────────────────────
+// ─── Putting the server's copy back ─────────────────────────────────────────
 
 /** What the views show of an event, to tell whether the server's copy needs a redraw. */
 const shown = (e) => JSON.stringify([
-  Object.entries(e.rsvps ?? {}).sort(), e.title, e.date, e.time, e.endDate, e.endTime, e.location, e.notes, e.capacity,
+  Object.entries(e.rsvps ?? {}).sort(), e.waitlist, e.title, e.date, e.time, e.endDate, e.endTime, e.allDay, e.location, e.notes,
+  e.capacity, e.visibility, e.kind, e.color, e.cohostIds, e.inviteeIds, e.serverAllowed,
 ]);
 
 /**
  * Put the server's (or the earlier) copy of an event into its calendar, and
  * redraw if that changes what's on screen. It doesn't count as a change of
- * yours (it skips the onModuleDataChange watchers).
+ * yours (it skips the onModuleDataChange watchers). Its people come too.
+ * @param {string} moduleId
+ * @param {any} event  a local event (toLocalEvent)
+ * @param {any} [serverEvent]  the server's, for the names of people it mentions
  */
-function putEvent(moduleId, event) {
+export function putEvent(moduleId, event, serverEvent = null) {
   const module = getModule(moduleId);
   const current = module?.data.events?.find((e) => e.id === event.id);
-  if (!module || !current) return;
-  const redraw = shown(normalizeEvent(current)) !== shown(event);
-  changeState(() => {
-    module.data = { ...module.data, events: module.data.events.map((e) => (e.id === event.id ? event : e)) };
+  if (!module) return;
+  const redraw = !current || shown(normalizeEvent(current)) !== shown(event);
+  changeState((state) => {
+    if (serverEvent) putPeople(state, peopleIn({ events: [serverEvent] }));
+    const events = module.data.events ?? [];
+    module.data = { ...module.data, events: current ? events.map((e) => (e.id === event.id ? event : e)) : [...events, event] };
   }, ...(redraw ? ['account', 'layout'] : []));
 }
 
-const queues = new Map(); // eventId → the last send, so answers go in order
-
-function sendRsvp(moduleId, before, answer) {
-  const previous = queues.get(before.id) ?? Promise.resolve();
-  const next = previous.then(async () => {
-    const current = getModule(moduleId)?.data.events?.find((e) => e.id === before.id);
-    try {
-      const saved = await api(`/v1/events/${before.id}/rsvp`, { method: 'PUT', body: { answer, version: current?.version ?? before.version } });
-      putEvent(moduleId, toLocalEvent(saved));
-    } catch (error) {
-      putEvent(moduleId, before);
-      showToast(error instanceof ApiError ? error.message : 'Your answer wasn’t saved.');
-      // Changed or full: show the event as it is now.
-      if (error instanceof ApiError && error.status === 409) {
-        api(`/v1/events/${before.id}`).then((e) => putEvent(moduleId, toLocalEvent(e))).catch(() => {});
-      }
-    }
-  });
-  queues.set(before.id, next);
-  next.finally(() => { if (queues.get(before.id) === next) queues.delete(before.id); });
-}
-
-/**
- * Watch saves to server groups' calendars for your answers. Called once, by
- * server-mode.js; `isConnected()` is false when the server couldn't be
- * reached at start-up (then answers are put back, not kept only here).
- * @param {() => boolean} isConnected
- */
-export function watchRsvps(isConnected) {
-  onModuleDataChange((module, before, after) => {
-    const me = getCurrentUser();
-    if (!me || !getSpaceOfModule(module.id)?.server) return;
-    const old = new Map((before?.events ?? []).map((e) => [e.id, e]));
-    for (const raw of after?.events ?? []) {
-      const was = old.get(raw.id);
-      if (!raw.server || !was || raw === was) continue;
-      const event = normalizeEvent(raw);
-      if (rsvpOf(event, me.id) === rsvpOf(normalizeEvent(was), me.id) && !(event.waitlist ?? []).includes(me.id)) continue;
-      if (!isConnected() || !me.server) {
-        putEvent(module.id, was);
-        showToast('Couldn’t reach the 3den server, so your answer wasn’t saved.');
-        continue;
-      }
-      if ((event.waitlist ?? []).includes(me.id)) {
-        putEvent(module.id, was);
-        showToast('Waitlists aren’t on the 3den server yet.');
-        continue;
-      }
-      sendRsvp(module.id, was, rsvpOf(event, me.id));
-    }
-  });
+/** Take an event out of its calendar here (it's gone on the server). */
+export function dropEvent(moduleId, eventId) {
+  const module = getModule(moduleId);
+  if (!module?.data.events?.some((e) => e.id === eventId)) return;
+  changeState(() => {
+    module.data = { ...module.data, events: module.data.events.filter((e) => e.id !== eventId) };
+  }, 'account', 'layout');
 }

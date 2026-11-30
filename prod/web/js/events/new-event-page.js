@@ -37,7 +37,8 @@ import { h, replaceChildren, makeId } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { avatar } from '../ui/avatar.js';
 import { showToast } from '../ui/toast.js';
-import { changeState, getCurrentUser, getPersonalSpace } from '../state/store.js';
+import { changeState, getCurrentUser, getPersonalSpace, updateModuleData } from '../state/store.js';
+import { resolveEventId } from '../state/events.js';
 import { createEvent, colorValue } from '../modules/calendar/calendar-data.js';
 import { guessPlace, placeById } from '../utils/places.js';
 import { whenLabel, eventHref } from './event-details.js';
@@ -272,12 +273,11 @@ export function renderNewEventPage(container) {
       cohostIds: draft.cohostIds, inviteeIds: [...draft.cohostIds], hostGroupIds: draft.hostGroupIds.filter((id) => id !== draft.host),
     }), BUNDLES.find((b) => b.id === draft.bundle));
     const group = groups.find((g) => g.id === draft.host);
-    changeState((state) => {
-      if (group) {
-        const calendar = state.spaces.find((s) => s.id === group.id).modules.find((m) => m.type === 'calendar');
-        calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []), event] };
-        return;
-      }
+    if (group) {
+      // Through the store, so a group on the 3den server gets it too (js/api/events-api.js).
+      const calendar = group.modules.find((m) => m.type === 'calendar');
+      updateModuleData(calendar.id, { ...calendar.data, events: [...(calendar.data.events ?? []), event] });
+    } else changeState(() => {
       const home = getPersonalSpace();
       let calendar = home.modules.find((m) => m.type === 'calendar') ?? home.modules.find((m) => m.type === 'events' && m.data?.ownEvents);
       if (!calendar) {
@@ -286,7 +286,7 @@ export function renderNewEventPage(container) {
       }
       calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []), event] };
     }, 'layout');
-    goTo(`${eventHref(event.id)}`);
+    goTo(`${eventHref(resolveEventId(event.id))}`);
     showToast(draft.visibility === 'public' ? 'Your event is live. Share the link to get people there.' : 'Your event is ready. Copy the link below and send it to your guests.');
   }
 

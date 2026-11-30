@@ -4,7 +4,8 @@ import SwiftUI
 /// there, its members). + makes a group or joins one with an invite link.
 struct GroupsView: View {
     let model: GroupsModel
-    @State private var path: [Space] = []
+    /// Groups, then their events: a group's events open on the same stack.
+    @State private var path = NavigationPath()
     @State private var sheet: GroupsSheet?
 
     var body: some View {
@@ -45,7 +46,7 @@ struct GroupsView: View {
             .navigationDestination(for: Space.self) { space in
                 GroupEventsScreen(space: space, meID: model.meID, api: model.api, onError: model.onError) {
                     // Left or deleted: back to the list, without it.
-                    path = []
+                    path = NavigationPath()
                     Task { await model.load() }
                 }
             }
@@ -62,7 +63,7 @@ struct GroupsView: View {
             .onChange(of: model.pendingCode, initial: true) { _, code in
                 guard let code else { return }
                 model.pendingCode = nil
-                path = []
+                path = NavigationPath()
                 sheet = .join(code)
             }
         }
@@ -72,7 +73,7 @@ struct GroupsView: View {
     private func opened(_ space: Space) {
         Task {
             await model.load()
-            path = [model.spaces.first { $0.id == space.id } ?? space]
+            path = NavigationPath([model.spaces.first { $0.id == space.id } ?? space])
         }
     }
 }

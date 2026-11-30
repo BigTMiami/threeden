@@ -27,6 +27,11 @@
  * Changes are only saved when you press Save, so a half-filled event never
  * shows up on the calendar.
  *
+ * In a group on the 3den server (Cycle 7), the extras the server doesn't
+ * keep yet (cover photo, repeat, tags, time polls, hosting groups) aren't
+ * offered, co-hosts are the group's members, and @username looks people up
+ * on the server.
+ *
  * Moving the start (date or time) moves the end with it, keeping the
  * event's length, like most calendar apps. Change the end directly to make
  * the event longer or shorter. An event can end on a later day.
@@ -48,6 +53,8 @@ import {
 import { getAccounts, findAccountByLogin } from '../../state/accounts.js';
 import { avatar } from '../../ui/avatar.js';
 import { hostsPicker } from '../../events/event-hosts.js';
+import { getSpace } from '../../state/store.js';
+import { findPersonByUsername } from '../../api/events-api.js';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -68,6 +75,8 @@ const MINUTES_PER_DAY = 24 * 60;
 export function renderEventEditor({ event, isNew, members, showAttendees, me, onSave, onCancel, onDelete, kinds = ['entry', 'event'], homeGroupId = null, mineToggle = false }) {
   // A working copy; nothing is saved until "Save".
   const draft = structuredClone(event);
+  // A group on the 3den server: only what the server keeps (see above).
+  const onServer = Boolean(event.server || (homeGroupId && getSpace(homeGroupId)?.server));
   if (!kinds.includes(draft.kind)) draft.kind = kinds[0];
   const noun = () => (draft.kind === 'event' ? 'event' : 'entry');
 
@@ -264,9 +273,11 @@ export function renderEventEditor({ event, isNew, members, showAttendees, me, on
         h('button', {
           type: 'button',
           class: 'button button--small',
-          onClick: () => {
-            const account = findAccountByLogin(inviteInput.value);
-            if (!account) { inviteError.textContent = 'No account with that username.'; return; }
+          onClick: async () => {
+            const { person: account, error } = onServer
+              ? await findPersonByUsername(inviteInput.value)
+              : { person: findAccountByLogin(inviteInput.value), error: 'No account with that username.' };
+            if (!account) { inviteError.textContent = error; return; }
             if (!draft.inviteeIds.includes(account.id) && account.id !== me?.id) draft.inviteeIds = [...draft.inviteeIds, account.id];
             inviteInput.value = '';
             drawGuests();
@@ -320,6 +331,7 @@ export function renderEventEditor({ event, isNew, members, showAttendees, me, on
   draft.hostGroupIds = draft.hostGroupIds ?? [];
   const hostsField = me ? hostsPicker({
     me, cohostIds: draft.cohostIds, hostGroupIds: draft.hostGroupIds, homeGroupId,
+    ...(onServer ? { people: members, groups: false, hint: 'You’re hosting. Co-hosts (people in the group) can edit it too.' } : {}),
     onChange: ({ cohostIds, hostGroupIds }) => { draft.cohostIds = cohostIds; draft.hostGroupIds = hostGroupIds; },
   }) : h('span');
 
@@ -397,6 +409,8 @@ export function renderEventEditor({ event, isNew, members, showAttendees, me, on
     { id: 'capacity', label: 'A limit on how many can come', icon: 'people', kinds: ['event'], el: capacityField, has: () => draft.capacity != null },
     { id: 'timePoll', label: 'Ask which time works', icon: 'calendar', kinds: ['event'], el: timePollField, has: () => Boolean(draft.timePoll) },
   ];
+  // The server keeps a limit, but not the other extras yet.
+  if (onServer) OPTIONAL.splice(0, OPTIONAL.length, ...OPTIONAL.filter((option) => option.id === 'capacity'));
   const added = new Set();
   const addSlot = h('div', { class: 'event-editor__add' });
   let addOpen = false;

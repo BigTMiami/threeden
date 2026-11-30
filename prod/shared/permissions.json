@@ -10,6 +10,7 @@
     { "id": "customizeAppearance", "label": "Change how the group looks", "description": "Fonts, colors, background, and cover photo", "defaultRole": "admin" },
     { "id": "editDetails", "label": "Edit the group’s name and description", "description": "And whether it’s private", "defaultRole": "admin" },
     { "id": "manageMembers", "label": "Add and remove members", "description": "Members can always leave on their own", "defaultRole": "admin" },
+    { "id": "createEvents", "label": "Add events to the calendar", "description": "Hosts, co-hosts, and admins can always change their own events", "defaultRole": "member" },
     { "id": "postAnnouncements", "label": "Post on the board", "description": "Everyone can like and comment", "defaultRole": "member" },
     { "id": "postToFeeds", "label": "Post in the group’s feeds", "description": "Photo, text, and general feeds on the homepage", "defaultRole": "member" },
     { "id": "pinPosts", "label": "Pin board posts and forum threads", "description": "Pinned posts stay at the top, for as long as they choose", "defaultRole": "admin" },

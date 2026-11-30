@@ -42,7 +42,7 @@ import { renderEventEditor } from './calendar-editor.js';
 import { renderEventDetails } from '../../events/event-details.js';
 import { otherCalendarLinks } from '../../editor/linked-items.js';
 import { getSpace, getModule, getSpaceOfModule, updateModuleData } from '../../state/store.js';
-import { canEditEvent, findEvent as findEventAnywhere } from '../../state/events.js';
+import { canEditEvent, findEvent as findEventAnywhere, resolveEventId } from '../../state/events.js';
 import { openEventSheet, openNewItemSheet } from '../../events/event-sheet.js';
 import { onSwipe, slideIn, isPhone } from '../../ui/swipe.js';
 
@@ -105,7 +105,7 @@ export function renderCalendarPage(container, context) {
     ...context.getLinkedItems().map(fromLink),
     ...overlayLinks().map(fromLink),
   ].filter((event, index, all) => all.findIndex((e) => e.id === event.id) === index);
-  const findEvent = (eventId) => allEvents().find((e) => e.id === eventId) ?? null;
+  const findEvent = (eventId) => allEvents().find((e) => e.id === resolveEventId(eventId)) ?? null;
 
   /** Your other calendars' items, on a group's calendar, if you chose to show them. */
   function overlayLinks() {
@@ -201,19 +201,20 @@ export function renderCalendarPage(container, context) {
 
   function handleSave(fields, { isNew = view.panel?.mode === 'new', fromSheet = false } = {}) {
     const { _link: link, ...savedFields } = fields;
+    savedFields.id = resolveEventId(fields.id); // a new server item has its server id by now
     if (link) {
       context.updateLinkedItem(link, (saved) => Object.assign(saved, savedFields));
       showToast(`Saved "${fields.title}" in ${link.spaceName}.`);
     } else {
       const data = structuredClone(context.getData());
       if (isNew) data.events.push(savedFields);
-      else data.events[data.events.findIndex((e) => e.id === fields.id)] = savedFields;
+      else data.events[data.events.findIndex((e) => e.id === savedFields.id)] = savedFields;
       context.saveData(data);
       const alsoMine = isNew && context.spaceKind === 'group' && !(fields.hiddenFrom ?? []).includes(me.id);
       showToast(isNew ? `Added "${fields.title}"${alsoMine ? '. It’s on your calendar too' : ''}.` : `Saved "${fields.title}".`);
     }
     if (view.mode !== 'agenda') view.anchorDate = fields.date; // show where it landed
-    view.panel = fromSheet ? null : { mode: 'details', eventId: fields.id };
+    view.panel = fromSheet ? null : { mode: 'details', eventId: resolveEventId(fields.id) };
     drawAll();
   }
 
@@ -556,6 +557,7 @@ export function renderCalendarPage(container, context) {
     if (context.isVisitor) return false;
     if (event._link?.readOnly) return false; // a shift you took: change it in Shifts
     if (event._link) return true; // edits go to where it lives (see linked items)
+    if (event.server) return canEditEvent(event, me.id); // the server says (its `allowed`)
     return isHostOf(event, me.id) || canEditEvent(event, me.id) || event.visibility === 'group' || context.can('moderate') || !event.createdBy;
   }
 

@@ -10,6 +10,8 @@ typealias Space = Components.Schemas.SpaceOut
 typealias Event = Components.Schemas.EventOut
 typealias Answer = Components.Schemas.Answer
 typealias Person = Components.Schemas.Person
+typealias EventChanges = Components.Schemas.EventChanges
+typealias NewEvent = Components.Schemas.EventIn
 
 /// Your groups, their events, and RSVPs. Every call throws only `APIError`,
 /// like APIClient, whose connection, session token, and errors it shares.
@@ -55,6 +57,41 @@ struct EventsAPI: Sendable {
         }
     }
 
+    // MARK: Making and changing events (Cycle 7)
+
+    /// A new event or calendar entry in a group; you host it.
+    func create(_ event: NewEvent, in spaceID: String) async throws(APIError) -> Event {
+        try await call {
+            try await client.createEvent(path: .init(spaceId: spaceID), body: .json(event)).created.body.json
+        }
+    }
+
+    enum Saved: Sendable {
+        case saved(Event)
+        /// Someone else changed (or deleted) it since `version`: the event as it is now.
+        case conflict(Event)
+    }
+
+    /// Change some fields; `changes.version` is the one you started from.
+    func update(_ id: String, _ changes: EventChanges) async throws(APIError) -> Saved {
+        try await call {
+            switch try await client.updateEvent(path: .init(eventId: id), body: .json(changes)) {
+            case .ok(let ok): return .saved(try ok.body.json)
+            case .conflict(let conflict): return .conflict(try conflict.body.json.event)
+            default: throw APIError.invalidResponse
+            }
+        }
+    }
+
+    /// Delete it for everyone; `restore` is Undo.
+    func delete(_ id: String) async throws(APIError) {
+        try await call { _ = try await client.deleteEvent(path: .init(eventId: id)).noContent }
+    }
+
+    func restore(_ id: String) async throws(APIError) -> Event {
+        try await call { try await client.restoreEvent(path: .init(eventId: id)).ok.body.json }
+    }
+
     /// Turns whatever the generated client throws into APIError.
     func call<T>(_ body: () async throws -> T) async throws(APIError) -> T {
         do {
@@ -95,7 +132,10 @@ struct ServerTransport: ClientTransport {
             urlRequest.httpBody = try await Data(collecting: body, upTo: 1_000_000)
         }
 
-        let (data, http) = try await api.exchangeHTTP(urlRequest)
+        // A change that clashes with someone else's (409) brings the event as
+        // it is now: the generated client reads it (EventsAPI.update).
+        let accepting: Set<Int> = operationID == "update_event" ? [409] : []
+        let (data, http) = try await api.exchangeHTTP(urlRequest, alsoAccepting: accepting)
         var fields = HTTPFields()
         for case let (name as String, value as String) in http.allHeaderFields {
             if let name = HTTPField.Name(name) { fields.append(HTTPField(name: name, value: value)) }
@@ -173,7 +213,19 @@ extension Event {
         case .going: counts.going
         case .maybe: counts.maybe
         case .no: counts.no
+        case .waitlist: counts.waitlist
         }
+    }
+
+    /// Full: no spots left for someone not already going.
+    var isFull: Bool {
+        guard let capacity else { return false }
+        return counts.going >= capacity
+    }
+
+    /// Where you are on the waitlist (1 = next in), or nil.
+    func waitlistPlace(of accountID: String) -> Int? {
+        waitlist.firstIndex { $0.id.lowercased() == accountID.lowercased() }.map { $0 + 1 }
     }
 
     /// This event with your answer changed, as it will be once the server agrees
@@ -193,17 +245,22 @@ extension Components.Schemas.RsvpCounts {
         case .going: going = max(0, value)
         case .maybe: maybe = max(0, value)
         case .no: no = max(0, value)
+        case .waitlist: waitlist = max(0, value)
         }
     }
 }
 
 extension Answer {
-    /// The prototype's buttons: 👍 Going, 🤔 Maybe, 😢 Can't go.
+    /// The three buttons (the waitlist takes Going's place when it's full).
+    static let buttons: [Answer] = [.going, .maybe, .no]
+
+    /// The prototype's buttons: 👍 Going, 🤔 Maybe, 😢 Can't go, 📋 the waitlist.
     var emoji: String {
         switch self {
         case .going: "👍"
         case .maybe: "🤔"
         case .no: "😢"
+        case .waitlist: "📋"
         }
     }
 
@@ -212,6 +269,7 @@ extension Answer {
         case .going: "Going"
         case .maybe: "Maybe"
         case .no: "Can’t go"
+        case .waitlist: "Waitlist"
         }
     }
 }

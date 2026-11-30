@@ -88,9 +88,12 @@ struct APIClient: Sendable {
         try await exchangeHTTP(request).0
     }
 
-    /// Sends the request; returns a 2xx answer and its headers, or throws.
-    /// Also used by the generated client's transport (ServerTransport).
-    func exchangeHTTP(_ request: URLRequest) async throws(APIError) -> (Data, HTTPURLResponse) {
+    /// Sends the request; returns a 2xx answer (or one of `alsoAccepting`) and
+    /// its headers, or throws. Also used by the generated client's transport
+    /// (ServerTransport).
+    func exchangeHTTP(_ request: URLRequest, alsoAccepting: Set<Int> = []) async throws(APIError)
+        -> (Data, HTTPURLResponse)
+    {
         let data: Data
         let response: URLResponse
         do {
@@ -102,7 +105,7 @@ struct APIClient: Sendable {
         }
 
         guard let http = response as? HTTPURLResponse else { throw .invalidResponse }
-        guard (200..<300).contains(http.statusCode) else {
+        guard (200..<300).contains(http.statusCode) || alsoAccepting.contains(http.statusCode) else {
             throw .http(status: http.statusCode, detail: Self.detail(from: data))
         }
         return (data, http)

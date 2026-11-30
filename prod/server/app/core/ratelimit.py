@@ -54,4 +54,8 @@ signup_by_ip = RateLimiter(limit=10, window_seconds=60 * 60)
 # Opening invite links: plenty for people, too few to guess codes.
 invites_by_ip = RateLimiter(limit=60, window_seconds=15 * 60)
 
-ALL = (signin_by_ip, signin_by_login, signup_by_ip, invites_by_ip)
+# Looking people up by username to invite them: per account, so nobody can
+# list everyone's names.
+lookups_by_account = RateLimiter(limit=60, window_seconds=15 * 60)
+
+ALL = (signin_by_ip, signin_by_login, signup_by_ip, invites_by_ip, lookups_by_account)

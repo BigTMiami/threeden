@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.sessions import CurrentAuth, MaybeAuth
 from app.core.db import get_db
+from app.events import rules
 from app.events.models import Event
 from app.events.schemas import EventOut, event_out
 from app.events.visibility import visible_to
@@ -73,7 +74,7 @@ def space_events(
     hasn't ended). A public group's public events are open to everyone.
     """
     account_id = auth.account.id if auth else None
-    space_for(db, space_id, account_id)
+    _, role = space_for(db, space_id, account_id)
     start = _utc(start) if start else datetime.now(UTC)
     end = _utc(end) if end else start + DEFAULT_RANGE
     if end <= start or end - start > LONGEST_RANGE:
@@ -92,7 +93,7 @@ def space_events(
         .order_by(Event.starts_at, Event.title)
         .limit(MOST_EVENTS)
     ).all()
-    return [event_out(e, account_id) for e in events]
+    return [event_out(e, account_id, rules.allowed(e, account_id, role)) for e in events]
 
 
 def _utc(moment: datetime) -> datetime:

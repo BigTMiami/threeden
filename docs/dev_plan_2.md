@@ -255,11 +255,11 @@ instead of overwriting it.
 |---|---|---|---|
 | ✅ | **7.1** Design note: who may create and edit (the prototype's rules: hosts, the group for group events, moderators; or a new `createEvents` permission), invitations, capacity and the waitlist, soft delete (`deleted_at`), and the conflict screens. *Below, with four questions* | 🤖 Claude | Note written |
 | ✅ | **7.2** Approve or adjust *(approved as written, with the four defaults)* | 🧑 You | Approved |
-| ⬜ | **7.3** `POST /spaces/{id}/events`, `PATCH` and `DELETE /events/{id}` (with `version`; 409 shows both versions), invitees, waitlist | 🤖 Claude | `make test` passes |
-| ⬜ | **7.4** Web: the calendar's and Upcoming events' new and edit forms, in server groups, save through the API; "Someone else changed this: see theirs, or keep yours" | 🤖 Claude | A browser check with two people editing |
-| ⬜ | **7.5** iOS: New event, Edit, Delete, and the same conflict choice | 🤖 Claude | Builds; tests pass |
-| ⬜ | **7.6** Try it on the web and the phone, including editing at the same time | 🧑 You | Works |
-| ⬜ | **7.7** Review and commit | 🧑 You | Committed |
+| ✅ | **7.3** `POST /spaces/{id}/events`, `PATCH` and `DELETE /events/{id}` (with `version`; 409 shows both versions), invitees, waitlist *(132 tests; migration 0005)* | 🤖 Claude | `make test` passes |
+| ✅ | **7.4** Web: the calendar's and Upcoming events' new and edit forms, in server groups, save through the API; "Someone else changed this: see theirs, or keep yours" *(`web_event_editing.py`, 18 checks)* | 🤖 Claude | A browser check with two people editing |
+| ✅ | **7.5** iOS: New event, Edit, Delete, and the same conflict choice *(62 tests)* | 🤖 Claude | Builds; tests pass |
+| ✅ | **7.6** Try it on the web and the phone, including editing at the same time *(one fix: events in Groups didn't open on the phone; 0.7.2)* | 🧑 You | Works |
+| ✅ | **7.7** Review and commit | 🧑 You | Committed |
 
 ### Design note for Cycle 7 (step 7.1)
 
@@ -375,6 +375,26 @@ with the fake server.
 **Migration 0005**: `events.updated_by`, `events.deleted_at`,
 `event_cohosts`, `waitlist` in the RSVP answers' check, and `createEvents`
 in `shared/permissions.json` (default `member`).
+
+**As built (0.7.1)**, where it differs from or adds to the note:
+
+- The web makes a new event's id (a UUIDv7) and sends it with `POST`, so
+  every screen keeps finding the event by the id it already has; sending
+  the same one twice returns the first.
+- `PATCH` takes `clear: ["capacity", "ends_at"]` to empty a field, because
+  the iOS app's generated client can't send `null`.
+- Co-hosts must be in the group (400 otherwise); invitees can be anyone.
+- On the web, one watcher (`web/js/api/events-api.js`) sends every change
+  to a server group's calendar, so the editor, dragging, #new-event, the
+  event page and Delete/Undo all save to the server without their own code.
+  The editor hides cover, repeat, tags, time polls and hosting groups in
+  server groups; the event page hides Customize page, guest links, meeting
+  notes and photos afterwards.
+- Events made on the web in a server group before 0.7 were kept only in
+  that browser; they stay there (delete them and make them again).
+- iOS: + on a group's events screen, Edit and Delete (with Undo) on an
+  event's page, Join the waitlist when it's full, and the same choice when
+  someone else changed it. Inviting people and co-hosts are web-only for now.
 
 ## Cycle 8: The testing server
 

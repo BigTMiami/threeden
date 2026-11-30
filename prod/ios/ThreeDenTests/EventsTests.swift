@@ -13,6 +13,30 @@ private final class FakeEventsServer: @unchecked Sendable {
     /// Set to refuse answers with this status and message.
     var refuse: (Int, String)?
     var version = 1
+    // The House meeting as it is now (Maya's changes come through `theyChange`).
+    var title = "House meeting"
+    var location = "Living room"
+    var capacity: Int?
+    var deleted = false
+    var updatedBy = "maya"
+    var made: [String: Any]?
+
+    /// Maya saves a change from her phone.
+    func theyChange(title: String? = nil, location: String? = nil, delete: Bool = false) {
+        lock.withLock {
+            if let title { self.title = title }
+            if let location { self.location = location }
+            if delete { deleted = true }
+            version += 1
+            updatedBy = "maya"
+        }
+    }
+
+    /// What the last request sent, as JSON.
+    var lastBody: [String: Any] {
+        guard let body = requests.last?.httpBody else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:]
+    }
 
     static let juniper = "f100fa1f-e31c-5ebe-a154-337c55391ad0"
     static let meeting = "7d361297-c54b-5dd0-8306-f68d029fb1fc"
@@ -45,18 +69,45 @@ private final class FakeEventsServer: @unchecked Sendable {
                 [{"id":"\(Self.juniper)","slug":"juniper","kind":"group","name":"14 Juniper Lane",
                   "visibility":"private","description":"The house.","role":"owner","member_count":4,
                   "joining":"invite","invite_expiry":"30d","permissions":{},"version":1,"requested":false,
-                  "allowed":{"edit_details":true,"manage_members":true,"manage_roles":true,"share_invite":true,"delete":true}}]
+                  "allowed":{"edit_details":true,"manage_members":true,"manage_roles":true,"share_invite":true,
+                             "create_events":true,"delete":true}}]
                 """)
         case ("GET", "/api/v1/spaces/\(Self.juniper)/events"):
             return (200, "[\(meetingJSON()),\(Self.rentJSON)]")
         case ("GET", "/api/v1/events/\(Self.meeting)"):
+            return deleted ? (404, #"{"detail":"This event doesn’t exist, or it’s private."}"#) : (200, meetingJSON())
+        case ("PATCH", "/api/v1/events/\(Self.meeting)"):
+            let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+            if deleted || body["version"] as? Int != version {
+                let detail = deleted ? "Someone deleted this event while you were editing." : "Someone else changed this event while you were editing."
+                return (409, #"{"detail":"\#(detail)","event":\#(meetingJSON())}"#)
+            }
+            if let t = body["title"] as? String { title = t }
+            if let l = body["location"] as? String { location = l }
+            if let c = body["capacity"] as? Int { capacity = c }
+            if (body["clear"] as? [String])?.contains("capacity") == true { capacity = nil }
+            version += 1
+            updatedBy = "leo"
             return (200, meetingJSON())
+        case ("DELETE", "/api/v1/events/\(Self.meeting)"):
+            deleted = true
+            version += 1
+            updatedBy = "leo"
+            return (204, "")
+        case ("POST", "/api/v1/events/\(Self.meeting)/restore"):
+            if deleted { deleted = false; version += 1; updatedBy = "leo" }
+            return (200, meetingJSON())
+        case ("POST", "/api/v1/spaces/\(Self.juniper)/events"):
+            made = try! JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any]
+            title = made?["title"] as? String ?? title
+            updatedBy = "leo"
+            return (201, meetingJSON())
         case ("PUT", "/api/v1/events/\(Self.meeting)/rsvp"):
             if let (status, detail) = refuse { return (status, #"{"detail":"\#(detail)"}"#) }
             let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
             myAnswer = body["answer"] as? String
             return (200, meetingJSON())
-        case ("GET", _), ("PUT", _):
+        case ("GET", _), ("PUT", _), ("PATCH", _), ("DELETE", _), ("POST", _):
             return (404, #"{"detail":"This event doesn’t exist, or it’s private."}"#)
         default:
             return (405, #"{"detail":"Method Not Allowed"}"#)
@@ -76,14 +127,20 @@ private final class FakeEventsServer: @unchecked Sendable {
             rsvps.append(#"{"account":\#(Self.leo),"answer":"\#(myAnswer)","answered_at":"2026-11-26T10:00:00Z"}"#)
         }
         let count = { (answer: String) in (self.myAnswer == answer ? 1 : 0) + (answer == "going" ? 1 : 0) }
+        let waitlist = myAnswer == "waitlist" ? Self.leo : ""
         return """
-            {"id":"\(Self.meeting)","space":\(Self.space),"kind":"event","title":"House meeting",
+            {"id":"\(Self.meeting)","space":\(Self.space),"kind":"event","title":"\(title)",
              "starts_at":"2026-12-01T00:00:00Z","ends_at":"2026-12-01T01:30:00Z","all_day":false,
-             "time_zone":"America/New_York","location":"Living room","notes":"Agenda is in the note.",
-             "color":"blue","visibility":"group","capacity":null,"host":\(Self.maya),"version":\(version),
-             "counts":{"going":\(count("going")),"maybe":\(count("maybe")),"no":\(count("no"))},
+             "time_zone":"America/New_York","location":"\(location)","notes":"Agenda is in the note.",
+             "color":"blue","visibility":"group","capacity":\(capacity.map(String.init) ?? "null"),
+             "host":\(Self.maya),"cohosts":[],"version":\(version),
+             "updated_by":\(updatedBy == "maya" ? Self.maya : Self.leo),"updated_at":"2026-11-29T10:00:00Z",
+             "deleted_at":\(deleted ? #""2026-11-29T11:00:00Z""# : "null"),
+             "counts":{"going":\(count("going")),"maybe":\(count("maybe")),"no":\(count("no")),
+                       "waitlist":\(count("waitlist"))},
              "my_answer":\(myAnswer.map { "\"\($0)\"" } ?? "null"),
-             "rsvps":[\(rsvps.joined(separator: ","))],"invitees":[]}
+             "rsvps":[\(rsvps.joined(separator: ","))],"waitlist":[\(waitlist)],"invitees":[],
+             "allowed":{"edit":true,"delete":true}}
             """
     }
 
@@ -92,8 +149,9 @@ private final class FakeEventsServer: @unchecked Sendable {
         {"id":"\(rent)","space":\(space),"kind":"entry","title":"Rent due",
          "starts_at":"2026-12-15T05:00:00Z","ends_at":"2026-12-16T05:00:00Z","all_day":true,
          "time_zone":"America/New_York","location":"","notes":"","color":"red","visibility":"group",
-         "capacity":null,"host":null,"version":1,"counts":{"going":0,"maybe":0,"no":0},
-         "my_answer":null,"rsvps":[],"invitees":[]}
+         "capacity":null,"host":null,"cohosts":[],"version":1,"updated_by":null,
+         "updated_at":"2026-11-20T10:00:00Z","deleted_at":null,"counts":{"going":0,"maybe":0,"no":0,"waitlist":0},
+         "my_answer":null,"rsvps":[],"waitlist":[],"invitees":[],"allowed":{"edit":true,"delete":true}}
         """
 }
 
@@ -200,11 +258,11 @@ struct EventModelTests {
 
     @Test func theOptimisticCopyMovesCounts() {
         // Answered locally before the server agrees: counts follow the change.
-        let counts = Components.Schemas.RsvpCounts(going: 2, maybe: 1, no: 0)
+        let counts = Components.Schemas.RsvpCounts(going: 2, maybe: 1, no: 0, waitlist: 0)
         var c = counts
         c.set(.maybe, c.maybe - 1)
         c.set(.going, c.going + 1)
-        #expect(c == Components.Schemas.RsvpCounts(going: 3, maybe: 0, no: 0))
+        #expect(c == Components.Schemas.RsvpCounts(going: 3, maybe: 0, no: 0, waitlist: 0))
     }
 }
 
@@ -227,5 +285,154 @@ struct UpcomingModelTests {
         await model.answer(try #require(model.events.first), .maybe)
         #expect(model.events.first?.myAnswer == .going)  // put back
         #expect(model.refused?.message == "It’s full.")
+    }
+}
+
+@MainActor
+@Suite("Making and editing events")
+struct EventEditingTests {
+    private func model(_ server: FakeEventsServer) async throws -> EventModel {
+        let api = server.client()
+        return EventModel(event: try await api.event(FakeEventsServer.meeting), api: api)
+    }
+
+    @Test func aNewEventSendsItsFields() async throws {
+        let server = FakeEventsServer()
+        let api = server.client()
+        let space = try #require(try await api.mySpaces().first)
+        let groups = GroupEventsModel(space: space, api: api)
+        #expect(groups.canCreate)
+        var draft = EventDraft(timeZone: TimeZone(identifier: "America/Chicago")!)
+        draft.title = "  Game night "
+        draft.location = "Den"
+        draft.limit = 8
+        #expect(await groups.create(draft) == nil)
+        let sent = try #require(server.made)
+        #expect(sent["title"] as? String == "Game night")
+        #expect(sent["time_zone"] as? String == "America/Chicago")
+        #expect(sent["capacity"] as? Int == 8)
+        #expect(sent["kind"] as? String == "event")
+        #expect(groups.events.map(\.title) == ["Game night"])
+    }
+
+    @Test func allDayRunsMidnightToMidnightWhereItHappens() {
+        let zone = TimeZone(identifier: "America/New_York")!
+        var draft = EventDraft(timeZone: zone)
+        draft.allDay = true
+        draft.start = Date(timeIntervalSince1970: 1_796_500_000)  // Dec 5, 2026, afternoon in New York
+        draft.end = draft.start.addingTimeInterval(86_400)  // through the 6th
+        let (startsAt, endsAt) = draft.serverTimes
+        #expect(startsAt.formatted(.iso8601) == "2026-12-05T05:00:00Z")
+        #expect(endsAt.formatted(.iso8601) == "2026-12-07T05:00:00Z")
+    }
+
+    @Test func savingSendsOnlyWhatChanged() async throws {
+        let server = FakeEventsServer()
+        let model = try await model(server)
+        let base = EventDraft(event: model.event)
+        var mine = base
+        mine.location = "Kitchen"
+        #expect(await model.save(mine, from: base) == nil)
+        #expect(Set(server.lastBody.keys) == ["version", "location"])
+        #expect(server.lastBody["version"] as? Int == 1)
+        #expect(model.event.location == "Kitchen")
+        #expect(model.event.version == 2)
+    }
+
+    @Test func clearingTheLimitSaysSo() async throws {
+        let server = FakeEventsServer()
+        server.capacity = 10
+        let model = try await model(server)
+        let base = EventDraft(event: model.event)
+        var mine = base
+        mine.limit = nil
+        _ = await model.save(mine, from: base)
+        #expect(server.lastBody["clear"] as? [String] == ["capacity"])
+        #expect(model.event.capacity == nil)
+    }
+
+    @Test func differentFieldsGoOnTopWithoutAsking() async throws {
+        let server = FakeEventsServer()
+        let model = try await model(server)
+        let base = EventDraft(event: model.event)
+        server.theyChange(title: "House meeting (moved)")  // Maya, meanwhile
+        var mine = base
+        mine.location = "Kitchen"
+        #expect(await model.save(mine, from: base) == nil)
+        #expect(model.conflict == nil)
+        #expect(model.event.title == "House meeting (moved)")
+        #expect(model.event.location == "Kitchen")
+    }
+
+    @Test func theSameFieldAsks() async throws {
+        let server = FakeEventsServer()
+        let model = try await model(server)
+        let base = EventDraft(event: model.event)
+        server.theyChange(title: "Maya’s name")
+        var mine = base
+        mine.title = "Leo’s name"
+        mine.location = "Kitchen"
+        _ = await model.save(mine, from: base)
+        let conflict = try #require(model.conflict)
+        #expect(conflict.who == "Maya")
+        #expect(conflict.rows.map(\.label) == ["Name"])
+        #expect(conflict.rows.first?.theirs == "Maya’s name")
+        #expect(conflict.rows.first?.mine == "Leo’s name")
+
+        // Use Maya's: her name stays, Leo's place still goes.
+        await model.keepTheirs(conflict)
+        #expect(model.event.title == "Maya’s name")
+        #expect(model.event.location == "Kitchen")
+    }
+
+    @Test func useMineKeepsMine() async throws {
+        let server = FakeEventsServer()
+        let model = try await model(server)
+        let base = EventDraft(event: model.event)
+        server.theyChange(title: "Maya’s name")
+        var mine = base
+        mine.title = "Leo’s name"
+        _ = await model.save(mine, from: base)
+        await model.keepMine(try #require(model.conflict))
+        #expect(model.event.title == "Leo’s name")
+    }
+
+    @Test func deletedMeanwhileCanBePutBack() async throws {
+        let server = FakeEventsServer()
+        let model = try await model(server)
+        let base = EventDraft(event: model.event)
+        server.theyChange(delete: true)
+        var mine = base
+        mine.title = "Still on"
+        _ = await model.save(mine, from: base)
+        let conflict = try #require(model.conflict)
+        #expect(conflict.deleted)
+        await model.keepMine(conflict)
+        #expect(!server.deleted)
+        #expect(model.event.title == "Still on")
+    }
+
+    @Test func deleteAndUndo() async throws {
+        let server = FakeEventsServer()
+        var removed: [String] = []
+        let api = server.client()
+        let model = EventModel(event: try await api.event(FakeEventsServer.meeting), api: api, onRemove: { removed.append($0) })
+        await model.delete()
+        #expect(model.deleted && server.deleted)
+        #expect(!model.canEdit)
+        #expect(removed == [FakeEventsServer.meeting])
+        await model.undoDelete()
+        #expect(!model.deleted && !server.deleted)
+    }
+
+    @Test func aFullEventOffersTheWaitlist() async throws {
+        let server = FakeEventsServer()
+        server.capacity = 1  // Maya has the one spot
+        let model = try await model(server)
+        #expect(model.event.isFull)
+        await model.answer(.waitlist)
+        #expect(server.lastBody["answer"] as? String == "waitlist")
+        #expect(model.event.myAnswer == .waitlist)
+        #expect(model.event.waitlistPlace(of: "0193a1b2-0000-7000-8000-00000000000b") == 1)
     }
 }

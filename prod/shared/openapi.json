@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.6.5"
+    "version": "0.7.2"
   },
   "paths": {
     "/api/health": {
@@ -274,6 +274,79 @@
         }
       }
     },
+    "/api/v1/accounts/{username}": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Find Account",
+        "description": "Someone, by username (with or without the @): to invite them to an event.",
+        "operationId": "find_account",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Username"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Person"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/spaces": {
       "get": {
         "tags": [
@@ -456,6 +529,108 @@
               }
             },
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Create Event",
+        "description": "Add an event or a calendar entry to a group's calendar (`createEvents`).\nYou're its host.",
+        "operationId": "create_event",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "description": "Validation Error",
@@ -1825,7 +2000,7 @@
           "events"
         ],
         "summary": "Read Event",
-        "description": "One event: details, host, counts, your answer, and who answered.\n\nPublic events are open to everyone, even someone not signed in.",
+        "description": "One event: details, hosts, counts, your answer, who answered, and what\nyou may do with it.\n\nPublic events are open to everyone, even someone not signed in.",
         "operationId": "read_event",
         "parameters": [
           {
@@ -1871,6 +2046,247 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Update Event",
+        "description": "Change some of an event's fields: send only those, and the `version`\nyou started from.\n\n409 if it changed (or was deleted) since then, with the event as it is\nnow: compare, then send your changes again with its `version`.",
+        "operationId": "update_event",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventConflictOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Delete Event",
+        "description": "Delete an event: it's gone for everyone. `POST …/restore` brings it back (Undo).",
+        "operationId": "delete_event",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{event_id}/restore": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Restore Event",
+        "description": "Undo a delete (or put back an event someone else deleted). Returns it.",
+        "operationId": "restore_event",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/events/{event_id}/rsvp": {
@@ -1879,7 +2295,7 @@
           "events"
         ],
         "summary": "Answer Event",
-        "description": "Going, Maybe, or Can't go (`null` takes your answer back). Returns the event.\n\n409 if `version` is out of date (the event changed since you looked) or\nit's full; 400 for a calendar entry.",
+        "description": "Going, Maybe, Can't go, or the waitlist (`null` takes your answer back).\nReturns the event.\n\nGoing when it's full is refused (409); join the waitlist instead, and the\nfirst in line moves up when a spot opens. Asking for the waitlist when\nthere's room makes you Going. 409 also if `version` is out of date (the\nevent changed since you looked); 400 for a calendar entry.",
         "operationId": "answer_event",
         "parameters": [
           {
@@ -2027,6 +2443,11 @@
             "title": "Share Invite",
             "description": "See and share the invite link"
           },
+          "create_events": {
+            "type": "boolean",
+            "title": "Create Events",
+            "description": "Add events and entries to the calendar"
+          },
           "delete": {
             "type": "boolean",
             "title": "Delete",
@@ -2039,6 +2460,7 @@
           "manage_members",
           "manage_roles",
           "share_invite",
+          "create_events",
           "delete"
         ],
         "title": "Allowed",
@@ -2049,9 +2471,11 @@
         "enum": [
           "going",
           "maybe",
-          "no"
+          "no",
+          "waitlist"
         ],
-        "title": "Answer"
+        "title": "Answer",
+        "description": "`waitlist`: it's full, and you're in line; the first in line moves up to\nGoing when a spot opens."
       },
       "AuditOut": {
         "properties": {
@@ -2110,6 +2534,237 @@
         ],
         "title": "ErrorOut",
         "description": "Every refusal: a sentence to show the person."
+      },
+      "EventAllowed": {
+        "properties": {
+          "edit": {
+            "type": "boolean",
+            "title": "Edit",
+            "description": "Change it, its co-hosts and invitations"
+          },
+          "delete": {
+            "type": "boolean",
+            "title": "Delete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edit",
+          "delete"
+        ],
+        "title": "EventAllowed",
+        "description": "What you may do with this event (the server's checks)."
+      },
+      "EventChanges": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EventKind"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "all_day": {
+            "type": "boolean",
+            "title": "All Day"
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Location"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Notes"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Color"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/EventVisibility"
+          },
+          "capacity": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Capacity"
+          },
+          "cohosts": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cohosts"
+          },
+          "invitees": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Invitees"
+          },
+          "clear": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ends_at",
+                "capacity"
+              ]
+            },
+            "type": "array",
+            "title": "Clear",
+            "description": "Fields to empty (no end time, no limit), for apps that can't send null",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "EventChanges",
+        "description": "Only what you changed, and the `version` you started from (409 with\nthe event as it is now, if it changed since). `cohosts` and `invitees`,\nwhen sent, replace the lists."
+      },
+      "EventConflictOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "event": {
+            "$ref": "#/components/schemas/EventOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "event"
+        ],
+        "title": "EventConflictOut",
+        "description": "409 from a change: the event as it is now (`deleted_at` set if it was\ndeleted), so you can compare it with what you started from."
+      },
+      "EventIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Made by the app, so it can show the event before the server answers (sending the same one again doesn't make a second event)"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EventKind",
+            "default": "event"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "all_day": {
+            "type": "boolean",
+            "title": "All Day",
+            "default": false
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone",
+            "description": "IANA name, e.g. America/Chicago"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Location",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Notes",
+            "default": ""
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Color",
+            "default": "blue"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/EventVisibility",
+            "default": "group"
+          },
+          "capacity": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 1.0,
+            "title": "Capacity",
+            "description": "How many can go; null for no limit"
+          },
+          "cohosts": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Cohosts",
+            "description": "Group members",
+            "default": []
+          },
+          "invitees": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Invitees",
+            "description": "Anyone",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "starts_at",
+          "time_zone"
+        ],
+        "title": "EventIn",
+        "description": "A new event or calendar entry.\n\nTimes carry their offset. For an all-day item, send midnight on its first\nday and midnight after its last (in `time_zone`); the server rounds to\nthose midnights. A calendar entry is always seen by the whole group and\ntakes no RSVPs."
       },
       "EventKind": {
         "type": "string",
@@ -2178,10 +2833,32 @@
           "host": {
             "$ref": "#/components/schemas/Person"
           },
+          "cohosts": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "Cohosts"
+          },
           "version": {
             "type": "integer",
             "title": "Version",
-            "description": "Send it back with an RSVP; 409 if the event changed since"
+            "description": "Send it back with a change or an RSVP; 409 if the event changed since"
+          },
+          "updated_by": {
+            "$ref": "#/components/schemas/Person",
+            "description": "Who last changed (or deleted) it"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At",
+            "description": "Only set in a 409: it was deleted"
           },
           "counts": {
             "$ref": "#/components/schemas/RsvpCounts"
@@ -2197,12 +2874,23 @@
             "title": "Rsvps",
             "description": "Everyone who answered, earliest first"
           },
+          "waitlist": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "Waitlist",
+            "description": "Who's waiting for a spot, first in line first"
+          },
           "invitees": {
             "items": {
               "$ref": "#/components/schemas/Person"
             },
             "type": "array",
             "title": "Invitees"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/EventAllowed"
           }
         },
         "type": "object",
@@ -2218,10 +2906,14 @@
           "notes",
           "color",
           "visibility",
+          "cohosts",
           "version",
+          "updated_at",
           "counts",
           "rsvps",
-          "invitees"
+          "waitlist",
+          "invitees",
+          "allowed"
         ],
         "title": "EventOut",
         "description": "An event or a calendar entry, as the person asking may see it."
@@ -2522,13 +3214,18 @@
           "no": {
             "type": "integer",
             "title": "No"
+          },
+          "waitlist": {
+            "type": "integer",
+            "title": "Waitlist"
           }
         },
         "type": "object",
         "required": [
           "going",
           "maybe",
-          "no"
+          "no",
+          "waitlist"
         ],
         "title": "RsvpCounts"
       },

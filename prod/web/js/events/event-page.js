@@ -25,6 +25,11 @@
  * anyone invited); invite-only events to the host and the invited.
  *
  * Saying "Going" puts the event on your own calendar (see linked items).
+ *
+ * An event in a group on the 3den server (Cycle 7): who can edit is the
+ * server's `allowed`; changes save through js/api/events-api.js; what the
+ * server doesn't keep yet (a custom page, hosting groups, guest links,
+ * meeting notes, photos afterwards) isn't offered.
  */
 
 import { reminderFor, setEventReminder, EVENT_LEADS } from '../state/reminders.js';
@@ -60,6 +65,7 @@ import { normalizePage, SECTION_LABELS, ALWAYS_SHOWN, BLOCK_KINDS, newBlock, ren
 import { eventShareButton } from './event-share.js';
 import { isServerMode } from '../api/server-mode.js';
 import { fetchServerEvent, isServerId } from '../api/sync.js';
+import { findPersonByUsername } from '../api/events-api.js';
 
 /** Events whose page is being customized right now (by id). */
 const customizing = new Set();
@@ -132,7 +138,8 @@ export function renderEventPage(container, eventId, friendCode = null) {
   const hostGroups = hostGroupsOf(event);
   const isMember = space.memberIds.includes(me.id);
   // Hosts (people or groups in the "Hosts" field) can edit, as can the group for group events.
-  const canEdit = isHost || canEditEvent(event, me.id) || (event.visibility === 'group' && isMember) || can(space, me.id, 'moderate');
+  const canEdit = event.server ? isHost
+    : isHost || canEditEvent(event, me.id) || (event.visibility === 'group' && isMember) || can(space, me.id, 'moderate');
   const visibility = VISIBILITY.find((v) => v.id === event.visibility);
 
   const answer = (choice) => {
@@ -194,12 +201,12 @@ export function renderEventPage(container, eventId, friendCode = null) {
       h('h2', { class: 'event-page__section-title' }, 'About'),
       h('p', { class: 'event-page__notes' }, renderText(event.notes))) : null,
     skips: renderSkips(event, me, redraw),
-    after: renderAfterEvent(found, me, redraw),
+    after: event.server ? null : renderAfterEvent(found, me, redraw),
     guests: h('section', { class: 'event-page__guests' },
       h('h2', { class: 'event-page__section-title' }, 'Guests'),
       guestList(event, getMember)),
-    bring: renderBringFriend(found, me),
-    notes: renderMeetingNotes(found, me, redraw),
+    bring: event.server ? null : renderBringFriend(found, me),
+    notes: event.server ? null : renderMeetingNotes(found, me, redraw),
   };
 
   /** One section in place, or (customizing) wrapped with ↑ ↓ Hide / Delete. */
@@ -254,7 +261,7 @@ export function renderEventPage(container, eventId, friendCode = null) {
         h('div', { class: 'event-page__hero-top' },
           h('span', { class: `event-badge event-badge--${event.visibility} event-page__badge` }, visibility?.label),
           h('span', { class: 'event-page__hero-actions' },
-            canEdit && !editing ? h('button', { type: 'button', class: 'button button--small', onClick: () => { customizing.add(event.id); redraw(); } }, icon('pencil', 14), ' Customize page') : null,
+            canEdit && !editing && !event.server ? h('button', { type: 'button', class: 'button button--small', onClick: () => { customizing.add(event.id); redraw(); } }, icon('pencil', 14), ' Customize page') : null,
             eventShareButton(found, me))),
         event.emoji ? h('span', { class: 'event-page__emoji', 'aria-hidden': 'true' }, event.emoji) : null,
         // Hosts can tap the name or the time to change it right here.
@@ -306,7 +313,15 @@ function renderHostTools(found, me, { isHost, canEdit, moduleId, redraw }) {
   const cohosts = (event.cohostIds ?? []).map(getMember).filter(Boolean);
   const hostGroups = hostGroupsOf(event);
   // Groups you're in can host with you (not the group it already lives in).
-  const groupChoices = getSpaces().filter((g) => g.kind === 'group' && g.memberIds.includes(me.id) && g.id !== found.space.id && !hostGroups.some((x) => x.id === g.id));
+  const groupChoices = event.server ? [] : getSpaces().filter((g) => g.kind === 'group' && g.memberIds.includes(me.id) && g.id !== found.space.id && !hostGroups.some((x) => x.id === g.id));
+  // A server group's event: people are looked up on the server; co-hosts are in the group.
+  const lookUp = async (text) => {
+    if (!event.server) {
+      const person = findAccountByLogin(text);
+      return { person, error: person ? '' : 'No account with that username.' };
+    }
+    return findPersonByUsername(text);
+  };
   const room = event.capacity ? Number(event.capacity) - Object.values(event.rsvps ?? {}).filter((a) => a === 'going').length : 0;
   const waiting = event.waitlist ?? [];
 
@@ -314,13 +329,13 @@ function renderHostTools(found, me, { isHost, canEdit, moduleId, redraw }) {
     h('h2', { class: 'event-page__section-title' }, isHost ? 'Host tools' : 'Manage'),
     isHost && waiting.length ? h('div', { class: 'event-page__waitlist' },
       h('p', {}, icon('list', 14), ` ${waiting.length} on the waitlist`, isFull(event) ? '. It moves up by itself when someone stops going.' : '.'),
-      !isFull(event) && room > 0 ? h('button', {
+      !isFull(event) && room > 0 && !event.server ? h('button', {
         type: 'button', class: 'button button--small button--primary',
         onClick: () => { updateEvent(event.id, (e) => promoteWaitlist(e)); showToast('Moved people up from the waitlist. They’ve been told.'); redraw(); },
       }, `Let the next ${Math.min(room, waiting.length)} in`) : null) : null,
     isHost ? h('div', { class: 'event-page__cohosts' },
       h('span', { class: 'settings-field__label' }, 'Hosts'),
-      h('span', { class: 'settings-field__hint' }, 'Hosts can invite people, edit the event, and see these host tools. Add a group and everyone in it can.'),
+      h('span', { class: 'settings-field__hint' }, event.server ? 'Hosts can invite people, edit the event, and see these host tools. Co-hosts are people in the group.' : 'Hosts can invite people, edit the event, and see these host tools. Add a group and everyone in it can.'),
       cohosts.length ? h('ul', { class: 'event-page__cohost-list' }, cohosts.map((m) => h('li', {},
         avatar(m, 22), ` ${m.id === me.id ? 'You' : m.name}`,
         h('button', { type: 'button', class: 'link-button link-button--danger', onClick: () => { updateEvent(event.id, (e) => { e.cohostIds = e.cohostIds.filter((id) => id !== m.id); }); showToast(m.id === me.id ? 'You’re not a co-host anymore.' : `${m.name} isn’t a co-host anymore.`); redraw(); } }, m.id === me.id ? 'Step down' : 'Remove')))) : null,
@@ -329,16 +344,17 @@ function renderHostTools(found, me, { isHost, canEdit, moduleId, redraw }) {
         h('button', { type: 'button', class: 'link-button link-button--danger', onClick: () => { updateEvent(event.id, (e) => { e.hostGroupIds = (e.hostGroupIds ?? []).filter((id) => id !== g.id); }); showToast(`${g.name} isn’t hosting anymore.`); redraw(); } }, 'Remove')))) : null,
       h('form', {
         class: 'form-row',
-        onSubmit: (submitEvent) => {
+        onSubmit: async (submitEvent) => {
           submitEvent.preventDefault();
-          const account = findAccountByLogin(cohostInput.value);
-          if (!account) { cohostError.textContent = 'No account with that username.'; return; }
+          const { person: account, error } = await lookUp(cohostInput.value);
+          if (!account) { cohostError.textContent = error; return; }
           if (hostIdsOf(event).includes(account.id)) { cohostError.textContent = `${account.name} already hosts it.`; return; }
+          if (event.server && !found.space.memberIds.includes(account.id)) { cohostError.textContent = `Co-hosts are people in ${found.space.name}; invite ${account.name} instead.`; return; }
           updateEvent(event.id, (e) => {
             e.cohostIds = [...(e.cohostIds ?? []), account.id];
             if (!e.inviteeIds.includes(account.id)) e.inviteeIds = [...e.inviteeIds, account.id];
           });
-          showToast(`${account.name} is a co-host now. They’ve been told.`);
+          showToast(event.server ? `${account.name} is a co-host now.` : `${account.name} is a co-host now. They’ve been told.`);
           redraw();
         },
       }, cohostInput, h('button', { type: 'submit', class: 'button button--small' }, 'Add'), cohostError),
@@ -354,10 +370,10 @@ function renderHostTools(found, me, { isHost, canEdit, moduleId, redraw }) {
       }, h('option', { value: '' }, 'Add a group as a host…'), groupChoices.map((g) => h('option', { value: g.id }, g.name))) : null) : null,
     isHost ? h('form', {
       class: 'form-row',
-      onSubmit: (submitEvent) => {
+      onSubmit: async (submitEvent) => {
         submitEvent.preventDefault();
-        const account = findAccountByLogin(input.value);
-        if (!account) { error.textContent = 'No account with that username.'; return; }
+        const { person: account, error: problem } = await lookUp(input.value);
+        if (!account) { error.textContent = problem; return; }
         updateEvent(event.id, (e) => { if (!e.inviteeIds.includes(account.id)) e.inviteeIds = [...e.inviteeIds, account.id]; });
         showToast(`Invited ${account.name}.`);
         redraw();

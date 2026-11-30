@@ -2,6 +2,9 @@
   "about": "can(space, person, permission) cases, run by web/tests/permissions.test.js and server/tests/test_permissions.py so the two can't drift. `as` is the person's role in the space, or null if they aren't in it.",
   "cases": [
     { "name": "a member may post on the board", "space": { "kind": "group" }, "as": "member", "permission": "postAnnouncements", "expect": true },
+    { "name": "a member may add events", "space": { "kind": "group" }, "as": "member", "permission": "createEvents", "expect": true },
+    { "name": "a group can keep adding events to admins", "space": { "kind": "group", "permissions": { "createEvents": "admin" } }, "as": "member", "permission": "createEvents", "expect": false },
+    { "name": "someone not in the group may not add events", "space": { "kind": "group" }, "as": null, "permission": "createEvents", "expect": false },
     { "name": "a member may not pin", "space": { "kind": "group" }, "as": "member", "permission": "pinPosts", "expect": false },
     { "name": "an admin may pin", "space": { "kind": "group" }, "as": "admin", "permission": "pinPosts", "expect": true },
     { "name": "the owner may do what admins may", "space": { "kind": "group" }, "as": "owner", "permission": "manageMembers", "expect": true },

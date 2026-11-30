@@ -71,6 +71,7 @@ class Allowed(BaseModel):
     manage_members: bool = Field(description="Invite links, join requests, removing members")
     manage_roles: bool = Field(description="Make people admins or members; the permission table")
     share_invite: bool = Field(description="See and share the invite link")
+    create_events: bool = Field(description="Add events and entries to the calendar")
     delete: bool = Field(description="Delete the group, or hand it to someone else")
 
 

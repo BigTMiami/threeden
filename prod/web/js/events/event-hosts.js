@@ -32,26 +32,28 @@ import { getSpaces, getMember } from '../state/store.js';
  * @param {string} [options.label]
  * @param {string} [options.hint]
  * @param {(hosts: { cohostIds: string[], hostGroupIds: string[] }) => void} [options.onChange]
+ * @param {any[]|null} [options.people]  who can be chosen (default: anyone you can message)
+ * @param {boolean} [options.groups]     offer groups as hosts too
  */
-export function hostsPicker({ me, cohostIds = [], hostGroupIds = [], homeGroupId = null, label = 'Hosts', hint = 'You’re hosting. Add people or groups who host with you. Hosts can edit it, and a group’s members all can.', onChange = () => {} }) {
+export function hostsPicker({ me, cohostIds = [], hostGroupIds = [], homeGroupId = null, label = 'Hosts', hint = 'You’re hosting. Add people or groups who host with you. Hosts can edit it, and a group’s members all can.', onChange = () => {}, people: only = null, groups: withGroups = true }) {
   let people = [...cohostIds];
   let groups = [...hostGroupIds];
   const emit = () => onChange?.({ cohostIds: [...people], hostGroupIds: [...groups] });
 
   // Co-hosts already on the event stay choosable even if you can't message them.
-  const choosable = [...messageablePeople(me), ...cohostIds.map(getMember).filter((m) => m && m.id !== me.id)]
-    .filter((p, i, all) => all.findIndex((x) => x.id === p.id) === i);
+  const choosable = [...(only ?? messageablePeople(me)), ...cohostIds.map(getMember).filter((m) => m && m.id !== me.id)]
+    .filter((p, i, all) => p.id !== me.id && all.findIndex((x) => x.id === p.id) === i);
   const search = createPeopleSearch({
     people: choosable,
-    suggestedIds: suggestedIds(me),
+    suggestedIds: only ? only.map((p) => p.id) : suggestedIds(me),
     selectedIds: people,
-    describe: (p) => recipientContext(me, p),
+    describe: (p) => (only ? 'In this group' : recipientContext(me, p)),
     label: 'Add a host',
     placeholder: 'Add people by name or @username',
     onChange: (ids) => { people = ids; emit(); },
   });
 
-  const myGroups = () => getSpaces().filter((g) => g.kind === 'group' && g.memberIds.includes(me.id) && g.id !== homeGroupId);
+  const myGroups = () => (withGroups ? getSpaces().filter((g) => g.kind === 'group' && g.memberIds.includes(me.id) && g.id !== homeGroupId) : []);
   const groupSlot = h('div', { class: 'event-hosts__groups' });
   function drawGroups() {
     const chosen = groups.map((id) => getSpaces().find((g) => g.id === id)).filter(Boolean);
