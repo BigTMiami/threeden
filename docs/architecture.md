@@ -11,7 +11,7 @@ Related docs:
 - [dev_plan_1.md](dev_plan_1.md): the first build cycles.
 - [infrastructure_review.md](infrastructure_review.md): hosting options and
   costs. This doc takes its recommendations as a starting point.
-- `DESIGN.md` (repo root): the prototype's building blocks and design rules.
+- `prototype/DESIGN.md`: the prototype's building blocks and design rules.
   Those rules still apply to the product; this doc is about how it's built.
 
 ---

@@ -13,7 +13,7 @@ This doc has two parts:
 
 Related docs:
 
-- [cloudflare-deploy.md](cloudflare-deploy.md): putting the static prototype
+- [cloudflare-deploy.md](../prototype/cloudflare-deploy.md): putting the static prototype
   on Cloudflare Pages for phone testing. That is step zero and separate from
   this doc.
 - `DESIGN.md`, "From prototype to a real service": how each prototype piece
@@ -380,7 +380,7 @@ Docker and Python model.
 ### Suggested repository layout
 
 This builds on the `prototype_deploy/` move in
-[cloudflare-deploy.md](cloudflare-deploy.md).
+[cloudflare-deploy.md](../prototype/cloudflare-deploy.md).
 
 ```
 threeden/

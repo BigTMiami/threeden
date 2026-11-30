@@ -1,8 +1,8 @@
 # 3den: production code
 
 Everything here is the real 3den: the server, the web app, and the iOS app.
-The prototype at the repo root is separate and unchanged; it's the reference
-for how things should look and behave.
+The prototype, in [`prototype/`](../prototype/README.md), is separate and
+unchanged; it's the reference for how things should look and behave.
 
 - Setting up a Mac and the commands: [docs/development_setup.md](../docs/development_setup.md)
   (run `make` from this folder to list them).

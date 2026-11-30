@@ -11,10 +11,26 @@ that serves that is welcome.
   spends a week on something that won't fit.
 - **Be kind:** everyone here follows CODE_OF_CONDUCT.md.
 
+## Two parts
+
+- **`prod/`** is the real 3den: the API server (Python, FastAPI, Postgres),
+  the web app, and the iPhone app, run with Docker Compose. Setting up a
+  Mac, and every command, are in docs/development_setup.md; run `make`
+  from `prod/` to list the commands.
+- **`prototype/`** is the clickable prototype: plain HTML, CSS, and
+  JavaScript, with no build step and no server. It's the reference for how
+  things should look and behave.
+
 ## Running it
 
-It's plain HTML, CSS, and JavaScript, with no build step and nothing to
-install. From the project folder:
+The production stack, from `prod/`:
+
+```sh
+cp .env.example .env    # once
+make up                 # then open http://localhost:8080
+```
+
+The prototype, from `prototype/`:
 
 ```sh
 python3 -m http.server 8765
@@ -25,14 +41,18 @@ python3 -m http.server 8765
 
 Before you send a change:
 
-- `npm run check` runs ESLint and the TypeScript check of the JSDoc. Both
-  should pass. New files start with `// @ts-check`.
-- The Playwright tests in `tests/` (see tests/README.md): at least the
-  test for what you changed, and one of the full sweeps.
+- **Production:** `make check` (Ruff, ESLint, TypeScript, and the JS
+  tests), `make test` (pytest), `make e2e` (browser checks), and, for the
+  iPhone app, `make ios-test`. GitHub runs all but the iPhone tests on
+  every push.
+- **Prototype:** `npm run check` in `prototype/` runs ESLint and the
+  TypeScript check of the JSDoc. New files start with `// @ts-check`. Then
+  run the Playwright tests in `prototype/tests/` (see its README): at least
+  the test for what you changed, and one of the full sweeps.
 
 ## How the code is written
 
-README.md, "Conventions", has the details. In short:
+prototype/README.md, "Conventions", has the details. In short:
 
 - Build the page with `h(tag, props, ...children)` from `js/ui/dom.js`,
   not HTML strings.

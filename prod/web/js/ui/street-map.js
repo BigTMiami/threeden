@@ -25,7 +25,7 @@
  *     address. Nothing about who you are is sent.
  *   • REMINDER for the backend: move to Protomaps on 3den's own servers
  *     (one PMTiles file on object storage), so no outside service sees
- *     where people look. See HANDOFF.md, "Before the backend".
+ *     where people look. See prototype/HANDOFF.md, "Before the backend".
  *
  * If any of it can't load within a few seconds (no network, or a sandbox
  * like the artifact viewer that blocks other websites), this resolves to

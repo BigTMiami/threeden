@@ -4,6 +4,12 @@ Status: **plan, not started.** Goal: put the prototype on Cloudflare Pages so
 it can be tested on phones, without publishing the docs, tests and scripts
 along with it.
 
+*Nov 30, 2026: the prototype now lives in `prototype/` of the repo (with its
+docs, tests, scripts and checks), and this plan moved with it. Its paths are
+relative to `prototype/`: the deploy folder would be
+`prototype/prototype_deploy/`, and the Pages build output directory
+`prototype/prototype_deploy`.*
+
 ## Summary
 
 - The prototype is static HTML, CSS and JavaScript with no build step, so
@@ -32,21 +38,23 @@ site. Only Access limits who that is.
 
 ```
 threeden/
-  prototype_deploy/        ← Cloudflare "Build output directory"
-    index.html  phone.html  manifest.json  sw.js
-    css/  js/  icons/
-    _headers               (new)
-    robots.txt             (new)
-  docs/
-    DESIGN.md  HANDOFF.md  TODO.md  cloudflare-deploy.md
-  tests/                   (unchanged)
-  scripts/                 (unchanged)
+  prototype/
+    prototype_deploy/      ← Cloudflare "Build output directory"
+      index.html  phone.html  manifest.json  sw.js
+      css/  js/  icons/
+      _headers             (new)
+      robots.txt           (new)
+    README.md  DESIGN.md  HANDOFF.md  cloudflare-deploy.md
+    tests/                 (unchanged)
+    scripts/               (unchanged)
+    package.json  eslint.config.js  jsconfig.json
+  prod/  docs/             (the production code and its plans)
   README.md  LICENSE  CONTRIBUTING.md  CODE_OF_CONDUCT.md  SECURITY.md
-  package.json  eslint.config.js  jsconfig.json  .gitignore
 ```
 
 `README.md`, `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and
-`SECURITY.md` stay at the root, because that's where GitHub looks for them.
+`SECURITY.md` stay at the repo root, because that's where GitHub looks for
+them.
 
 ## Changes the move needs
 
@@ -64,10 +72,10 @@ Use `git mv` for every move so the file history is kept.
    `../js/data/demo/year-model.js` and the output path under `js/data/demo/`
    to point inside `prototype_deploy/`.
 5. **Docs**: they mention `js/...` and `css/...` paths about 600 times.
-   Instead of rewriting them all, add one line near the top of the README:
-   "Code paths are relative to `prototype_deploy/`."
-6. **`tests/README.md`**: change the serve instruction to
-   `npm run serve` (or `python3 -m http.server 8765 --directory prototype_deploy`).
+   Instead of rewriting them all, change the note near the top of the
+   README to say code paths are relative to `prototype_deploy/`.
+6. **`tests/README.md`**: the serve instruction (`npm run serve`) stays;
+   it serves `prototype_deploy/` once step 1 changes it.
 
 These need **no changes**:
 
@@ -77,7 +85,7 @@ These need **no changes**:
 - **The tests**: they load `http://localhost:8765/index.html`, which still
   works once the server serves `prototype_deploy/`. Their fixture paths
   (`tests/files/...`, `tests/bring/`, `tests/sample.ics`) are relative to
-  the project root, which doesn't change.
+  `prototype/`, which doesn't change.
 
 After the move, run `npm run check` and a couple of tests (for example
 `python3 tests/sweep_guest.py`) to confirm nothing broke.
@@ -139,6 +147,5 @@ project, **Settings → General → Access policy** turns this on.
   3den added to the Home Screen (iOS 16.4 and later).
 - `sw.js` handles only notifications. It doesn't cache any files, so
   visitors won't be stuck on an old version after a deploy.
-- Optional later: the README is about 176 KB. Some of it could move into
-  `docs/`, leaving the root README as a short overview with run and deploy
-  steps.
+- Done Nov 30: the long README moved here as `prototype/README.md`, and the
+  repo's root README is now a short overview.

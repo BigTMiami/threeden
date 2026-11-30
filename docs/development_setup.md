@@ -6,9 +6,9 @@ don't exist yet. Cycles 0 to 2 in [dev_plan_1.md](dev_plan_1.md) create them,
 and this doc gets corrected as each step is checked. The overall design is in
 [architecture.md](architecture.md).
 
-All production code lives under **`prod/`**. The prototype stays where it is
-at the repo root for now (it will move into its own folder later), and
-production work doesn't change it. Paths in this doc are relative to `prod/`
+All production code lives under **`prod/`**. The prototype is in its own
+folder, **`prototype/`** (since Nov 30), and production work doesn't change
+it. Paths in this doc are relative to `prod/`
 unless they start with `prod/` or say otherwise, and the `make` and
 `docker compose` commands are run from `prod/`.
 
@@ -108,16 +108,16 @@ threeden/
     .gitignore          .env, ios/*.xcodeproj, Local.xcconfig, __pycache__, …
     Makefile            short names for common commands
   docs/                 shared by the prototype and production
-  index.html, css/, js/, …   the prototype, unchanged for now
-  tests/                the prototype's Playwright tests (existing)
-  scripts/              the prototype's scripts (existing)
-  package.json, eslint.config.js, jsconfig.json   the prototype's checks (existing)
+  prototype/            the prototype, on its own (prototype/README.md)
+    index.html, css/, js/, …   the app
+    tests/              its Playwright tests
+    scripts/            its scripts
+    package.json, eslint.config.js, jsconfig.json   its checks
+    README.md, DESIGN.md, HANDOFF.md   its docs
 ```
 
-The prototype stays at the root, still runs on its own (`npm run serve`), and
-keeps its own checks and tests. A later step moves it into its own folder
-(cloudflare-deploy.md planned that as `prototype_deploy/`); nothing in
-`prod/` depends on where it sits.
+The prototype runs on its own (`npm run serve` from `prototype/`) and keeps
+its own checks and tests. Nothing in `prod/` depends on it.
 
 `prod/web/` started small (the Hello World page in Cycle 1). In Cycle 3 the
 prototype's app files were copied into it and server mode was built there;
@@ -373,9 +373,8 @@ changes reload by themselves.
 }
 ```
 
-Caddy serves only `prod/web/`, never the prototype at the repo root. The
-prototype still runs on its own (`npm run serve` from the repo root) in demo
-mode, without Docker.
+Caddy serves only `prod/web/`, never the prototype. The prototype still runs
+on its own (`npm run serve` from `prototype/`) in demo mode, without Docker.
 
 ## 7. How code gets from your editor to a running app
 
@@ -534,8 +533,8 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   for `prod/web/` (pinned in `prod/web/package.json`; they run in a Node
   container with their packages in a Docker volume, so nothing is installed
   on the Mac), Xcode's own warnings for Swift. The prototype keeps its own
-  `npm run check` at the repo root.
-- **Browser tests:** the prototype's Playwright tests in `tests/` keep using
+  `npm run check` in `prototype/`.
+- **Browser tests:** the prototype's Playwright tests in `prototype/tests/` keep using
   demo mode. Production checks are in `prod/e2e/` and run with `make e2e`, in
   Microsoft's Playwright image (Chromium) on the compose network, so they
   open `http://web:8080`. `web_auth.py` checks signing up and in (each run

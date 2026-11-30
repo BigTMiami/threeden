@@ -4,8 +4,8 @@ Browser tests for the prototype, written with Playwright for Python and
 driving Chrome. They expect the site at `http://localhost:8765`:
 
 ```
-python3 -m http.server 8765        # in the project folder
-python3 tests/sweep_signed_in.py   # from the project folder
+npm run serve                      # in prototype/ (python3 -m http.server 8765)
+python3 tests/sweep_signed_in.py   # also from prototype/
 ```
 
 - `sweep_signed_in.py`: visits every space, tab, and module full page as Leo at

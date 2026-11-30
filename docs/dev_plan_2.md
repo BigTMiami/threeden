@@ -81,6 +81,7 @@ Claude's notes, to add to or correct:
   the domain is threeden.com (already in Route 53), so the testing server is
   testing.threeden.com. The Developer Program is still open.*
 - 3, Prototype: wait; it stays at the root, so step 5.4 is skipped for now.
+  *Nov 30: moved into `prototype/` (step 5.4).*
 - 4, Demo mode: kept (the default) until the pilot starts.
 - 5, Pilot: open; needed before planning dev_plan_3.md.
 
@@ -96,7 +97,7 @@ quick and steady.
 | ✅ | **5.1** Answer the questions above | 🧑 You | Answers written here |
 | ✅ | **5.2** GitHub Actions (`.github/workflows/prod-checks.yml`): the stack in Docker as on a Mac, then Ruff, the web checks and JS tests, pytest, and the browser checks (seed, `make e2e`). The iOS tests stay local for now (macOS runners cost more). *Green from fd9db16 on (the first run's failure was a timing problem in `web_auth.py`)* | 🤖 Claude | A push shows green checks; a broken test shows red |
 | ✅ | **5.3** Cheaper Argon2 settings for tests only (`tests/conftest.py`): 78 tests in about 1.2 seconds, three runs in a row | 🤖 Claude | `make test` under 10 seconds, run after run |
-| ⏸️ | **5.4** Later (Question 3): move the prototype into `prototype/`, with its own checks, Playwright tests, and cloudflare-deploy.md updated | 🤖 Claude | Its `npm run check` and tests pass from the new folder |
+| ✅ | **5.4** Later (Question 3): move the prototype into `prototype/`, with its own checks, Playwright tests, and cloudflare-deploy.md updated *(done Nov 30, after Cycle 7.5: `git mv`, so history is kept; nothing in the code changed, because every path in it is relative)* | 🤖 Claude | Its `npm run check` and tests pass from the new folder |
 | ✅ | **5.5** Review and commit | 🧑 You | Committed; CI green |
 
 ## Cycle 6: Your own groups

@@ -11,7 +11,7 @@
  *   open window when there is one.
  *
  * Prototype: there's no server yet, so nothing arrives by "push"; see
- * HANDOFF.md ("Before the backend") for what the server needs.
+ * prototype/HANDOFF.md ("Before the backend") for what the server needs.
  */
 
 self.addEventListener('install', () => self.skipWaiting());

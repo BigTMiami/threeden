@@ -427,7 +427,7 @@ export function renderCalendarPage(container, context) {
     const count = (key) => allEvents().filter((e) => sourceOf(e) === key).length;
     const setHidden = (key, hidden) => { if (hidden) view.hiddenSources.add(key); else view.hiddenSources.delete(key); drawAll(); };
     const row = (key, label, { checked, onToggle, onOnly = null, locked = false, total = count(key) }) => h('li', { class: 'calendar-sources__row' },
-      // This group's own calendar always shows: a dot, not a checkbox nobody can untick (DESIGN.md).
+      // This group's own calendar always shows: a dot, not a checkbox nobody can untick (prototype/DESIGN.md).
       locked
         ? h('span', { class: 'calendar-sources__label calendar-sources__label--fixed', title: 'Always shown on this calendar' },
           h('span', { class: 'calendar-sources__dot', 'aria-hidden': 'true' }),

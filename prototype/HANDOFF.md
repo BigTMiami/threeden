@@ -6,6 +6,9 @@ this note covers the state of the work, how it was built, and what's next.
 
 ## Where things live
 
+- **This folder:** since Nov 30, 2026 the prototype is in `prototype/` of the
+  repo, with its tests, scripts, checks, and these docs. Run everything from
+  here. The production code (`prod/`) and its plans (`docs/`) are beside it.
 - **Published prototype:** https://claude.ai/artifact/LUpj8sUZpPgW1dg95HcL9H
   (artifact slug `9dc020fa-1fb0-43b3-a0aa-8d525d069204`; check the live version with `get_artifact` before publishing). It holds every file in
   this project. Republish with `publish_files`, mode `patch`, sending only changed files.
