@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.7.2"
+    "version": "0.7.3"
   },
   "paths": {
     "/api/health": {
@@ -2382,6 +2382,64 @@
           }
         }
       }
+    },
+    "/api/v1/me/home": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Read Home",
+        "description": "What needs you, and what's coming up for you, across all your groups.",
+        "operationId": "read_home",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 1,
+              "description": "How far ahead to look",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "How far ahead to look"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3003,6 +3061,46 @@
         ],
         "title": "HelloOut"
       },
+      "HomeOut": {
+        "properties": {
+          "to_answer": {
+            "items": {
+              "$ref": "#/components/schemas/EventOut"
+            },
+            "type": "array",
+            "title": "To Answer"
+          },
+          "join_requests": {
+            "items": {
+              "$ref": "#/components/schemas/JoinRequestsWaiting"
+            },
+            "type": "array",
+            "title": "Join Requests"
+          },
+          "my_requests": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceBrief"
+            },
+            "type": "array",
+            "title": "My Requests"
+          },
+          "coming_up": {
+            "items": {
+              "$ref": "#/components/schemas/EventOut"
+            },
+            "type": "array",
+            "title": "Coming Up"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to_answer",
+          "join_requests",
+          "my_requests",
+          "coming_up"
+        ],
+        "title": "HomeOut"
+      },
       "InviteExpiry": {
         "type": "string",
         "enum": [
@@ -3105,6 +3203,23 @@
           "created_at"
         ],
         "title": "JoinRequestOut"
+      },
+      "JoinRequestsWaiting": {
+        "properties": {
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "space",
+          "count"
+        ],
+        "title": "JoinRequestsWaiting"
       },
       "Joining": {
         "type": "string",

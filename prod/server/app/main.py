@@ -11,6 +11,7 @@ from app.core.openapi import simplify_optionals
 from app.core.origin import OriginCheckMiddleware
 from app.core.settings import get_settings
 from app.core.version import VERSION
+from app.events import home
 from app.events import routes as events
 from app.hello import routes as hello
 from app.spaces import joining, manage
@@ -60,3 +61,4 @@ app.include_router(manage.router)
 app.include_router(joining.router)
 app.include_router(events.router)
 app.include_router(events.in_spaces)
+app.include_router(home.router)

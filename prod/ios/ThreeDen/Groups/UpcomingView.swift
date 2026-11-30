@@ -1,8 +1,8 @@
 import Observation
 import SwiftUI
 
-/// What's coming up in all your groups (the first tab), like Up next on the
-/// prototype's phone Home: answer right from the list, or open an event.
+/// What's coming up in all your groups (Home's "All events"): answer right
+/// from the list, or open an event.
 @MainActor
 @Observable
 final class UpcomingModel {
@@ -74,42 +74,38 @@ final class UpcomingModel {
     }
 }
 
-struct UpcomingView: View {
+/// Every event in all your groups for the next two months, by day: Home's
+/// "All events in your groups". Answer right from the list; the title opens
+/// the event (`onOpen`, on Home's navigation stack).
+struct UpcomingList: View {
     let model: UpcomingModel
-    @State private var path: [Event] = []
+    let onOpen: (Event) -> Void
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                if let error = model.error {
-                    Text(error).foregroundStyle(.red)
-                }
-                ForEach(model.days) { day in
-                    Section {
-                        ForEach(day.events, id: \.id) { event in
-                            row(event)
-                        }
-                    } header: {
-                        Text(day.date.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: day.zone)))
+        List {
+            if let error = model.error {
+                Text(error).foregroundStyle(.red)
+            }
+            ForEach(model.days) { day in
+                Section {
+                    ForEach(day.events, id: \.id) { event in
+                        row(event)
                     }
+                } header: {
+                    Text(day.date.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: day.zone)))
                 }
             }
-            .overlay {
-                if model.loaded && model.events.isEmpty && model.error == nil {
-                    ContentUnavailableView(
-                        "Nothing coming up", systemImage: "calendar",
-                        description: Text("Events in your groups for the next two months show up here."))
-                }
-            }
-            .navigationTitle("Coming up")
-            .navigationDestination(for: Event.self) { event in
-                EventScreen(
-                    event: event, api: model.api, onError: model.onError,
-                    onChange: { model.replace($0) }, onRemove: { model.remove($0) })
-            }
-            .task { if !model.loaded { await model.load() } }
-            .refreshable { await model.load() }
         }
+        .overlay {
+            if model.loaded && model.events.isEmpty && model.error == nil {
+                ContentUnavailableView(
+                    "Nothing coming up", systemImage: "calendar",
+                    description: Text("Events in your groups for the next two months show up here."))
+            }
+        }
+        .navigationTitle("All events")
+        .task { await model.load() }
+        .refreshable { await model.load() }
     }
 
     @ViewBuilder
@@ -117,7 +113,7 @@ struct UpcomingView: View {
         VStack(alignment: .leading, spacing: 6) {
             // The title opens the event's page (a button, so the RSVP buttons below stay separate).
             Button {
-                if event.isEvent { path.append(event) }
+                if event.isEvent { onOpen(event) }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {

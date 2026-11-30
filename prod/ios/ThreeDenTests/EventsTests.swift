@@ -72,6 +72,16 @@ private final class FakeEventsServer: @unchecked Sendable {
                   "allowed":{"edit_details":true,"manage_members":true,"manage_roles":true,"share_invite":true,
                              "create_events":true,"delete":true}}]
                 """)
+        case ("GET", "/api/v1/me/home"):
+            // The meeting needs Leo until he answers; then it's coming up (unless he can't go).
+            let unanswered = myAnswer == nil
+            let mine = ["going", "maybe", "waitlist"].contains(myAnswer ?? "")
+            return (200, """
+                {"to_answer":[\(unanswered ? meetingJSON() : "")],
+                 "join_requests":[{"space":\(Self.space),"count":2}],
+                 "my_requests":[],
+                 "coming_up":[\(mine ? meetingJSON() : "")]}
+                """)
         case ("GET", "/api/v1/spaces/\(Self.juniper)/events"):
             return (200, "[\(meetingJSON()),\(Self.rentJSON)]")
         case ("GET", "/api/v1/events/\(Self.meeting)"):
@@ -285,6 +295,97 @@ struct UpcomingModelTests {
         await model.answer(try #require(model.events.first), .maybe)
         #expect(model.events.first?.myAnswer == .going)  // put back
         #expect(model.refused?.message == "It’s full.")
+    }
+}
+
+@MainActor
+@Suite("Home")
+struct HomeModelTests {
+    private static let leo = "0193a1b2-0000-7000-8000-00000000000b"
+
+    private func loaded(_ server: FakeEventsServer) async -> HomeModel {
+        let model = HomeModel(api: server.client(), meID: Self.leo)
+        await model.load()
+        return model
+    }
+
+    @Test func showsWhatNeedsYou() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        #expect(model.toAnswer.map(\.title) == ["House meeting"])
+        #expect(model.joinRequests.map(\.count) == [2])
+        #expect(model.space(FakeEventsServer.juniper)?.name == "14 Juniper Lane")  // for its Members link
+        #expect(model.forYouCount == 2)
+        #expect(model.comingUpShown.isEmpty)
+        #expect(model.creatable.map(\.name) == ["14 Juniper Lane"])
+        #expect(server.requests.contains { $0.url?.query()?.contains("days=30") == true })
+    }
+
+    @Test func anAnswerStaysUntilYouLeaveThenMovesToComingUp() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        await model.answer(try #require(model.toAnswer.first), .going)
+        #expect(model.toAnswer.first?.myAnswer == .going)  // still under For you
+        #expect(model.comingUpShown.isEmpty)  // and not twice
+        model.settle()
+        #expect(model.toAnswer.isEmpty)
+        #expect(model.comingUpShown.map(\.title) == ["House meeting"])
+        #expect(model.role(of: try #require(model.comingUp.first)) == "You’re going")
+        await model.load()  // the server agrees
+        #expect(model.comingUp.map(\.title) == ["House meeting"])
+    }
+
+    @Test func cantGoDropsOff() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        await model.answer(try #require(model.toAnswer.first), .no)
+        model.settle()
+        #expect(model.toAnswer.isEmpty)
+        #expect(model.comingUp.isEmpty)
+    }
+
+    @Test func aRefusalPutsItBack() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        server.refuse = (409, "It’s full.")
+        await model.answer(try #require(model.toAnswer.first), .going)
+        #expect(model.toAnswer.first?.myAnswer == nil)
+        #expect(model.refused?.message == "It’s full.")
+    }
+
+    @Test func whyItsComingUp() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        let meeting = try #require(model.toAnswer.first)  // Maya hosts it
+        #expect(model.role(of: meeting) == "Invited")
+        #expect(model.role(of: meeting.answered(.maybe)) == "Maybe")
+        let leo = Person(id: Self.leo, name: "Leo L", username: "leo")
+        var hosting = meeting
+        hosting.host = leo
+        #expect(model.role(of: hosting) == "You’re hosting")
+        var cohosting = meeting
+        cohosting.cohosts = [leo]
+        #expect(model.role(of: cohosting) == "You’re hosting")
+        var entry = hosting
+        entry.kind = .entry
+        #expect(model.role(of: entry) == "You added it")
+    }
+
+    @Test func aNewEventIsComingUp() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        var draft = EventDraft()
+        draft.title = "Game night"
+        #expect(await model.create(draft, in: FakeEventsServer.juniper) == nil)
+        #expect(server.made?["title"] as? String == "Game night")
+        #expect(model.comingUp.map(\.title) == ["Game night"])
+    }
+
+    @Test func deletedOnItsPageLeavesHome() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        model.remove(FakeEventsServer.meeting)
+        #expect(model.toAnswer.isEmpty)
     }
 }
 

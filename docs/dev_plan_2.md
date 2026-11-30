@@ -396,6 +396,150 @@ in `shared/permissions.json` (default `member`).
   event's page, Join the waitlist when it's full, and the same choice when
   someone else changed it. Inviting people and co-hosts are web-only for now.
 
+## Cycle 7.5: Home on the iPhone
+
+**Done when:** Leo opens the app and lands on Home. It shows what needs
+him, like the web Dashboard on his homepage: a new event in Tony Group! he
+hasn't answered, with the buttons right there, and what he's going to in
+the next month. Tapping one opens its page.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **7.5.1** Design note: what Home shows, where it gets it (one new `GET /me/home`), and the tab bar. *Below, with four questions* | 🤖 Claude | Note written |
+| ✅ | **7.5.2** Approve or adjust *(approved as written, with the four defaults)* | 🧑 You | Approved |
+| ✅ | **7.5.3** `GET /api/v1/me/home`: needs you, and coming up, with tests for who sees what *(142 tests)* | 🤖 Claude | `make test` passes |
+| ✅ | **7.5.4** iOS: the Home tab, first in the tab bar, with answering in place, pull to refresh, and links to events and groups *(69 tests)* | 🤖 Claude | Builds; tests pass |
+| ✅ | **7.5.5** Try it on the phone, alongside the web Dashboard | 🧑 You | Works |
+| ✅ | **7.5.6** Review and commit | 🧑 You | Committed |
+
+### Design note for Cycle 7.5 (step 7.5.1)
+
+The web's personal homepage ("My homepage", under Home) starts with the
+**Dashboard**. It has four parts:
+
+- **Coming up:** events in the next 30 days you're hosting, going to (or
+  maybe), or invited to, each marked "You're going" or "You're hosting".
+- **For you:** events to answer, invitations, join requests waiting for an
+  admin, and unread messages and notifications.
+- **Your tasks.**
+- **Your groups**, on its full page only.
+
+On a phone the web shows it as one card: the next thing coming up, with a
+"3 for you" badge. The iPhone app has no Home: it opens on Coming up, which
+lists every event in every group.
+
+This cycle gives the app a Home tab with the parts of the Dashboard the
+server knows about today, which are events, RSVPs and join requests. Tasks,
+messages and notifications aren't on the server yet. They join Home when
+they are, in Cycle 9 and plan 3. Home doesn't show an empty placeholder for
+them now.
+
+**Questions for you** (the default is what this note assumes):
+
+1. **The tab bar.** Default: **Home · Groups · Me**, opening on Home. Coming
+   up becomes Home's "Coming up" part, and its "All events" row opens
+   today's full list. The alternative is four tabs, **Home · Coming up ·
+   Groups · Me**, which keeps the full list one tap away.
+2. **Where Home's lists come from.** Default: **one new request, `GET
+   /api/v1/me/home`**, and the server decides what needs you. That is one
+   request instead of one per group, and the rules are tested in one place.
+   It also starts "Server-built Home" from *After this plan*, which the web
+   Dashboard can switch to in plan 3. The alternative is that the app builds
+   Home from the calls it already makes (your groups, then each group's
+   events and join requests), with no server work. It's quicker to build,
+   but it gets slower with every group you join.
+3. **What "needs you" means.** Default, as on the web:
+   - Events you can see in the next 30 days that you didn't make, host or
+     answer. Invite-only events you were invited to come first.
+   - For admins, people asking to join a group.
+   - Your own requests that are still waiting, as "Waiting for 14 Juniper
+     Lane to let you in", so you know they were sent.
+
+   Calendar entries ("Rent due") never need an answer.
+4. **Making things from Home.** Default: a **+** at the top right with
+   "New event in…" and your groups where you may add events. It opens the
+   same form as a group's +. The alternative is no + on Home, so you make
+   events from a group's screen only.
+
+**What Home looks like** (a plain list, in the app's style):
+
+```
+Home                                             +
+Monday, November 30
+
+FOR YOU · 3
+  ┌DEC┐ Jam Blast · Sat 8:00 PM · Tony Group!
+  └ 5 ┘ [👍 Going] [🤔 Maybe] [😢 Can't go]
+  ┌DEC┐ House meeting · Wed 7:00 PM · 14 Juniper Lane
+  └ 2 ┘ [👍 Going] [🤔 Maybe] [😢 Can't go]
+  👥 2 people want to join Tony Group!             ›
+
+COMING UP
+  ┌DEC┐ Plumber (upstairs shower) · 1:00 PM        You're going
+  └ 1 ┘ 14 Juniper Lane
+  ┌DEC┐ Rent due · All day · 14 Juniper Lane       You added it
+  └17 ┘
+  All events in your groups                        ›
+```
+
+- "For you" shows three events, then "Show 4 more". When you answer one,
+  it stays where it is with your answer filled in until you leave Home, as
+  on the web. Then it moves to Coming up, or drops off if you said Can't go.
+- Coming up's labels are "You're hosting", "You're going", "Maybe", "On
+  the waitlist · #2", "Invited" (for invites you haven't answered), and
+  "You added it" for a calendar entry you made.
+- Tapping an event opens its page, the one from Cycle 7, with Edit and
+  Delete for its hosts. Tapping a join request opens that group's Members.
+- When there's nothing: "You're all caught up" under For you, and "Nothing
+  in the next month" under Coming up, with a link to Groups.
+- Home reloads when you pull down, when you come back to the tab, and when
+  the app comes back to the front. An event changed or deleted on its page
+  updates Home without a reload, as Coming up does now.
+
+**`GET /api/v1/me/home`** (signed in; `?days=30`, at most 60):
+
+```json
+{
+  "to_answer": [EventOut, …],       // needs you, soonest first
+  "join_requests": [{ "space": SpaceBrief, "count": 2 }],
+  "my_requests": [SpaceBrief, …],   // groups you asked to join
+  "coming_up": [EventOut, …]        // yours, soonest first
+}
+```
+
+- The server uses the same `visible_to` rule as everywhere else, so Home
+  never shows an event you couldn't open. Tests cover:
+  - another group's events
+  - invite-only events you weren't invited to
+  - deleted events
+  - join requests for groups where you aren't an admin
+- `EventOut` is the one the event page already uses, with `allowed`, so
+  Home's rows need nothing new on the phone.
+- No new tables and no migration.
+
+**Not this cycle:**
+
+- Tasks, messages and notifications: they come once the server has them.
+- "Your groups" with what's new since your last visit: the Groups tab
+  already lists them, and "new since" needs the server to record visits.
+- Changing the web Dashboard: in server mode it already reads the synced
+  events, and moving it to `/me/home` waits for plan 3.
+- Editing which parts Home shows. The web has "Customize"; the phone can
+  have it later.
+
+Versions stay 0.7.x (0.7.3 and on) through this cycle; Cycle 8 starts 0.8.
+
+**As built (0.7.3)**, where it differs from or adds to the note:
+
+- The server's part is `server/app/events/home.py`, with tests in
+  `tests/test_home.py`. "Needs you" leaves out events that have already
+  started. Coming up keeps ones still going on.
+- Under Coming up, an event still waiting under For you isn't listed a
+  second time.
+- On the phone, the Coming up tab became Home's "All events in your
+  groups" (`UpcomingList`). Home loads your groups alongside `/me/home`,
+  which it needs for + and for the Members links.
+
 ## Cycle 8: The testing server
 
 **Done when:** `https://<your test domain>` serves 3den from EC2, the iPhone
@@ -446,8 +590,8 @@ within a second, with no reload.
 
 Candidates for dev_plan_3.md, depending on the pilot:
 
-- **Server-built Home:** one "what needs you" response (events to answer,
-  tasks, new posts) for the web homepage and the iOS first tab.
+- **Server-built Home:** `GET /me/home` (Cycle 7.5) grows tasks and new
+  posts, and the web Dashboard switches to it.
 - **Tasks and assignments**, the second core loop.
 - **Group homepages from the server:** tabs and modules with `jsonb` data, so
   the web editor saves to the server.

@@ -62,29 +62,33 @@ struct RootView: View {
     }
 }
 
-/// The tab bar, as in the prototype's phone layout: Coming up (events in all
-/// your groups, with RSVP buttons), Groups (each group's events and members),
-/// and Me. A threeden://join/<code> link opens the Groups tab's Join sheet.
+/// The tab bar, as in the prototype's phone layout: Home (what needs you, and
+/// what's coming up), Groups (each group's events and members), and Me. A
+/// threeden://join/<code> link opens the Groups tab's Join sheet.
 struct MainTabs: View {
     let session: SessionModel
     let account: Account
     let hello: HelloModel
     @State private var groups: GroupsModel
+    @State private var home: HomeModel
     @State private var upcoming: UpcomingModel
-    @State private var tab = AppTab.upcoming
+    @State private var tab = AppTab.home
+    @Environment(\.scenePhase) private var scenePhase
 
     init(session: SessionModel, account: Account, hello: HelloModel, events: EventsAPI) {
         self.session = session
         self.account = account
         self.hello = hello
-        _groups = State(initialValue: GroupsModel(api: events, meID: account.id.uuidString) { error in session.handle(error) })
+        let meID = account.id.uuidString
+        _groups = State(initialValue: GroupsModel(api: events, meID: meID) { error in session.handle(error) })
+        _home = State(initialValue: HomeModel(api: events, meID: meID) { error in session.handle(error) })
         _upcoming = State(initialValue: UpcomingModel(api: events) { error in session.handle(error) })
     }
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Coming up", systemImage: "calendar", value: AppTab.upcoming) {
-                UpcomingView(model: upcoming)
+            Tab("Home", systemImage: "house", value: AppTab.home) {
+                HomeView(model: home, upcoming: upcoming) { tab = .groups }
             }
             Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
                 GroupsView(model: groups)
@@ -92,6 +96,14 @@ struct MainTabs: View {
             Tab("Me", systemImage: "person.crop.circle", value: AppTab.me) {
                 NavigationStack { MeView(session: session, account: account, hello: hello) }
             }
+        }
+        .onChange(of: tab) { old, new in
+            // Leaving Home settles what you answered there; coming back reloads it.
+            if old == .home { home.settle() }
+            if new == .home { Task { await home.load() } }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active && tab == .home && home.loaded { Task { await home.load() } }
         }
         .onOpenURL { url in
             guard let code = InviteLink.code(from: url.absoluteString) else { return }
@@ -102,7 +114,7 @@ struct MainTabs: View {
 }
 
 enum AppTab: Hashable {
-    case upcoming, groups, me
+    case home, groups, me
 }
 
 extension Color {

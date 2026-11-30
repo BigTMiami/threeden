@@ -12,6 +12,8 @@ typealias Answer = Components.Schemas.Answer
 typealias Person = Components.Schemas.Person
 typealias EventChanges = Components.Schemas.EventChanges
 typealias NewEvent = Components.Schemas.EventIn
+typealias Home = Components.Schemas.HomeOut
+typealias SpaceBrief = Components.Schemas.SpaceBrief
 
 /// Your groups, their events, and RSVPs. Every call throws only `APIError`,
 /// like APIClient, whose connection, session token, and errors it shares.
@@ -55,6 +57,12 @@ struct EventsAPI: Sendable {
                 path: .init(eventId: id), body: .json(.init(answer: answer, version: version))
             ).ok.body.json
         }
+    }
+
+    /// Home: events to answer, join requests, and what's coming up for you
+    /// in the next `days` (GET /me/home).
+    func home(days: Int = 30) async throws(APIError) -> Home {
+        try await call { try await client.readHome(query: .init(days: days)).ok.body.json }
     }
 
     // MARK: Making and changing events (Cycle 7)
