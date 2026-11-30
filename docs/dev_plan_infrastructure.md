@@ -138,8 +138,9 @@ uv run delete_ec2 instances/testing.json
 
 EC2_AFM comes from `prod/infra/aws/pyproject.toml`, a uv project of its
 own. It's kept out of `server/pyproject.toml`, which is the API's and goes
-into its Docker image. `uv.lock` pins EC2_AFM to a commit. After a new
-EC2_AFM release, `uv lock --upgrade-package ec2-afm` moves it on. The
+into its Docker image. `pyproject.toml` names a release tag (`@v0.16.0`)
+and `uv.lock` pins its commit. After a new EC2_AFM release, change the tag,
+then `uv lock --upgrade-package ec2-afm && uv sync`. The
 `create_ec2` already on your PATH (pyenv) keeps serving FamilyFlask.
 
 `--live`, `--no_log` and the `logs/` files with `ERROR:` in front of stderr
@@ -446,8 +447,8 @@ hand-over.
 | | Step | Who | Done when |
 |---|---|---|---|
 | ✅ | **8.1** Read this plan and decide. *IMDSv2 option A (Nov 30); you add the EC2_AFM settings; EC2_AFM in its own uv project, `prod/infra/aws/pyproject.toml` (0.15.6 locked)* | 🧑 You | Decisions table filled in |
-| ⬜ | **8.2** AWS access for Claude: the CLI profile for the account that holds threeden.com (your existing one, or a `threeden` profile), region us-east-1 | 🧑 You | `aws sts get-caller-identity` works in VS Code's terminal |
-| ⬜ | **8.3** EC2_AFM 0.16.0: `metadata_options`, `root_volume`, `tracking_file`, as in [ec2_afm_requirements.md](ec2_afm_requirements.md), tagged `v0.16.0`. Then `uv lock --upgrade-package ec2-afm` here (Claude can pin the tag) | 🧑 You (in EC2_AFM) | Its tests pass; `uv run create_ec2 --describe` lists the three; a FamilyFlask settings file still loads |
+| ✅ | **8.2** AWS access for Claude: the CLI profile for the account that holds threeden.com (your existing one, or a `threeden` profile), region us-east-1. *The `default` profile (IAM user `IAMBigTMiami`), us-east-1 (Nov 30)* | 🧑 You | `aws sts get-caller-identity` works in VS Code's terminal |
+| ✅ | **8.3** EC2_AFM 0.16.0: `metadata_options`, `root_volume`, `tracking_file`, as in [ec2_afm_requirements.md](ec2_afm_requirements.md), tagged `v0.16.0`. Then `uv lock --upgrade-package ec2-afm` here (Claude can pin the tag). *Pinned to `@v0.16.0` (b7090fc) in pyproject.toml and installed with `uv sync` (Nov 30)* | 🧑 You (in EC2_AFM) | Its tests pass; `uv run create_ec2 --describe` lists the three; a FamilyFlask settings file still loads |
 
 🚩 **Checkpoint A.** Claude runs read-only calls and reports:
 - the account ID;
@@ -456,6 +457,20 @@ hand-over.
 - the newest Ubuntu 24.04 arm64 AMI.
 
 Nothing has been created.
+
+**Results (Nov 30):**
+
+| Check | Found |
+|---|---|
+| Account | 499779804599 |
+| threeden.com zone | `Z06609372DBEW7Y0X91RE`, public; only NS and SOA, so no `testing` record |
+| Default VPC | `vpc-c10788bb` (172.31.0.0/16), default subnets in us-east-1a–f with public IPs on; t4g.small offered in a–d and f |
+| Newest AMI | `ami-06091221e434950ae`, ubuntu-noble-24.04-arm64-server-20261129; root `/dev/sda1`, 8 GB, unencrypted |
+| Names for 8.11 | No `threeden-testing` key pair, security group or role; no `threeden*` bucket; nothing under `/threeden/` in Parameter Store |
+| Account defaults | EBS encryption by default off and no account IMDS default, so both come from the settings file (R1, R2), as decided |
+| EC2_AFM 0.16.0 | `--describe` lists the three settings. FamilyFlask's `ec2_testing_settings.json`, `ec2_ubuntu_24_04_settings.json` and `old/ec2_development_settings.json` pass validation, add nothing to the launch call, make no AWS call, and still track in `familyflask_instances.json`. 3den's planned settings, checked against the AMI above, give `MetadataOptions` (required, hop limit 1) and a 20 GB gp3 encrypted `/dev/sda1` |
+
+Notes: EC2_AFM's `root_volume` takes `volume_type` gp3, gp2 or standard only, and `encrypted: true` only; both fine here.
 
 ### Phase B: the production stack, on your Mac
 

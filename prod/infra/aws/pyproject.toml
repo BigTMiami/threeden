@@ -4,7 +4,8 @@
 #   cd prod/infra/aws
 #   uv run create_ec2 instances/testing.json
 #
-# After a new EC2_AFM release: uv lock --upgrade-package ec2-afm
+# EC2_AFM is pinned to a release tag. To move on: change the tag below,
+# then uv lock --upgrade-package ec2-afm && uv sync
 
 [project]
 name = "threeden-infra"
@@ -12,7 +13,7 @@ version = "0.1.0"
 description = "3den's AWS tools: EC2_AFM for creating and deleting the testing server"
 requires-python = ">=3.12"
 dependencies = [
-    "EC2_AFM @ git+https://github.com/BigTMiami/EC2_AFM.git",
+    "EC2_AFM @ git+https://github.com/BigTMiami/EC2_AFM.git@v0.16.0",
 ]
 
 [tool.uv]

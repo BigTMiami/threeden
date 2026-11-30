@@ -32,8 +32,8 @@ wheels = [
 
 [[package]]
 name = "ec2-afm"
-version = "0.15.6"
-source = { git = "https://github.com/BigTMiami/EC2_AFM.git#4cebe2a5d44edcee30ce6ec135e9ff37883c162d" }
+version = "0.16.0"
+source = { git = "https://github.com/BigTMiami/EC2_AFM.git?rev=v0.16.0#b7090fcbc80ec965e0c771908c02d999a0a6e2f3" }
 dependencies = [
     { name = "boto3" },
     { name = "rich" },
@@ -133,7 +133,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "ec2-afm", git = "https://github.com/BigTMiami/EC2_AFM.git" }]
+requires-dist = [{ name = "ec2-afm", git = "https://github.com/BigTMiami/EC2_AFM.git?rev=v0.16.0" }]
 
 [[package]]
 name = "urllib3"
