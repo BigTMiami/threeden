@@ -1,0 +1,19 @@
+# Tools for the AWS testing server, run on your Mac (docs/dev_plan_infrastructure.md).
+# Separate from server/pyproject.toml, so EC2_AFM never goes into the API's image.
+#
+#   cd prod/infra/aws
+#   uv run create_ec2 instances/testing.json
+#
+# After a new EC2_AFM release: uv lock --upgrade-package ec2-afm
+
+[project]
+name = "threeden-infra"
+version = "0.1.0"
+description = "3den's AWS tools: EC2_AFM for creating and deleting the testing server"
+requires-python = ">=3.12"
+dependencies = [
+    "EC2_AFM @ git+https://github.com/BigTMiami/EC2_AFM.git",
+]
+
+[tool.uv]
+package = false

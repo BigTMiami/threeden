@@ -77,7 +77,9 @@ Claude's notes, to add to or correct:
 
 - 1, Order: as below (the default).
 - 2, Paying: open; needed before Cycle 8 (AWS, a domain) and Cycle 9 (the
-  Developer Program, for push).
+  Developer Program, for push). *Nov 30: AWS is your existing account, and
+  the domain is threeden.com (already in Route 53), so the testing server is
+  testing.threeden.com. The Developer Program is still open.*
 - 3, Prototype: wait; it stays at the root, so step 5.4 is skipped for now.
 - 4, Demo mode: kept (the default) until the pilot starts.
 - 5, Pilot: open; needed before planning dev_plan_3.md.
@@ -542,19 +544,22 @@ Versions stay 0.7.x (0.7.3 and on) through this cycle; Cycle 8 starts 0.8.
 
 ## Cycle 8: The testing server
 
-**Done when:** `https://<your test domain>` serves 3den from EC2, the iPhone
-app's Release build talks to it, and a push to `main` deploys it.
+**Moved to its own plan: [dev_plan_infrastructure.md](dev_plan_infrastructure.md)**
+(steps 8.1–8.23, with a checkpoint after each phase). Status: draft,
+waiting for your OK.
 
-| | Step | Who | Done when |
-|---|---|---|---|
-| ⬜ | **8.1** Create the AWS account (or pick one), buy or choose the domain, and give Claude a way to run the AWS CLI (an IAM user for this) | 🧑 You | `aws sts get-caller-identity` works |
-| ⬜ | **8.2** Production images: the API without `--reload`, with several workers; `compose.prod.yaml`; Caddy with automatic HTTPS for the domain | 🤖 Claude | Runs locally with the production settings |
-| ⬜ | **8.3** The EC2 instance (infrastructure_review.md's choice), its security group, Postgres on the instance with nightly backups to S3, and secrets outside the repo | 🤖 Claude | `https://…/api/health` answers |
-| ⬜ | **8.4** GitHub Actions deploy: build images, push them to GHCR, and on the server pull, migrate, restart | 🤖 Claude | A push to `main` shows up on the server |
-| ⬜ | **8.5** Keep it private while testing: Cloudflare Access (or a simple allow list) | 🤖 Claude + 🧑 You | Only invited people get in |
-| ⬜ | **8.6** iOS Release configuration pointing at the server; TestFlight, if you joined the Developer Program | 🤖 Claude + 🧑 You | The phone works away from home |
-| ⬜ | **8.7** Try it from your phone on cellular, and from the laptop | 🧑 You | Works |
-| ⬜ | **8.8** Review and commit | 🧑 You | Committed |
+**Done when:** `https://testing.threeden.com` serves 3den from one EC2
+instance; only people with an invite link can make an account; the iPhone
+app's Release build talks to it over cellular; `./deploy.sh testing`
+updates it from your Mac; and the server can be rebuilt from the scripts
+plus the S3 backups.
+
+Decided Nov 30: testing.threeden.com (Route 53); a Mac-run `deploy.sh` in
+the style of your FamilyFlask scripts, not GitHub Actions; Postgres in a
+container with nightly dumps to S3; invite-only sign-up instead of
+Cloudflare Access; IMDSv2 required with a hop limit of 1, through three
+new EC2_AFM settings you'll add
+([ec2_afm_requirements.md](ec2_afm_requirements.md)).
 
 ## Cycle 9: Notifications
 

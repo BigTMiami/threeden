@@ -1,0 +1,572 @@
+# 3den: infrastructure plan (Cycle 8, the testing server)
+
+Status: **draft, waiting for your OK** (written Nov 30, 2026). This is
+Cycle 8 of [dev_plan_2.md](dev_plan_2.md), moved into its own document
+because it has more moving parts than the other cycles. Step numbers stay
+8.x.
+
+**Done when:** `https://testing.threeden.com` serves 3den from one EC2
+instance; only people with an invite link can make an account; the iPhone
+app's Release build talks to it over cellular; `./deploy.sh testing`
+updates it from your Mac; and the whole server can be deleted and rebuilt
+from the scripts plus the S3 backups, with nothing lost.
+
+Background: [infrastructure_review.md](infrastructure_review.md) (the
+hosting options), [architecture.md](architecture.md) §8 and §11, and your
+FamilyFlask scripts (`FamilyFlask/deployment/`), whose pattern this plan
+follows.
+
+**Who does each step:** 🧑 **You** and 🤖 **Claude**, as in dev_plan_2.md.
+Claude asks before running anything that creates, changes or deletes AWS
+resources or costs money. Read-only AWS calls (listing, describing) it runs
+when it needs them. Progress: change ⬜ to ✅.
+
+File paths are relative to `prod/` unless they say otherwise.
+
+---
+
+## Decisions (Nov 30)
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Domain | **testing.threeden.com**. threeden.com is already registered in Route 53 in your AWS account |
+| 2 | How code reaches the server | **`deploy.sh` run from your Mac**, like FamilyFlask's `deploy_app.sh`. No deploys from GitHub Actions; CI stays checks-only |
+| 3 | Database | **Postgres in a container on the instance**, with nightly dumps to S3. RDS waits until real pilot data (see "Before the pilot") |
+| 4 | IMDSv2 | **Required, hop limit 1** (option A below), set in EC2_AFM's settings |
+| 5 | Keeping it private | **Invite-only sign-up**: you need a group's invite link to make an account |
+| – | Changes to EC2_AFM | **You add three settings** (`metadata_options`, `root_volume`, `tracking_file`), from [ec2_afm_requirements.md](ec2_afm_requirements.md) |
+| – | Running EC2_AFM | Its own small uv project, `prod/infra/aws/pyproject.toml` (`uv run create_ec2 …`), kept apart from the API's `server/pyproject.toml` |
+
+---
+
+## What gets built
+
+```
+                      ┌──────────── EC2 t4g.small, Ubuntu 24.04 (arm64) ────────────┐
+ browser / iPhone ──► │ caddy :80 :443 ──► api (uvicorn, 2 workers) ──► db (postgres 17) │
+ testing.threeden.com │   └─ web files, shared/version.json                         │
+ (Route 53 A record   │                                                              │
+  → Elastic IP)       │ systemd timer: nightly pg_dump ──────────────────────────────┼──► S3 (backups)
+                      └──────────────────────────────────────────────────────────────┘
+ your Mac: create_ec2 · setup_instance.sh · deploy.sh · backup_now.sh  ──ssh (your IP only)──►
+                     Parameter Store (/threeden/testing/*) ──► the server's .env
+```
+
+The same three containers as on your Mac (`compose.yaml`), with production
+settings: no `--reload`, no source folder mounted in, no dev packages, real
+HTTPS, and only Caddy reachable from outside.
+
+**Monthly cost, roughly (us-east-1):**
+
+| Item | About |
+|---|---|
+| t4g.small (2 vCPU, 2 GB), on-demand | $12.30 |
+| 20 GB gp3 disk | $1.60 |
+| Public IPv4 (the Elastic IP) | $3.65 |
+| S3 backups (well under 1 GB) | under $0.10 |
+| Route 53 zone for threeden.com (already paying) | $0.50 |
+| Parameter Store (standard), data out under 100 GB | free |
+| **Total** | **about $18** |
+
+Step 8.10 adds an AWS Budgets alert at $30 a month, so a forgotten instance
+or a runaway bill emails you.
+
+---
+
+## How it's run: the scripts
+
+This follows your FamilyFlask pattern: create with EC2_AFM, set up with a
+script that runs small step scripts over SSH, deploy with a second script,
+log everything. With Docker the step list is much shorter: no nginx,
+certbot, Redis, venv, pip or systemd units for the app.
+
+```
+prod/infra/aws/
+  pyproject.toml, uv.lock  EC2_AFM, pinned to a commit (uv run create_ec2 …)
+  README.md              the runbook: every command below, with examples
+  lib.sh                 shared: SSH options, the key path, logging, run_step
+  instances/testing.json EC2_AFM settings (AMI, t4g.small, key, security group,
+                         role, Elastic IP, testing.threeden.com)
+  env/testing.env        settings that aren't secret (APP_ENV, SIGNUP_MODE,
+                         SITE_ADDRESS, backup bucket)
+  aws_groundwork.sh      one-time, safe to re-run: key pair, security group,
+                         IAM role, S3 bucket, budget alert, account defaults
+  refresh_ami.sh         writes the newest Ubuntu 24.04 arm64 AMI into
+                         instances/testing.json
+  make_secrets.sh        creates the secrets in Parameter Store (never
+                         overwrites one that exists)
+  ssh_allow_my_ip.sh     points the SSH rule at your current address
+  setup_instance.sh      a fresh instance → the running site
+  deploy.sh              your committed code → the running site
+  backup_now.sh          a backup now, from the Mac
+  status.sh              health, version, disk, last backup, certificate expiry
+  ssh.sh                 a shell on the server
+  steps/                 one script per setup step, run on the server
+    01_packages.sh  02_swap.sh  03_docker.sh  04_awscli.sh  05_folders.sh
+    06_secrets.sh   07_release.sh  08_restore.sh  09_start.sh
+    10_backup_timer.sh  11_unattended_upgrades.sh  12_check.sh
+  server/                files copied to the server: backup.sh,
+                         threeden-backup.service and .timer, fetch_secrets.sh
+  logs/                  setup_testing_<time>.txt, deploy_testing_<time>.txt
+                         (not committed)
+```
+
+### Commands
+
+```sh
+cd prod/infra/aws
+
+# Once (and safe to repeat)
+./aws_groundwork.sh testing
+./make_secrets.sh testing
+
+# A new server
+./refresh_ami.sh testing
+uv run create_ec2 instances/testing.json
+./setup_instance.sh testing [--restore latest|<s3 key>] [--staging] [--from 07] [--live] [--no_log]
+
+# Updating it
+./deploy.sh testing [--allow-dirty] [--skip-ci] [--rollback] [--live] [--no_log]
+
+# Looking after it
+./status.sh testing
+./backup_now.sh testing
+./ssh.sh testing
+./ssh_allow_my_ip.sh testing
+uv run delete_ec2 instances/testing.json
+```
+
+EC2_AFM comes from `prod/infra/aws/pyproject.toml`, a uv project of its
+own. It's kept out of `server/pyproject.toml`, which is the API's and goes
+into its Docker image. `uv.lock` pins EC2_AFM to a commit. After a new
+EC2_AFM release, `uv lock --upgrade-package ec2-afm` moves it on. The
+`create_ec2` already on your PATH (pyenv) keeps serving FamilyFlask.
+
+`--live`, `--no_log` and the `logs/` files with `ERROR:` in front of stderr
+lines work as in FamilyFlask. `--from 07` restarts a setup at step 07 after
+a fix, since every step is safe to run again.
+
+### What's kept from FamilyFlask, and what's changed
+
+**Kept:** EC2_AFM's settings files, Elastic IP and Route 53 record; one
+small script per step; logs with `ERROR:` lines; `--restore` from S3; a site
+check at the end; secrets in Parameter Store.
+
+**Changed, from what the FamilyFlask scripts taught:**
+
+- **Stop on the first error.** Every script runs with `set -euo pipefail`,
+  and `setup_instance.sh` stops at the failing step and names it. (FamilyFlask's
+  setup carried on after a failed step.)
+- **Steps are files, not heredocs.** `lib.sh`'s `run_step` sends
+  `steps/NN_name.sh` over SSH (`ssh … 'sudo bash -s' < step`), with the
+  settings passed as variables. The steps can then be checked with
+  ShellCheck (`make check-infra`, in a container, added to CI).
+- **Safe to run twice.** No appending to `/etc/environment` or `.bashrc` on
+  every run, no `ln -s` that fails the second time.
+- **One SSH line.** The key path and options live in `lib.sh`
+  (`THREEDEN_SSH_KEY`, default `~/.ssh/threeden-testing.pem`), not in each
+  script.
+- **The host key.** Each rebuild has a new SSH host key under the same name,
+  so after `create_ec2` the scripts run `ssh-keygen -R testing.threeden.com`
+  before connecting.
+- **The check knows the version.** The last step compares `/api/health`'s
+  `version` with `shared/version.json`, so "the site is up" also means "the
+  new code is running".
+- **Deploy what's committed.** `deploy.sh` sends `git archive HEAD` of
+  `prod/`, not the working folder, so nothing uncommitted or ignored reaches
+  the server.
+
+### Changes to EC2_AFM (you, step 8.3)
+
+EC2_AFM covers almost everything. Three small additions, fully specified in
+[ec2_afm_requirements.md](ec2_afm_requirements.md). Without them, nothing
+changes, so FamilyFlask is unaffected:
+
+| Setting | Why |
+|---|---|
+| `metadata_options` (passed to AWS as `MetadataOptions`) | IMDSv2 required, hop limit 1 (below) |
+| `root_volume`: `{"size_gb": 20, "volume_type": "gp3", "encrypted": true}` | The Ubuntu AMI's root disk is **8 GB**, too small for Docker images, three releases and backups. Also FamilyFlask audit item 22 (unencrypted disk) |
+| `tracking_file` (and `EC2_AFM_TRACKING_FILE`) | EC2_AFM writes `familyflask_instances.json` in the current folder. Here it's `threeden_instances.json` |
+
+The tracking file holds IP addresses and is git-ignored either way, since
+architecture.md §8 plans for the repo to be public.
+
+---
+
+## The server
+
+- **OS:** Ubuntu 24.04 LTS, arm64, as in FamilyFlask. The AMI comes from
+  Canonical's public Parameter Store entry
+  (`/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id`),
+  so `refresh_ami.sh` always picks the newest.
+- **Why arm64 (t4g):** about 20% cheaper than t3, and the Macs are arm64
+  too, so images behave the same in both places.
+- **Swap:** a 2 GB swap file, so building an image while Postgres runs
+  doesn't run out of memory.
+- **Unattended upgrades:** security updates install themselves, with a
+  reboot at 04:30 (UTC) when one is needed. The containers come back by
+  themselves (`restart: unless-stopped`).
+- **Folders:**
+
+  ```
+  /srv/threeden/
+    .env                       mode 600, written from Parameter Store
+    releases/0.8.0-bb5624d/    prod/ from git archive (the last 3 kept)
+    current -> releases/…      what's running
+    backups/                   the last 3 dumps, also in S3
+  ```
+
+  The Docker volumes are `threeden_pgdata` (the database) and
+  `threeden_caddy_data` (the HTTPS certificate).
+
+### The security group (`threeden-testing`)
+
+| Port | From | For |
+|---|---|---|
+| 443 (TCP and UDP) | anywhere | HTTPS (UDP for HTTP/3) |
+| 80 | anywhere | Let's Encrypt's check and the redirect to HTTPS |
+| 22 | **your current IP only** | SSH. `ssh_allow_my_ip.sh` swaps the rule when your address changes (or from the laptop elsewhere) |
+
+Postgres (5432) and the API (8000) aren't published at all. EC2_AFM picks
+security groups by name, which works in the default VPC; that's fine here.
+
+### The instance role (`threeden-testing-ec2`)
+
+The server's own AWS permissions, and nothing more:
+
+- read `/threeden/testing/*` from Parameter Store;
+- put, get and list objects under `testing/` in the backup bucket.
+
+### Secrets
+
+In Parameter Store as SecureString, under `/threeden/testing/`:
+
+| Name | What | Made by |
+|---|---|---|
+| `POSTGRES_PASSWORD` | 32 random characters | `make_secrets.sh` |
+| `SESSION_SECRET` | 64 random characters | `make_secrets.sh` |
+| `ACME_EMAIL` | where Let's Encrypt sends expiry warnings | you, when `make_secrets.sh` asks (it isn't written into the repo, unlike FamilyFlask's certbot step) |
+
+Step 06 (`fetch_secrets.sh`) reads them with the instance role and writes
+`/srv/threeden/.env` (mode 600), adding `DATABASE_URL` and the settings
+from `env/testing.env`. Changing a secret means changing it in Parameter
+Store, then `deploy.sh`, which fetches them again.
+
+### HTTPS
+
+Caddy gets and renews the certificate for `testing.threeden.com` itself,
+once the DNS record points at the server and ports 80 and 443 are open.
+That replaces FamilyFlask's certbot step and its "don't overwrite
+familyflask.conf" workaround. `infra/Caddyfile.prod` adds HSTS and drops
+the `Server` header (audit items 19 and 20); Caddy accepts TLS 1.2 and up
+only (item 7).
+
+**Two things to watch:**
+
+- **Let's Encrypt's limit:** five certificates for the same name per week.
+  FamilyFlask's dev server was rebuilt ten times in a week once. So the
+  nightly backup also saves Caddy's certificate folder, and a rebuild with
+  `--restore` puts it back instead of asking for a new one. `--staging`
+  uses Let's Encrypt's test service, for setups you expect to throw away
+  (browsers warn on that certificate).
+- **The DNS record lasts 5 minutes** (EC2_AFM's TTL). After a rebuild with
+  a new IP, step 09 waits until public DNS (`dig @1.1.1.1`) shows the new
+  address before starting Caddy.
+
+---
+
+## Backups and restore
+
+- **Nightly** at 03:30 UTC, a systemd timer runs `server/backup.sh`:
+  `pg_dump -Fc` (compressed), checked with `pg_restore --list` (a dump that
+  can't be read fails loudly, audit item 26), uploaded to
+  `s3://<bucket>/testing/db/2026-12-01T0330Z_0.8.0.dump`. It also uploads
+  `testing/caddy/caddy_data.tar.gz` (the certificate).
+- **Before every deploy**, `deploy.sh` makes one too, under
+  `testing/db/predeploy/` (FamilyFlask's `backup_upgrade_db.sh`).
+- **The bucket** (`threeden-backups-<suffix>`; S3 names are global): public
+  access blocked, encrypted (SSE-S3, audit item 12), and dumps deleted
+  after 35 days (pre-deploy ones after 14).
+- **Restore** (`setup_instance.sh testing --restore latest`, or a key):
+  start only the database, `pg_restore --clean --if-exists --no-owner`, run
+  migrations (the dump may be from an older version), then start
+  everything. The same works on a running server through `--from 08`.
+- **The practice restore** (step 8.17) is the real test: delete the
+  instance, build a new one with `--restore latest`, and check your data is
+  there. architecture.md §8 asks for this before real people's data is on
+  the server.
+
+---
+
+## Deploying (`deploy.sh testing`)
+
+1. **Checks on the Mac.** It stops unless:
+   - the working tree is clean (`--allow-dirty` overrides);
+   - `HEAD` is pushed;
+   - GitHub's checks passed for `HEAD` (`gh run list --commit`; `--skip-ci`
+     overrides).
+2. **Sends the code.** `git archive HEAD prod/` goes to
+   `/srv/threeden/releases/<version>-<short sha>/`.
+3. **Backs up.** The pre-deploy backup.
+4. **Builds.** `docker compose build` on the server, which is arm64 like
+   the Mac. No registry is needed. Images are tagged `<version>-<sha>`.
+5. **Migrates.** `alembic upgrade head` in a one-off API container.
+6. **Switches.** It points `current` at the new release, fetches the
+   secrets again, and runs `docker compose up -d`. The API is down for a
+   few seconds while its container restarts, which is fine for testing.
+7. **Checks.** `/api/health` says `ok` with the new version.
+8. **Tidies.** It keeps the last 3 releases and their images, and removes
+   the rest.
+
+**`--rollback`** points `current` back at the previous release and
+restarts it. It doesn't undo migrations, so it warns when the release being
+left had one. 3den's migrations so far only add things, which an older
+release ignores.
+
+---
+
+## Keeping it private: invite-only sign-up
+
+Today anyone who finds the site can use `POST /api/v1/auth/signup`. On the
+testing server, sign-up will need a live group invite, the link from
+Cycle 6 (`<site>/#join-<code>`, or `threeden://join/<code>` in the app).
+
+- **Setting:** `SIGNUP_MODE`, `open` (the default: your Macs, CI and
+  `make e2e` don't change) or `invite` (the testing server).
+- **Server:** `POST /signup` takes an optional `invite_code`. In `invite`
+  mode it's required and must be a live invite (not expired, not turned
+  off). The account is made and joined to that group in one go. Without a
+  valid code the answer is 403: "3den is invite-only for now. Ask someone
+  in a group for an invite link." Rate limits stay as they are.
+- **Telling the apps:** `/api/health` adds `"signup": "invite"`, so the web
+  and the iPhone show the right screen before anyone types.
+- **Web:** a signed-out visitor opening `#join-<code>` sees the group and
+  **Make an account to join**, which carries the code to sign-up. Opening
+  `#signup` without a code in invite mode shows the message instead of the
+  form.
+- **iOS:** the same, from **Join with a link** or a `threeden://join/` link
+  while signed out.
+- **The first account (yours):** there's no invite yet, so a server
+  command makes it: `./ssh.sh testing make-account`, which runs
+  `python -m app.tools.make_account` in the API container and asks for the
+  password, so it never appears on a command line or in a log. After that,
+  everyone arrives through a group's invite link.
+
+Invite links turned off, expired or deleted (Cycle 6) stop sign-ups through
+them too.
+
+---
+
+## IMDSv2: what it is, and the options
+
+**What it is.** Every EC2 instance can ask a built-in address,
+`http://169.254.169.254`, about itself: its ID, its region, and, most
+importantly, **temporary AWS keys for its instance role**. That's how the
+backup script gets permission to write to S3 and read the secrets, with no
+keys stored on the server. This service is the Instance Metadata Service
+(IMDS).
+
+**The risk with version 1 (IMDSv1).** In v1, any program on the server
+that can make a plain HTTP GET to that address gets the keys. The danger is
+a bug called server-side request forgery (SSRF): an app feature that
+fetches a URL someone else supplies (a link preview, "import from URL", a
+webhook) can be tricked into fetching
+`http://169.254.169.254/latest/meta-data/iam/security-credentials/…` and
+showing the keys to the attacker. That's how Capital One's 2019 breach
+happened. 3den doesn't fetch outside URLs today, but plan 3's link previews
+and calendar imports would.
+
+**What version 2 (IMDSv2) changes.**
+
+- **A token first.** A program must first send a `PUT` with a special
+  header to get a short-lived token, then send that token with each
+  request. SSRF bugs almost always only manage a plain `GET` with no custom
+  headers, so they can't get a token.
+- **A hop limit.** The token's reply carries a network "hop limit". With a
+  limit of **1**, the reply can't leave the instance itself: programs on the
+  server get it, but **containers on Docker's network don't**, because that
+  network adds a hop. So even the API container can't reach the keys at
+  all.
+
+It costs nothing, and the AWS CLI and boto3 use v2 on their own. FamilyFlask
+didn't require it (audit item 9).
+
+**The options:**
+
+| Option | What happens | Fits when |
+|---|---|---|
+| **A. v2 required, hop limit 1** (recommended) | The host's backup script and secrets fetch work. Containers can't reach the keys at all | Now: only host scripts need AWS |
+| B. v2 required, hop limit 2 | Containers can get the keys too (still with a token) | Later, if the API itself writes files to S3 (plan 3's photos and files). The alternative then is a separate S3 key for the API alone |
+| C. IMDS turned off | Nothing on the server can get role keys | Only if long-lived keys were stored on the server instead, which is worse |
+| D. Leave v1 allowed (AWS's default for this AMI) | Works, with the SSRF risk above | Not recommended |
+
+**Decided (Nov 30): option A**, set in EC2_AFM's settings file
+(`"metadata_options": {"HttpTokens": "required",
+"HttpPutResponseHopLimit": 1, "HttpEndpoint": "enabled"}`, requirement R1).
+It's checked at 8.12 with `aws ec2 describe-instances … MetadataOptions`.
+The alternative was an account-wide default for us-east-1
+(`aws ec2 modify-instance-metadata-defaults`), which would also have
+changed every new FamilyFlask instance.
+
+---
+
+## FamilyFlask's audit, applied here
+
+| Audit item | Here |
+|---|---|
+| 7 Old TLS versions | Caddy: TLS 1.2 and up |
+| 8, 21 Redis without a password | No Redis |
+| 9 IMDSv1 | IMDSv2 (above) |
+| 10, 45 Hard-coded SSH key path | `THREEDEN_SSH_KEY`, with a default; a new key pair just for this server |
+| 11 SSH open to everyone | Port 22 from your IP only |
+| 12 Unencrypted S3 backups | Encrypted, public access blocked |
+| 16, 39 No rate limiting | The API's rate limits (Cycles 3–4), now seeing real addresses through Caddy |
+| 17 One service user | Containers run as a non-root user (`app` in the Dockerfile) |
+| 19, 20 Server header, no HSTS | Caddyfile.prod |
+| 22 Unencrypted disk | `root_volume.encrypted`, or the account default |
+| 23 No monitoring | Not yet: `status.sh`, the budget alert and Docker health checks. CloudWatch later |
+| 26 Backups never checked | `pg_restore --list` each night, and the practice restore |
+| 27 Weak secret handling | Parameter Store; no email or key path in the repo |
+| 32 Database file readable by all | Postgres in its own volume, port not published |
+| 34 No log rotation | Docker's log files capped (10 MB × 3 per container) |
+| 35 One worker | Two Uvicorn workers |
+| 36 No health checks | `/api/health`, Compose health checks, and deploy's check |
+
+---
+
+## Steps
+
+Each phase ends with a **🚩 checkpoint**: what to run and what you should
+see. Claude stops at each one and reports, and the next phase starts after
+you've looked. Versions: Cycle 8 starts at **0.8.0**, with a bump at each
+hand-over.
+
+### Phase A: agree and prepare
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **8.1** Read this plan and decide. *IMDSv2 option A (Nov 30); you add the EC2_AFM settings; EC2_AFM in its own uv project, `prod/infra/aws/pyproject.toml` (0.15.6 locked)* | 🧑 You | Decisions table filled in |
+| ⬜ | **8.2** AWS access for Claude: the CLI profile for the account that holds threeden.com (your existing one, or a `threeden` profile), region us-east-1 | 🧑 You | `aws sts get-caller-identity` works in VS Code's terminal |
+| ⬜ | **8.3** EC2_AFM 0.16.0: `metadata_options`, `root_volume`, `tracking_file`, as in [ec2_afm_requirements.md](ec2_afm_requirements.md), tagged `v0.16.0`. Then `uv lock --upgrade-package ec2-afm` here (Claude can pin the tag) | 🧑 You (in EC2_AFM) | Its tests pass; `uv run create_ec2 --describe` lists the three; a FamilyFlask settings file still loads |
+
+🚩 **Checkpoint A.** Claude runs read-only calls and reports:
+- the account ID;
+- the threeden.com hosted zone, and that there's no `testing` record yet;
+- the default VPC;
+- the newest Ubuntu 24.04 arm64 AMI.
+
+Nothing has been created.
+
+### Phase B: the production stack, on your Mac
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.4** `server/Dockerfile`: a `prod` stage (`uv sync --no-dev`, Uvicorn with `--workers 2 --proxy-headers`, no `--reload`), and `compose.yaml` picks the `dev` stage, so local work and CI don't change | 🤖 Claude | `make up`, `make test`, `make e2e` as before |
+| ⬜ | **8.5** `compose.prod.yaml` (db, api, web; restart policies, log limits, health checks; nothing published but Caddy's 80 and 443) and `infra/Caddyfile.prod` (site from `SITE_ADDRESS`, HSTS, no `Server` header, the same routes as `infra/Caddyfile`) | 🤖 Claude | Files written; `docker compose -f compose.prod.yaml config` is clean |
+| ⬜ | **8.6** `make prod-local`: the production stack on the Mac as its own Compose project (`threeden-prodlocal`), at `https://localhost:8443` with Caddy's local certificate. `make prod-local-down` removes it | 🤖 Claude | It runs next to the dev stack without clashing |
+
+🚩 **Checkpoint B.**
+- `curl -k https://localhost:8443/api/health` shows `"status": "ok"` and the version.
+- The `prod` image has no pytest or Ruff (`docker run … pip list`).
+- `docker compose -f compose.prod.yaml ps` shows only the web container with published ports.
+- `make test`, `make e2e` and CI are green.
+- You open `https://localhost:8443` in Safari, accept the local certificate, and sign in.
+
+### Phase C: invite-only sign-up
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.7** Server: `SIGNUP_MODE`, `invite_code` on `/signup` (make the account and join the group in one go), `signup` in `/api/health`, `app/tools/make_account.py`; `make openapi` | 🤖 Claude | pytest for both modes: no code, a wrong code, an expired one, a turned-off link, a good one (joined), open mode unchanged |
+| ⬜ | **8.8** Web: "Make an account to join" on a signed-out invite page; the invite-only message on `#signup` | 🤖 Claude | JS tests; one browser check: signed out → invite link → make an account → in the group |
+| ⬜ | **8.9** iOS: the same, from Join with a link and `threeden://join/` | 🤖 Claude | iOS tests with the fake server (both modes) |
+
+🚩 **Checkpoint C.**
+- `make test`, `make e2e`, `make ios-test` and CI are green.
+- You run the dev stack with `SIGNUP_MODE=invite` and check:
+  - sign-up without a link is refused, with the message;
+  - with a Juniper invite link, you're in Juniper straight after making the account;
+  - `make-account` works from the terminal.
+
+### Phase D: AWS groundwork and the first server
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.10** The scripts: `lib.sh`, `aws_groundwork.sh`, `make_secrets.sh`, `refresh_ami.sh`, `ssh_allow_my_ip.sh`, `instances/testing.json`, `env/testing.env`, `setup_instance.sh`, `steps/01–12`, `server/*`, `status.sh`, `ssh.sh`, the runbook README; `make check-infra` (ShellCheck) in CI | 🤖 Claude | ShellCheck clean; you've read `aws_groundwork.sh` before it runs |
+| ⬜ | **8.11** Run the groundwork: key pair (`~/.ssh/threeden-testing.pem`), security group, instance role, S3 bucket, a $30 monthly budget alert (to the email you give), the IMDS and disk defaults if chosen; then the secrets | 🧑 You run it (or 🤖 Claude, with your OK) | See checkpoint |
+| ⬜ | **8.12** `refresh_ami.sh`, then `uv run create_ec2 instances/testing.json`: the instance, its Elastic IP, and `testing.threeden.com` | 🧑 You (or 🤖 Claude, with your OK) | See checkpoint |
+| ⬜ | **8.13** `setup_instance.sh testing --staging` first (a test certificate, so mistakes don't use up Let's Encrypt's limit). When it's clean, run it again without `--staging` | 🤖 Claude + 🧑 You | See checkpoint |
+
+🚩 **Checkpoint D.**
+- `aws s3api get-public-access-block` on the bucket shows all four settings on.
+- `aws ssm get-parameters-by-path --path /threeden/testing/` lists three names. The values are never printed.
+- `dig +short testing.threeden.com` shows the Elastic IP.
+- `./ssh.sh testing` opens a shell.
+- `describe-instances` shows `HttpTokens: required` (if option A or B) and an encrypted 20 GB disk.
+- `https://testing.threeden.com/api/health` shows `ok` and 0.8.x, with a real certificate.
+- `curl -I` shows `Strict-Transport-Security`.
+- From the Mac, ports 5432 and 8000 don't answer.
+- From inside the API container, `169.254.169.254` can't be reached (option A).
+- The setup log has no `ERROR:` lines that matter.
+
+### Phase E: backups and the practice rebuild
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.14** The backup timer (step 10) and `backup_now.sh` | 🤖 Claude | See checkpoint |
+| ⬜ | **8.15** Your account (`make-account`), a test group, an event, an RSVP, on the server | 🧑 You | They're there |
+| ⬜ | **8.16** Reboot test: `sudo reboot` from `./ssh.sh` | 🧑 You | The site comes back by itself |
+| ⬜ | **8.17** The practice rebuild: `backup_now.sh`, `delete_ec2`, `create_ec2`, `setup_instance.sh testing --restore latest`, timed | 🤖 Claude + 🧑 You | See checkpoint |
+
+🚩 **Checkpoint E.**
+- `aws s3 ls …/testing/db/` shows tonight's dump and the `backup_now` one (encrypted, more than a few KB).
+- `systemctl list-timers` on the server shows the next run.
+- After the rebuild:
+  - your account, group, event and RSVP are there;
+  - the certificate was restored, not reissued (`status.sh` shows the same expiry date);
+  - the whole rebuild took about 15 minutes, recorded in the runbook.
+
+### Phase F: deploying
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.18** `deploy.sh` (checks, archive, pre-deploy backup, build, migrate, switch, health, tidy, `--rollback`) | 🤖 Claude | ShellCheck clean |
+| ⬜ | **8.19** Docs: development_setup.md's "To the EC2 testing server" and architecture.md §11 describe the Mac-run deploy (both still show GitHub Actions pushing to a registry); prod/README.md links the runbook | 🤖 Claude | Updated |
+
+🚩 **Checkpoint F.**
+- Bump to 0.8.1 and commit, then `./deploy.sh testing`: the web footer and `/api/health` show 0.8.1, and `testing/db/predeploy/` has a new dump.
+- `./deploy.sh testing --rollback` shows 0.8.0 again; deploy again to go back to 0.8.1.
+- With a changed, uncommitted file, `./deploy.sh testing` refuses and says why.
+
+### Phase G: phones and people
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.20** iOS: `Release.xcconfig`'s `API_BASE_URL = https://testing.threeden.com`; the invite links the app shares use that site | 🤖 Claude | A Release build runs on your phone from Xcode (free signing lasts 7 days; TestFlight below lifts that) |
+| ⬜ | **8.21** TestFlight, if you've joined the Developer Program (still open in dev_plan_2.md's Question 2) | 🧑 You + 🤖 Claude | The app installs from TestFlight, or skipped |
+| ⬜ | **8.22** Try it: on cellular, sign in on the phone; on the laptop, make a second account through an invite link; RSVP on one, see it on the other after a refresh | 🧑 You | Works |
+| ⬜ | **8.23** Review and commit | 🧑 You | Committed; CI green |
+
+---
+
+## Not in this plan
+
+- **A production server.** The scripts take an environment name, so
+  `production` is a new settings file and `env/production.env` later.
+- **Deploys from GitHub Actions** (building images in CI and pushing them to
+  GHCR). Revisit if deploying by hand becomes a chore.
+- **Universal links** (`https://testing.threeden.com/join/…` opening the
+  app). They need the Developer Program and an `apple-app-site-association`
+  file; Caddy can serve that file later.
+- **Email** (Cycle 9 picks a provider such as SES), **CloudWatch** logs and
+  alarms, **SSM Session Manager** instead of SSH (no port 22 at all).
+- **Files in S3** (plan 3). That's when IMDS option B, or a separate key for
+  the API, comes up.
+
+## Before the pilot (real people's data)
+
+infrastructure_review.md recommends RDS from the start of the pilot,
+because managed backups and point-in-time restore are worth about $14 a
+month once real data is on the server. This plan keeps Postgres in a
+container for the testing server. Revisit before the pilot: either move to
+RDS (the API only needs a new `DATABASE_URL`), or keep the container and
+add continuous WAL archiving (wal-g) to S3 for point-in-time restore.
