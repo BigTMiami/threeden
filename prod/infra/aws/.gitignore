@@ -1,0 +1,7 @@
+# Written by the scripts as they run.
+logs/
+# EC2_AFM's record of instances (tracking_file in instances/*.json): IP addresses.
+threeden_instances.json
+# Committed: settings that aren't secret. (A global ENV/ ignore rule would
+# otherwise catch this folder on a Mac, whose file names ignore case.)
+!env/

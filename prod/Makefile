@@ -7,7 +7,7 @@ RUN_API := $(COMPOSE) run --rm api
 # (threeden-prodlocal, named in infra/prodlocal.env), next to the dev stack.
 PROD_LOCAL := $(COMPOSE) --env-file infra/prodlocal.env -f compose.prod.yaml
 
-.PHONY: help up down build logs migrate revision openapi test e2e make-account psql seed reset-db check check-server check-web format prod-local prod-local-account prod-local-down ios ios-build ios-test ios-icon
+.PHONY: help up down build logs migrate revision openapi test e2e make-account psql seed reset-db check check-server check-web check-infra format prod-local prod-local-account prod-local-down ios ios-build ios-test ios-icon
 
 help: ## list the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -58,11 +58,15 @@ reset-db: ## delete the database and start fresh
 	$(COMPOSE) up -d
 	$(RUN_API) alembic upgrade head
 
-check: check-server check-web ## all checks: Ruff, then ESLint and TypeScript
+check: check-server check-web check-infra ## all checks: Ruff, ESLint and TypeScript, ShellCheck
 
 check-server: ## Ruff lint and format check
 	$(RUN_API) ruff check .
 	$(RUN_API) ruff format --check .
+
+check-infra: ## ShellCheck for the testing server's scripts (infra/aws), in a container
+	docker run --rm -v "$(CURDIR)/infra/aws:/mnt:ro" -w /mnt koalaman/shellcheck-alpine:v0.10.0 \
+		sh -c 'shellcheck --severity=style *.sh steps/*.sh server/*.sh server/threeden-compose'
 
 check-web: ## ESLint and TypeScript for web/ (in a Node container)
 	$(COMPOSE) run --rm webcheck

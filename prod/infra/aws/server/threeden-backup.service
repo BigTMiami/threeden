@@ -1,0 +1,10 @@
+# The nightly backup (server/backup.sh), started by threeden-backup.timer.
+# Its output is in the journal: journalctl -u threeden-backup
+[Unit]
+Description=3den: back up the database and certificate to S3
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/threeden-backup nightly

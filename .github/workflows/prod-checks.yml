@@ -42,6 +42,9 @@ jobs:
       - name: ESLint, TypeScript, and JS tests (web)
         run: make check-web
 
+      - name: ShellCheck (the testing server's scripts)
+        run: make check-infra
+
       # Includes test_openapi.py: shared/openapi.json matches the code.
       - name: pytest (server)
         run: make test

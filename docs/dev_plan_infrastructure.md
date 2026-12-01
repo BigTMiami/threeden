@@ -575,10 +575,64 @@ Notes: EC2_AFM's `root_volume` takes `volume_type` gp3, gp2 or standard only, an
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **8.10** The scripts: `lib.sh`, `aws_groundwork.sh`, `make_secrets.sh`, `refresh_ami.sh`, `ssh_allow_my_ip.sh`, `instances/testing.json`, `env/testing.env`, `setup_instance.sh`, `steps/01–12`, `server/*`, `status.sh`, `ssh.sh`, the runbook README; `make check-infra` (ShellCheck) in CI | 🤖 Claude | ShellCheck clean; you've read `aws_groundwork.sh` before it runs |
-| ⬜ | **8.11** Run the groundwork: key pair (`~/.ssh/threeden-testing.pem`), security group, instance role, S3 bucket, a $30 monthly budget alert (to the email you give), the IMDS and disk defaults if chosen; then the secrets | 🧑 You run it (or 🤖 Claude, with your OK) | See checkpoint |
-| ⬜ | **8.12** `refresh_ami.sh`, then `uv run create_ec2 instances/testing.json`: the instance, its Elastic IP, and `testing.threeden.com` | 🧑 You (or 🤖 Claude, with your OK) | See checkpoint |
-| ⬜ | **8.13** `setup_instance.sh testing --staging` first (a test certificate, so mistakes don't use up Let's Encrypt's limit). When it's clean, run it again without `--staging` | 🤖 Claude + 🧑 You | See checkpoint |
+| ✅ | **8.10** The scripts: `lib.sh`, `aws_groundwork.sh`, `make_secrets.sh`, `refresh_ami.sh`, `ssh_allow_my_ip.sh`, `instances/testing.json`, `env/testing.env`, `setup_instance.sh`, `steps/01–12`, `server/*`, `status.sh`, `ssh.sh`, the runbook README; `make check-infra` (ShellCheck) in CI | 🤖 Claude | ShellCheck clean; you've read `aws_groundwork.sh` before it runs |
+| ✅ | **8.11** Run the groundwork: key pair (`~/.ssh/threeden-testing.pem`), security group, instance role, S3 bucket, a $30 monthly budget alert (to the email you give), the IMDS and disk defaults if chosen; then the secrets | 🧑 You run it (or 🤖 Claude, with your OK) | See checkpoint |
+| ✅ | **8.12** `refresh_ami.sh`, then `uv run create_ec2 instances/testing.json`: the instance, its Elastic IP, and `testing.threeden.com` | 🧑 You (or 🤖 Claude, with your OK) | See checkpoint |
+| ✅ | **8.13** `setup_instance.sh testing --staging` first (a test certificate, so mistakes don't use up Let's Encrypt's limit). When it's clean, run it again without `--staging` | 🤖 Claude + 🧑 You | See checkpoint |
+
+**8.10 as built (Dec 1).** In `prod/infra/aws/`, with the runbook in its
+README. Beyond the list above:
+
+- **On the server:** `threeden-compose` (docker compose for the running
+  release, with `/srv/threeden/.env`), `threeden-fetch-secrets`,
+  `threeden-backup` and its timer. Releases are `/srv/threeden/releases/<version>-<sha>`,
+  with `current` pointing at one; the images are built there and tagged
+  with that name.
+- **The steps get their values** as `sudo env NAME=value bash <file>`
+  (sent to `/tmp/threeden-setup/steps/`, run with stdin closed); from
+  step 05 on they read `/srv/threeden/settings.env` (the repo's
+  `env/testing.env`).
+- **`--staging`** writes `/srv/threeden/acme.env`, which the secrets fetch
+  adds to `.env`. Running setup again `--from 06` without it removes it, so
+  the real certificate follows without a rebuild.
+- **SSH** uses the instance's IP (from its Name tag), not the DNS name, and
+  a known_hosts file of its own (`~/.ssh/known_hosts_threeden`), cleared
+  for a new instance. The key pair is ed25519.
+- **The bucket** is `threeden-backups-vs7fy3yw` (a random suffix, not the
+  account ID, since the repo will be public). It also refuses plain-HTTP
+  requests. Its lifecycle rules: dumps 35 days, pre-deploy 14, unfinished
+  uploads 7.
+- **The budget is for the whole account**, so FamilyFlask's spending counts
+  toward the $30 too. Raise `BUDGET_USD` in `env/testing.env` before 8.11
+  if FamilyFlask already costs much of that.
+- **Checked without AWS:** ShellCheck is clean (`make check-infra`, now in
+  CI); every Mac script runs under macOS's bash 3.2;
+  `aws_groundwork.sh --check` and `refresh_ami.sh` ran (read-only); and
+  the backup and restore commands (dump, `pg_restore --list` from stdin,
+  a cut-off dump refused, the certificate archive from the read-only
+  Caddy container and back, `pg_restore --clean` over a live database)
+  ran against `make prod-local`. The steps themselves first run at 8.13.
+- **`backup_now.sh` and `deploy.sh`** come with 8.14 and 8.18.
+- A global `ENV/` ignore rule (on a Mac, whose file names ignore case)
+  would have kept `env/` out of git; `prod/infra/aws/.gitignore` brings it
+  back.
+
+**8.11–8.13 as run (Dec 1).** The groundwork, secrets, instance
+(i-00267f83a688b10f6, 34.238.212.24) and setup, first with `--staging`,
+then `--from 06` for the real certificate. The first runs found three bugs
+in the scripts, all fixed:
+
+- **`make_secrets.sh` stopped after the first secret, silently.** `tr … |
+  head -c` under `pipefail`: `head` ends `tr` early, which counts as a
+  failure. The generator now runs with `pipefail` off.
+- **Step 09 ended early and still passed.** Fed to `bash -s` on stdin, its
+  `docker compose run` (the migration) read the rest of the step as input,
+  so `up` never ran and only step 12 noticed. The steps are now sent as
+  files and run with stdin closed, and the migration has `-T`.
+- **A failing step's own message was buried** at the end of the log
+  under apt's `needrestart` output. Each step's stderr is now logged after
+  its output, and its last 5 lines are shown on screen under `FAILED`. The
+  "carry on with `--from`" hint now repeats `--staging`.
 
 🚩 **Checkpoint D.**
 - `aws s3api get-public-access-block` on the bucket shows all four settings on.

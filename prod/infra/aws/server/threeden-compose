@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# On the server, as /usr/local/bin/threeden-compose: `docker compose` for the
+# running release, with its settings. Run as root (sudo).
+#
+#   sudo threeden-compose ps
+#   sudo threeden-compose logs -f api
+#   sudo threeden-compose exec api python -m app.tools.make_account
+#
+# The release is /srv/threeden/current (a link to releases/<version>-<sha>);
+# THREEDEN_RELEASE_DIR picks another (steps/07_release.sh builds one before
+# switching to it). Its name tags the images (RELEASE in compose.prod.yaml).
+
+set -euo pipefail
+
+dir="${THREEDEN_RELEASE_DIR:-/srv/threeden/current}"
+[[ -e "$dir/compose.prod.yaml" ]] || {
+    echo "No release at $dir." >&2
+    exit 1
+}
+release="$(basename "$(readlink -f "$dir")")"
+cd "$dir"
+RELEASE="$release" exec docker compose --env-file /srv/threeden/.env -f compose.prod.yaml "$@"

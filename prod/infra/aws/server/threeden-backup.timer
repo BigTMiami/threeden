@@ -1,0 +1,13 @@
+# Every night at 03:30 UTC (before the 04:30 reboot window for security
+# updates). Persistent: a run missed while the server was off happens at start.
+# Next run: systemctl list-timers threeden-backup.timer
+[Unit]
+Description=3den: nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target
