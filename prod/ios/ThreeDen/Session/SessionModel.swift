@@ -19,6 +19,14 @@ final class SessionModel {
     private(set) var state: State = .checking
     private(set) var devices: [DeviceSession] = []
     private(set) var devicesError: String?
+    /// The server only lets people with an invite link make an account
+    /// (/api/health's `signup`). Checked by the sign-in screen.
+    private(set) var inviteOnly = false
+
+    /// For the tabs, once signed in: the group a new account joined as it was
+    /// made (open it), or an invite link someone signed in to use (show it).
+    var openGroupID: String?
+    var pendingInviteCode: String?
 
     let api: APIClient
     private let deviceName: String
@@ -60,13 +68,24 @@ final class SessionModel {
         start(try await api.signIn(request))
     }
 
-    func signUp(name: String, username: String, email: String, password: String) async throws(APIError) {
+    /// With an invite code, the new account joins that group too (and the
+    /// Groups tab opens it).
+    func signUp(name: String, username: String, email: String, password: String,
+                inviteCode: String? = nil) async throws(APIError) {
         let request = SignUpRequest(
             name: name.trimmingCharacters(in: .whitespaces),
             username: username.trimmingCharacters(in: .whitespaces).lowercased(),
             email: email.trimmingCharacters(in: .whitespaces),
-            password: password, deviceName: deviceName)
-        start(try await api.signUp(request))
+            password: password, deviceName: deviceName, inviteCode: inviteCode)
+        let signedIn = try await api.signUp(request)
+        openGroupID = signedIn.joined?.id
+        start(signedIn)
+    }
+
+    /// Asks the server who may sign up. If it can't be reached, nothing
+    /// changes: sign-up itself then says what's wrong.
+    func checkSignUp() async {
+        if let health = try? await api.health() { inviteOnly = health.inviteOnly }
     }
 
     /// Signs out here at once, and tells the server (if it can be reached).

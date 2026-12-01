@@ -1,9 +1,10 @@
 """Browser check of making groups and bringing people in (Cycle 6).
 
 Run with `make e2e` from prod/ (the stack must be up, with `make seed` done).
-Maya makes a group on the web and copies its invite link; Leo opens it and
-joins; Maya makes him an admin, and the group's history says so. Someone
-signed out sees the invite too. Then Maya asks to join Eastside Mutual Aid
+Maya makes a group on the web and copies its invite link. Someone signed
+out, told sign-up is invite-only, opens the link and makes an account,
+which joins the group (Cycle 8). Leo opens the link and joins; Maya makes
+him an admin, and the group's history says so. Then Maya asks to join Eastside Mutual Aid
 (public, ask to join) and Grace declines. Maya deletes her group at the end,
 so the seeded data is as it was.
 """
@@ -80,6 +81,18 @@ def api(page: Page, path: str, method: str = "GET", body: object = None):
     )
 
 
+def invite_only(page: Page) -> None:
+    """Make this page's /api/health say sign-up is invite-only (SIGNUP_MODE=invite).
+
+    The stack itself stays open, so only what the page shows changes."""
+
+    def answer(route) -> None:
+        health = route.fetch().json()
+        route.fulfill(json={**health, "signup": "invite"})
+
+    page.route("**/api/health", answer)
+
+
 def settle(page: Page) -> None:
     """Wait until the page has stopped loading (the first sync redraws it)."""
     page.wait_for_load_state("networkidle")
@@ -126,14 +139,49 @@ def run(browser: Browser, errors: list[str]) -> None:
     live = api(maya, f"/spaces/{group_id}/invite")["json"]["invite"]
     check("the invite link is the server's", live and live["code"] == code, link)
 
-    # Someone signed out sees what it's for, and is asked to make an account.
+    # Someone signed out, on a server whose sign-up is invite-only (this
+    # browser is told so: /api/health answers "signup": "invite"). Create
+    # account says to get an invite link; the link offers to make an
+    # account, which joins the group as it's made.
     stranger = new_page(browser, "signed out", errors)
+    invite_only(stranger)
+    stranger.goto(f"{BASE}/index.html#signup")
+    stranger.wait_for_selector(".auth")
+    settle(stranger)
+    check(
+        "invite-only: Create account asks for an invite link instead",
+        "invite-only for now" in stranger.inner_text(".auth")
+        and stranger.locator("input[aria-label='Your name']").count() == 0,
+    )
     stranger.goto(f"{BASE}/index.html#join-{code}")
     stranger.wait_for_selector(".join-page__name", timeout=10000)
     check(
         "signed out, the invite shows the group",
         stranger.inner_text(".join-page__name") == name
-        and "Create an account and join" in stranger.inner_text(".join-page"),
+        and "Make an account to join" in stranger.inner_text(".join-page"),
+    )
+    stranger.click(".join-page button.button--primary")
+    stranger.wait_for_selector("input[aria-label='Your name']", timeout=10000)
+    check("which opens sign-up, saying so", f"join {name}" in stranger.inner_text(".auth__invite"))
+    newcomer = f"web.join{int(time.time()) % 1_000_000}"
+    settle(stranger)
+    for label, value in {
+        "Your name": "Newcomer Check",
+        "Username": newcomer,
+        "Email": f"{newcomer}@example.com",
+        "Password": "correct horse battery",
+    }.items():
+        stranger.fill(f"input[aria-label='{label}']", value)
+    stranger.click("form.auth__form button[type=submit]")
+    try:
+        stranger.wait_for_url(re.compile(f"#space-{group_id}$"), timeout=10000)
+        arrived = True
+    except Exception:
+        arrived = False
+    check("making the account opens the group", arrived, stranger.url)
+    check(
+        "and they're a member",
+        api(stranger, f"/spaces/{group_id}")["json"].get("role") == "member",
     )
 
     # Leo opens it and joins.

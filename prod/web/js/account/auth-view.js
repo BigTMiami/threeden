@@ -19,6 +19,12 @@
  * to the 3den server, and the demo-only parts (demo accounts, preview as a
  * new user, accounts for children) are hidden. A line at the bottom says
  * which mode this is and switches.
+ *
+ * Invite links (Cycle 8): a signed-out visitor who opens a group's invite
+ * link and presses "Make an account to join" arrives here with the invite,
+ * and the new account joins that group in the same step. When the server's
+ * sign-up is invite-only, "Create account" without an invite says so
+ * instead of showing the form.
  */
 
 import { renderChildSignUp } from './child-account.js';
@@ -31,19 +37,26 @@ import {
   getAccounts, findAccountByLogin, usernameProblem, emailProblem, suggestUsername, createAccount, signIn,
   USERNAME_PATTERN,
 } from '../state/accounts.js';
-import { isServerMode, isServerAvailable, serverSignIn, serverSignUp, switchMode } from '../api/server-mode.js';
+import { isServerMode, isServerAvailable, isInviteOnlySignUp, serverSignIn, serverSignUp, switchMode, versionText } from '../api/server-mode.js';
 import { hashPassword, checkPassword, passwordProblem, MIN_PASSWORD_LENGTH } from './password.js';
-import { goTo } from '../router.js';
+import { goTo, spaceHref } from '../router.js';
 import { PREVIEW_PATHS, startPreview } from './preview-as-new.js';
 
 /**
  * Where to go once signed in: the homepage, unless the person came from
- * somewhere that needs an account first (an invite link).
+ * somewhere that needs an account first (an invite link). With `invite`, a
+ * new account joins that group as it's made (server mode).
+ * @type {{ href: string, note: string | null, invite: { code: string, groupName: string } | null } | null}
  */
 let afterSignIn = null;
 
-export function setAfterSignIn(href, note = null) {
-  afterSignIn = href ? { href, note } : null;
+/**
+ * @param {string | null} href
+ * @param {string | null} [note]
+ * @param {{ code: string, groupName: string } | null} [invite]
+ */
+export function setAfterSignIn(href, note = null, invite = null) {
+  afterSignIn = href ? { href, note, invite } : null;
 }
 
 function takeAfterSignIn() {
@@ -52,11 +65,24 @@ function takeAfterSignIn() {
   return href;
 }
 
+/** "3den is invite-only for now": Create account, in server mode, with no invite link to use. */
+function renderInviteOnly() {
+  return h('div', { class: 'auth__form auth__invite-only' },
+    h('p', {}, '3den is invite-only for now. Ask someone in a group for an invite link, then open it here.'),
+    h('p', { class: 'auth__hint' }, 'Already have an account? ', h('a', { href: '#signin' }, 'Sign in')));
+}
+
 export function renderAuthView(container, mode = 'signin') {
   if (isServerMode() && mode === 'child') mode = 'signup'; // accounts for children aren't on the server yet
   const server = isServerMode();
   const isChild = mode === 'child';
   const isSignUp = mode === 'signup' || isChild;
+
+  const invite = server ? afterSignIn?.invite ?? null : null;
+  const inviteOnly = isSignUp && !isChild && !invite && isInviteOnlySignUp();
+  const note = invite && isSignUp
+    ? `Make an account to join ${invite.groupName}. You’ll be in it as soon as the account is made.`
+    : afterSignIn?.note;
 
   const tabs = h('div', { class: 'auth__tabs', role: 'tablist' },
     h('a', { href: '#signin', role: 'tab', class: `auth__tab${isSignUp ? '' : ' is-active'}`, 'aria-selected': String(!isSignUp) }, 'Sign in'),
@@ -67,9 +93,9 @@ export function renderAuthView(container, mode = 'signin') {
     h('div', { class: 'auth' },
       h('h1', { class: 'auth__title' }, isChild ? 'An account for a child' : isSignUp ? 'Create your 3den account' : 'Sign in to 3den'),
       h('p', { class: 'auth__lede' }, 'Groups, homepages, and shared tools for the people you organize with.'),
-      afterSignIn?.note ? h('p', { class: 'auth__invite' }, afterSignIn.note) : null,
+      note ? h('p', { class: 'auth__invite' }, note) : null,
       tabs,
-      isChild ? renderChildSignUp() : isSignUp ? renderSignUpForm() : renderSignInForm(),
+      isChild ? renderChildSignUp() : inviteOnly ? renderInviteOnly() : isSignUp ? renderSignUpForm(invite) : renderSignInForm(),
       // A small line under the form (child-account.js).
       mode === 'signup' && !server ? h('p', { class: 'auth__child-link' }, h('a', { href: '#signup-child' }, 'Set up an account for a child')) : null,
       isSignUp || server ? null : renderPreviewAsNew(),
@@ -78,6 +104,8 @@ export function renderAuthView(container, mode = 'signin') {
         ? 'Development server: your account is kept on this 3den server. Everything else is still kept only in this browser for now.'
         : 'Prototype: accounts are stored only in this browser. Don’t use a password you use anywhere else.'),
       renderModeSwitch(),
+      // Which 3den this is, as in the page footer (hidden while signed out) and the iPhone's sign-in screen.
+      h('p', { class: 'auth__note auth__version', title: 'Which 3den this is (prod/shared/version.json)' }, versionText()),
     ),
   );
 }
@@ -208,7 +236,8 @@ function describeRoles(memberId) {
 
 // ─── Create account ──────────────────────────────────────────────────────────
 
-function renderSignUpForm() {
+/** @param {{ code: string, groupName: string } | null} [invite]  server mode: the group the new account joins */
+function renderSignUpForm(invite = null) {
   const nameInput = h('input', { type: 'text', class: 'input', autocomplete: 'name', 'aria-label': 'Your name' });
   const usernameInput = h('input', { type: 'text', class: 'input', autocomplete: 'username', 'aria-label': 'Username', spellcheck: 'false' });
   const usernameHint = h('span', { class: 'auth__hint' }, 'People will mention you as @username.');
@@ -254,9 +283,12 @@ function renderSignUpForm() {
         const shapeProblem = (!name && 'Add your name.') || passwordProblem(passwordInput.value);
         if (shapeProblem) { error.textContent = shapeProblem; return; }
         await submitToServer(form, error, async () => {
-          const memberId = await serverSignUp({ name, username, email, password: passwordInput.value });
-          goTo(takeAfterSignIn());
-          showToast(`Welcome to 3den, ${getAccounts().find((m) => m.id === memberId)?.name.split(' ')[0] ?? ''}!`);
+          const { memberId, joinedId } = await serverSignUp({ name, username, email, password: passwordInput.value, inviteCode: invite?.code });
+          const first = getAccounts().find((m) => m.id === memberId)?.name.split(' ')[0] ?? '';
+          const next = takeAfterSignIn();
+          // Joined with the account: straight to the group, not back to its invite.
+          goTo(joinedId ? spaceHref(joinedId) : next);
+          showToast(joinedId && invite ? `Welcome to 3den, ${first}! You’re in ${invite.groupName}.` : `Welcome to 3den, ${first}!`);
         });
         return;
       }

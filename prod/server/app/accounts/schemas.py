@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.spaces.schemas import SpaceBrief
+
 Client = Literal["web", "ios", "android"]
 
 
@@ -26,6 +28,12 @@ class SignUpIn(BaseModel):
     password: str = Field(max_length=1000, examples=["correct horse battery"])
     client: Client = "web"
     device_name: str | None = Field(default=None, max_length=200)
+    invite_code: str | None = Field(
+        default=None,
+        max_length=100,
+        description="A group's invite link code: the new account joins that group. "
+        "Required when the server's sign-up is invite-only (`signup` in /api/health).",
+    )
 
 
 class SignInIn(BaseModel):
@@ -40,6 +48,8 @@ class SignedIn(BaseModel):
     # Only for apps (client ios or android): keep it in the Keychain and send it
     # as "Authorization: Bearer <token>". The web gets an httpOnly cookie instead.
     token: str | None = None
+    # Sign-up with an invite code: the group the new account is now in.
+    joined: SpaceBrief | None = None
 
 
 class SessionOut(BaseModel):

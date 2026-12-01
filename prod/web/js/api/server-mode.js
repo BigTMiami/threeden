@@ -37,9 +37,13 @@ let mode = 'demo';
 let serverAvailable = false;
 /** The API's version, from /api/health (null if it didn't answer). */
 let serverVersion = null;
+/** Who may make an account on the server (/api/health's `signup`): anyone, or only with an invite link. */
+let signupMode = 'open';
 
 export const isServerMode = () => mode === 'server';
 export const isServerAvailable = () => serverAvailable;
+/** Server mode, where sign-up needs a group's invite link (SIGNUP_MODE=invite, the testing server). */
+export const isInviteOnlySignUp = () => isServerMode() && signupMode === 'invite';
 
 function wantedMode() {
   try { return window.localStorage.getItem(MODE_KEY) === 'demo' ? 'demo' : 'server'; } catch { return 'server'; }
@@ -49,6 +53,7 @@ async function checkServer() {
   try {
     const health = await api('/health', { timeoutMs: HEALTH_TIMEOUT_MS });
     serverVersion = health?.version ?? null;
+    signupMode = health?.signup === 'invite' ? 'invite' : 'open';
     return health?.status === 'ok';
   } catch {
     return false;
@@ -82,10 +87,14 @@ export async function startServerMode() {
  * "3den 0.4.1" in the page footer, plus the server's version when it differs
  * (a server that wasn't restarted, or a page from before an update).
  */
-function showVersions() {
-  const text = serverVersion && serverVersion !== WEB_VERSION
+export function versionText() {
+  return serverVersion && serverVersion !== WEB_VERSION
     ? `web ${WEB_VERSION} · server ${serverVersion}`
     : `3den ${WEB_VERSION}${serverAvailable ? '' : ' (no server)'}`;
+}
+
+function showVersions() {
+  const text = versionText();
   for (const el of document.querySelectorAll('.page__version')) el.textContent = text;
   console.info(`[3den] web ${WEB_VERSION}, server ${serverVersion ?? 'not answering'}, ${mode} mode`);
 }
@@ -124,13 +133,19 @@ export async function serverSignIn(login, password) {
 }
 
 /**
- * @param {{ name: string, username: string, email: string, password: string }} fields
- * @returns {Promise<string>} the local member id now signed in
+ * Make an account on the server. With an invite code (from a group's invite
+ * link) the new account joins that group in the same step, and the group is
+ * loaded before this returns.
+ * @param {{ name: string, username: string, email: string, password: string, inviteCode?: string | null }} fields
+ * @returns {Promise<{ memberId: string, joinedId: string | null }>} the local member id now signed in, and the group joined
  */
-export async function serverSignUp({ name, username, email, password }) {
-  const { account } = await api('/v1/auth/signup', { method: 'POST', body: { name, username, email, password, client: 'web' } });
+export async function serverSignUp({ name, username, email, password, inviteCode = null }) {
+  const body = { name, username, email, password, client: 'web', ...(inviteCode ? { invite_code: inviteCode } : {}) };
+  const { account, joined } = await api('/v1/auth/signup', { method: 'POST', body });
   forgetServerData();
-  return adoptServerAccount(account);
+  const memberId = adoptServerAccount(account);
+  if (joined) await syncQuietly();
+  return { memberId, joinedId: joined?.id ?? null };
 }
 
 /**

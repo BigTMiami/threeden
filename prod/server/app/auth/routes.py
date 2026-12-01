@@ -7,6 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.accounts import rules
+from app.accounts.making import AccountProblem, make_account
 from app.accounts.models import Account
 from app.accounts.schemas import AccountOut, SignedIn, SignInIn, SignUpIn
 from app.auth import passwords
@@ -22,12 +23,17 @@ from app.auth.sessions import (
 )
 from app.core import ratelimit
 from app.core.db import get_db
+from app.core.settings import get_settings
+from app.spaces.access import BAD_LINK, add_member, invite_by_code
+from app.spaces.models import Space
+from app.spaces.schemas import SpaceBrief, errors
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 DB = Annotated[Session, Depends(get_db)]
 
 WRONG_LOGIN = "That username or email and password don’t match."
+INVITE_ONLY = "3den is invite-only for now. Ask someone in a group for an invite link."
 
 
 def client_ip(request: Request) -> str:
@@ -62,39 +68,39 @@ def _unprocessable(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
 
 
-@router.post("/signup", status_code=status.HTTP_201_CREATED)
+@router.post("/signup", status_code=status.HTTP_201_CREATED, responses=errors(403, 409, 429))
 def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> SignedIn:
-    """Make an account and sign in as it."""
+    """Make an account and sign in as it.
+
+    With `invite_code`, the account joins that group too, in one go. When
+    sign-up is invite-only (`SIGNUP_MODE=invite`; `signup` in /api/health),
+    the code is required: without it, or with a link that no longer works,
+    the answer is 403 and no account is made."""
     ratelimit.signup_by_ip.hit(client_ip(request))
 
-    name = " ".join(body.name.split())
-    username = rules.normalize_username(body.username)
-    email = body.email.strip()
-    problem = (
-        rules.name_problem(name)
-        or rules.username_problem(username)
-        or rules.email_problem(email)
-        or rules.password_problem(body.password)
-    )
-    if problem:
-        raise _unprocessable(problem)
+    invite = None
+    if body.invite_code:
+        invite = invite_by_code(db, body.invite_code)
+        if invite is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=BAD_LINK)
+    elif get_settings().signup_mode == "invite":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=INVITE_ONLY)
 
-    if db.scalar(select(Account.id).where(Account.username == username)):
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"@{username} is taken.")
-    if db.scalar(select(Account.id).where(func.lower(Account.email) == email.lower())):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, detail="There’s already an account with that email."
-        )
+    try:
+        account = make_account(db, body.name, body.username, body.email, body.password)
+    except AccountProblem as problem:
+        if problem.taken:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=problem.message) from None
+        raise _unprocessable(problem.message) from None
 
-    account = Account(
-        name=name,
-        username=username,
-        email=email,
-        password_hash=passwords.hash_password(body.password),
-    )
-    db.add(account)
-    db.flush()
-    return _start(db, request, response, account, body.client, body.device_name)
+    joined = None
+    if invite is not None:
+        space = db.get(Space, invite.space_id)
+        assert space is not None
+        add_member(db, space, account.id)
+        joined = SpaceBrief.model_validate(space)
+    signed_in = _start(db, request, response, account, body.client, body.device_name)
+    return signed_in.model_copy(update={"joined": joined})
 
 
 @router.post("/signin")

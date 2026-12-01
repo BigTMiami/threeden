@@ -32,6 +32,9 @@ services:
       # Development only: 10 times the rate limits, since the browser checks
       # (make e2e) sign in many times from one address.
       RATE_LIMIT_SCALE: "10"
+      # Who may make an account: open here; `SIGNUP_MODE=invite make up` (or
+      # SIGNUP_MODE=invite in .env) tries the testing server's invite-only mode.
+      SIGNUP_MODE: ${SIGNUP_MODE:-open}
     volumes:
       - ./server:/srv/server # edit on the Mac, reload in the container
       - ./shared:/srv/shared:ro

@@ -527,9 +527,42 @@ Notes: EC2_AFM's `root_volume` takes `volume_type` gp3, gp2 or standard only, an
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **8.7** Server: `SIGNUP_MODE`, `invite_code` on `/signup` (make the account and join the group in one go), `signup` in `/api/health`, `app/tools/make_account.py`; `make openapi` | 🤖 Claude | pytest for both modes: no code, a wrong code, an expired one, a turned-off link, a good one (joined), open mode unchanged |
-| ⬜ | **8.8** Web: "Make an account to join" on a signed-out invite page; the invite-only message on `#signup` | 🤖 Claude | JS tests; one browser check: signed out → invite link → make an account → in the group |
-| ⬜ | **8.9** iOS: the same, from Join with a link and `threeden://join/` | 🤖 Claude | iOS tests with the fake server (both modes) |
+| ✅ | **8.7** Server: `SIGNUP_MODE`, `invite_code` on `/signup` (make the account and join the group in one go), `signup` in `/api/health`, `app/tools/make_account.py`; `make openapi` | 🤖 Claude | pytest for both modes: no code, a wrong code, an expired one, a turned-off link, a good one (joined), open mode unchanged |
+| ✅ | **8.8** Web: "Make an account to join" on a signed-out invite page; the invite-only message on `#signup` | 🤖 Claude | JS tests; one browser check: signed out → invite link → make an account → in the group |
+| ✅ | **8.9** iOS: the same, from Join with a link and `threeden://join/` | 🤖 Claude | iOS tests with the fake server (both modes) |
+
+**As built (0.8.1, Nov 30).**
+
+- **Server.** `SIGNUP_MODE` is `open` by default in `compose.yaml`
+  (`SIGNUP_MODE=invite make up` tries invite mode) and `invite` by default
+  in `compose.prod.yaml`, so a forgotten setting never opens a server.
+  `prodlocal.env` says `invite` too. `POST /signup` takes `invite_code` in
+  either mode: a live link makes the account and joins the group in one
+  go, and the answer's new `joined` names the group. A link that no longer
+  works is refused (403, "This invite link doesn’t work…") in open mode
+  too, so nobody ends up with an account that silently isn't in the group.
+  Invite-only without a code: 403, "3den is invite-only for now. Ask
+  someone in a group for an invite link." `/api/health` adds `signup`.
+  The checks and the new row are in `app/accounts/making.py`, shared by
+  sign-up and `app/tools/make_account.py` (`make make-account`,
+  `make prod-local-account`). 13 new tests in `test_signup_invites.py`.
+- **Web.** Signed out, a server invite page's button is **Make an account
+  to join**. It opens sign-up with "Make an account to join … You’ll be in
+  it as soon as the account is made", and afterwards the group itself
+  opens. Signing in instead comes back to the invite to press Join. In
+  invite-only mode, Create account without an invite shows the message and
+  a Sign in link instead of the form. The browser check (`web_groups.py`)
+  plays a signed-out visitor told the server is invite-only (its
+  `/api/health` answer is changed in the browser): the message, then the
+  link, sign-up, and into the group as a member. No JS unit test: the
+  logic is in the page, and the browser check covers it.
+- **iOS.** Create account has an **Invite link** section (paste, or a
+  `threeden://join/` link opened while signed out): it looks the link up
+  and shows the group, and the button becomes "Create account and join
+  …". In invite-only mode, the section is all there is until a link is
+  found. After sign-up the Groups tab opens the group; after signing in
+  with a link in hand, it shows the usual Join sheet. 5 new tests
+  (`SessionTests`).
 
 🚩 **Checkpoint C.**
 - `make test`, `make e2e`, `make ios-test` and CI are green.

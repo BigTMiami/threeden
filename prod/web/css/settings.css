@@ -201,6 +201,10 @@ body.is-signed-out .page__note {
   color: var(--color-text-faint);
 }
 
+.auth__version {
+  text-align: center;
+}
+
 /* ─── Settings pages ────────────────────────────────────────────────────── */
 
 .settings-page {

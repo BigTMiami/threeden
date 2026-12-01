@@ -128,6 +128,9 @@ with sync_playwright() as p:
     check("signed out at first", signed_out(page))
     check("no demo accounts in server mode", page.locator(".auth__demo").count() == 0)
     check("mode line shown", "Server mode." in page.inner_text(".auth__mode"))
+    version = page.evaluate("fetch('/shared/version.json').then(r => r.json()).then(v => v.version)")
+    shown = page.inner_text(".auth__version")
+    check("the sign-in screen says which version", shown == f"3den {version}", shown)
     screenshot(page, "1-signin")
 
     # Create an account
@@ -190,6 +193,34 @@ with sync_playwright() as p:
     switch_mode(page, "Use the 3den server instead")
     check("back to server mode", mode(page) == "server")
     check("demo accounts hidden again", page.locator(".auth__demo").count() == 0)
+
+    # Secure session cookies left by the HTTPS stack (make prod-local, at
+    # https://localhost:8443: cookies ignore ports) don't get in the way of
+    # signing in here over plain http. (They once had the same name, and the
+    # browser refused the new cookie: signed in, then 401 on every request.)
+    stale = browser.new_context()
+    stale.add_cookies(
+        [
+            {"name": name, "value": "from-prod-local", "domain": "web", "path": "/", "secure": True}
+            for name in ["threeden_session", "__Host-threeden_session"]
+        ]
+    )
+    shadowed = stale.new_page()
+    shadowed.goto(f"{BASE}/index.html#signin")
+    shadowed.wait_for_selector(".auth")
+    statuses = shadowed.evaluate(
+        """async ([login, password]) => {
+            const signin = await fetch('/api/v1/auth/signin', { method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ login, password, client: 'web' }) });
+            const me = await fetch('/api/v1/me');
+            await fetch('/api/v1/auth/signout', { method: 'POST' });
+            return [signin.status, me.status];
+        }""",
+        [USER, PASSWORD],
+    )
+    check("an HTTPS stack's Secure cookies don't sign this one out", statuses == [200, 200], str(statuses))
+    stale.close()
 
     page.goto(f"{BASE}/hello.html")
     page.wait_for_selector("#greetings li")

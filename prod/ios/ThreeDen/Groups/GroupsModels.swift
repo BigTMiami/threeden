@@ -11,6 +11,8 @@ final class GroupsModel {
 
     /// An invite code from a threeden://join/… link, for the tab to open.
     var pendingCode: String?
+    /// A group to open (the one a new account joined as it was made).
+    var pendingOpen: String?
 
     let api: EventsAPI
     /// Your account id, for the Members screen.

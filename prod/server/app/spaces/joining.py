@@ -14,9 +14,11 @@ from app.core import ratelimit
 from app.core.db import get_db
 from app.spaces import audit
 from app.spaces.access import (
+    BAD_LINK,
     add_member,
     can,
     can_share_invite,
+    invite_by_code,
     live_invite,
     member_count,
     new_invite,
@@ -44,9 +46,6 @@ router = APIRouter(prefix="/api/v1", tags=["spaces"])
 
 DB = Annotated[Session, Depends(get_db)]
 
-BAD_LINK = (
-    "This invite link doesn’t work. It may have expired or been turned off; ask for a new one."
-)
 CANT_MANAGE = "You can’t manage who’s in this group."
 NO_REQUEST = "They haven’t asked to join."
 
@@ -109,8 +108,8 @@ def turn_off_invite_link(space_id: uuid.UUID, auth: CurrentAuth, db: DB) -> Resp
 
 def _invite_by_code(db: Session, request: Request, code: str) -> tuple[Invite, Space]:
     ratelimit.invites_by_ip.hit(client_ip(request))
-    invite = db.scalar(select(Invite).where(Invite.code == code.strip().lower()))
-    if invite is None or live_invite(db, invite.space_id) is not invite:
+    invite = invite_by_code(db, code)
+    if invite is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=BAD_LINK)
     space = db.get(Space, invite.space_id)
     assert space is not None

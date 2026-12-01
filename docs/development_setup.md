@@ -308,9 +308,15 @@ After `make up`, the API takes about 10 seconds to start (Caddy answers
   database keeps only its SHA-256, with the device name and last use. The
   tests switch Argon2 to its cheapest settings (`tests/conftest.py`), so
   `make test` takes a second or two.
-- The web gets the token as an httpOnly cookie (`threeden_session`,
-  SameSite=Lax, Secure outside development); apps send `"client": "ios"` and
-  get it in the answer, then send `Authorization: Bearer …`.
+- The web gets the token as an httpOnly cookie, SameSite=Lax:
+  `threeden_dev_session` over plain http in development, and
+  `__Host-threeden_session` (Secure, this host only) over HTTPS, on the
+  servers and `make prod-local`. The names differ because cookies ignore
+  ports: a Secure cookie from https://localhost:8443 with the dev stack's
+  name would stop the browser keeping the dev stack's cookie, so every
+  sign-in at http://localhost:8080 was followed by 401s. Apps send
+  `"client": "ios"` and get the token in the answer, then send
+  `Authorization: Bearer …`.
 - Requests that change things must pass the Origin check (`app/core/origin.py`).
 - Sign-in and sign-up are rate limited per address and per login, in memory
   (`app/core/ratelimit.py`). The API sees each visitor's address through
@@ -530,6 +536,7 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   | `make openapi` | write the API description to `shared/openapi.json` (then `make ios`) |
   | `make test` | pytest in the container, against a separate test database |
   | `make e2e` | browser checks of the web app (Chromium in Docker) against the running stack |
+  | `make make-account` | make an account from the terminal (it asks for each field, the password hidden); works when sign-up is invite-only |
   | `make psql` | a database prompt |
   | `make seed` | load two demo groups and their people (password `password`) |
   | `make reset-db` | delete the database and start fresh |
@@ -538,6 +545,7 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   | `make check-web` | ESLint, TypeScript, and the JS tests for `prod/web/`, in a Node container (about 80 seconds) |
   | `make format` | Ruff: format, then fix what it can |
   | `make prod-local` | the production stack (`compose.prod.yaml`: the `prod` API image, Caddy with HTTPS) at https://localhost:8443, next to the dev stack, with its own empty database |
+  | `make prod-local-account` | make an account on it (its sign-up is invite-only, like the testing server's) |
   | `make prod-local-down` | remove it, with its database and images |
   | `make ios` | copy the API description into the app and regenerate the Xcode project |
   | `make ios-build` | build the app for the Simulator |

@@ -7,7 +7,7 @@ RUN_API := $(COMPOSE) run --rm api
 # (threeden-prodlocal, named in infra/prodlocal.env), next to the dev stack.
 PROD_LOCAL := $(COMPOSE) --env-file infra/prodlocal.env -f compose.prod.yaml
 
-.PHONY: help up down build logs migrate revision openapi test e2e psql seed reset-db check check-server check-web format prod-local prod-local-down ios ios-build ios-test ios-icon
+.PHONY: help up down build logs migrate revision openapi test e2e make-account psql seed reset-db check check-server check-web format prod-local prod-local-account prod-local-down ios ios-build ios-test ios-icon
 
 help: ## list the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -40,6 +40,9 @@ test: ## pytest in the container, against a separate test database
 e2e: ## browser checks of the web app against the running stack (Chromium, in Docker)
 	$(COMPOSE) run --rm e2e
 
+make-account: ## make an account from the terminal (asks for each field; works when sign-up is invite-only)
+	$(COMPOSE) exec api python -m app.tools.make_account
+
 psql: ## a database prompt
 	$(COMPOSE) exec db psql -U threeden threeden
 
@@ -68,11 +71,14 @@ format: ## Ruff: format, then fix what it can
 	$(RUN_API) ruff format .
 	$(RUN_API) ruff check --fix .
 
-prod-local: ## the production stack on this Mac, at https://localhost:8443 (its own database; make an account there)
+prod-local: ## the production stack on this Mac, at https://localhost:8443 (its own database; invite-only sign-up)
 	$(PROD_LOCAL) build
 	$(PROD_LOCAL) run --rm api alembic upgrade head
 	$(PROD_LOCAL) up -d --wait
 	@echo "Up: https://localhost:8443 (accept Caddy's local certificate once). make prod-local-down removes it."
+
+prod-local-account: ## make an account on the production stack on this Mac (its sign-up is invite-only)
+	$(PROD_LOCAL) exec api python -m app.tools.make_account
 
 prod-local-down: ## remove the production stack on this Mac, with its database and images
 	$(PROD_LOCAL) down -v

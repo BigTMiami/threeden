@@ -11,6 +11,7 @@ from datetime import timedelta
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.core.settings import get_settings
 from app.spaces.models import Membership
 from tests.event_world import SOON, World, rsvp, titles
 
@@ -211,7 +212,7 @@ def test_anyone_can_answer_a_public_event(client: TestClient, world: World) -> N
 
 
 def test_answering_from_the_web_needs_origin(browser: TestClient, world: World) -> None:
-    browser.cookies.set("threeden_session", world.tokens["leo"])
+    browser.cookies.set(get_settings().session_cookie_name, world.tokens["leo"])
     url = f"/api/v1/events/{world.meeting.id}/rsvp"
     assert browser.put(url, json={"answer": "going"}).status_code == 200
     assert (

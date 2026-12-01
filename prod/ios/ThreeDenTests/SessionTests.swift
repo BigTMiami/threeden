@@ -11,6 +11,13 @@ private final class FakeAuthServer: @unchecked Sendable {
 
     var validToken = "good-token"
     var reachable = true
+    /// SIGNUP_MODE=invite: sign-up needs an invite code.
+    var inviteOnly = false
+    /// nil: a server from before 0.8.1, whose health has no `signup`.
+    var saysSignup = true
+
+    static let inviteCode = "porchcode2345"
+    static let porchID = "0193a1b2-0000-7000-8000-0000000000aa"
 
     static let account = #"""
         {"id":"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b","username":"rosa.parks",
@@ -38,7 +45,21 @@ private final class FakeAuthServer: @unchecked Sendable {
                 return (200, #"{"account":\#(Self.account),"token":"\#(validToken)"}"#)
             }
             return (401, #"{"detail":"That username or email and password don’t match."}"#)
+        case ("GET", "/api/health"):
+            let signup = saysSignup ? #","signup":"\#(inviteOnly ? "invite" : "open")""# : ""
+            return (200, #"{"status":"ok","database":"ok","version":"0.8.1"\#(signup)}"#)
         case ("POST", "/api/v1/auth/signup"):
+            let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+            if body["invite_code"] as? String == Self.inviteCode {
+                let joined = #"{"id":"\#(Self.porchID)","slug":null,"kind":"group","name":"Porch Lights","visibility":"private"}"#
+                return (201, #"{"account":\#(Self.account),"token":"\#(validToken)","joined":\#(joined)}"#)
+            }
+            if body["invite_code"] != nil {
+                return (403, #"{"detail":"This invite link doesn’t work."}"#)
+            }
+            if inviteOnly {
+                return (403, #"{"detail":"3den is invite-only for now. Ask someone in a group for an invite link."}"#)
+            }
             return (409, #"{"detail":"@rosa.parks is taken."}"#)
         case ("POST", "/api/v1/auth/signout"):
             return (204, "")
@@ -175,6 +196,76 @@ struct SessionTests {
         #expect(server.requests.last?.httpMethod == "DELETE")
         #expect(server.requests.last?.url?.path() == "/api/v1/me/sessions/0193a1b2-0000-7000-8000-000000000002")
         #expect(session.account != nil)
+    }
+
+    @Test func signUpWithAnInviteJoinsAndOpensTheGroup() async throws {
+        let server = FakeAuthServer()
+        server.inviteOnly = true
+        let session = SessionModel(api: server.client())
+        try await session.signUp(name: "Rosa Parks", username: "rosa.parks", email: "rosa@example.com",
+                                 password: "correct horse battery", inviteCode: FakeAuthServer.inviteCode)
+        #expect(session.account?.username == "rosa.parks")
+        #expect(session.openGroupID == FakeAuthServer.porchID) // the Groups tab opens it
+
+        let sent = try JSONSerialization.jsonObject(
+            with: try #require(server.requests.last?.httpBody)) as! [String: String]
+        #expect(sent["invite_code"] == FakeAuthServer.inviteCode)
+    }
+
+    @Test func signUpWithoutAnInviteSendsNoCode() async throws {
+        let server = FakeAuthServer()
+        let session = SessionModel(api: server.client())
+        _ = try? await session.signUp(name: "Rosa", username: "rosa.parks", email: "r@example.com",
+                                      password: "correct horse battery")
+        let sent = try JSONSerialization.jsonObject(
+            with: try #require(server.requests.last?.httpBody)) as! [String: String]
+        #expect(sent["invite_code"] == nil)
+        #expect(session.openGroupID == nil)
+    }
+
+    @Test func inviteOnlySignUpShowsTheServersMessage() async {
+        let server = FakeAuthServer()
+        server.inviteOnly = true
+        let session = SessionModel(api: server.client())
+        await #expect {
+            try await session.signUp(name: "Rosa", username: "rosa.parks", email: "r@example.com",
+                                     password: "correct horse battery")
+        } throws: { error in
+            (error as? APIError)?.localizedDescription.hasPrefix("3den is invite-only for now.") == true
+        }
+        #expect(session.account == nil)
+    }
+
+    @Test func whoMaySignUpComesFromHealth() async {
+        let server = FakeAuthServer()
+        let session = SessionModel(api: server.client())
+        await session.checkSignUp()
+        #expect(!session.inviteOnly)
+
+        server.inviteOnly = true
+        await session.checkSignUp()
+        #expect(session.inviteOnly)
+
+        server.reachable = false // offline: keeps what it knew
+        await session.checkSignUp()
+        #expect(session.inviteOnly)
+
+        let older = FakeAuthServer()
+        older.saysSignup = false // before 0.8.1: open
+        let other = SessionModel(api: older.client())
+        await other.checkSignUp()
+        #expect(!other.inviteOnly)
+    }
+
+    @Test func whenSignUpNeedsTheInviteLink() {
+        // Invite-only: only after the link has been looked up.
+        #expect(!AuthView.inviteReady(inviteOnly: true, text: "", looked: false))
+        #expect(!AuthView.inviteReady(inviteOnly: true, text: "porchcode2345", looked: false))
+        #expect(AuthView.inviteReady(inviteOnly: true, text: "porchcode2345", looked: true))
+        // Open: no link is fine, but a typed one must be looked up first.
+        #expect(AuthView.inviteReady(inviteOnly: false, text: " ", looked: false))
+        #expect(!AuthView.inviteReady(inviteOnly: false, text: "porchcode2345", looked: false))
+        #expect(AuthView.inviteReady(inviteOnly: false, text: "porchcode2345", looked: true))
     }
 
     @Test func localRulesMatchTheServers() {

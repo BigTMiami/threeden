@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.8.0"
+    "version": "0.8.4"
   },
   "paths": {
     "/api/health": {
       "get": {
         "summary": "Health",
-        "description": "Whether the API can reach the database, and which version is running.",
+        "description": "Whether the API can reach the database, which version is running, and\nwho may sign up (`signup`: \"open\", or \"invite\" for invite links only).",
         "operationId": "health",
         "responses": {
           "200": {
@@ -96,7 +96,7 @@
           "auth"
         ],
         "summary": "Sign Up",
-        "description": "Make an account and sign in as it.",
+        "description": "Make an account and sign in as it.\n\nWith `invite_code`, the account joins that group too, in one go. When\nsign-up is invite-only (`SIGNUP_MODE=invite`; `signup` in /api/health),\nthe code is required: without it, or with a link that no longer works,\nthe answer is 403 and no account is made.",
         "operationId": "sign_up",
         "requestBody": {
           "content": {
@@ -115,6 +115,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
                 }
               }
             }
@@ -3512,6 +3542,12 @@
             "type": "string",
             "maxLength": 200,
             "title": "Device Name"
+          },
+          "invite_code": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Invite Code",
+            "description": "A group's invite link code: the new account joins that group. Required when the server's sign-up is invite-only (`signup` in /api/health)."
           }
         },
         "type": "object",
@@ -3531,6 +3567,9 @@
           "token": {
             "type": "string",
             "title": "Token"
+          },
+          "joined": {
+            "$ref": "#/components/schemas/SpaceBrief"
           }
         },
         "type": "object",

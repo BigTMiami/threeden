@@ -42,7 +42,7 @@ struct RootView: View {
             case .checking:
                 ProgressView("Checking your sign-in…")
             case .signedOut:
-                AuthView(session: session)
+                AuthView(session: session, events: events)
             case .signedIn(let account):
                 MainTabs(session: session, account: account, hello: hello, events: events)
                     // A new person signed in: start their tabs afresh.
@@ -64,7 +64,9 @@ struct RootView: View {
 
 /// The tab bar, as in the prototype's phone layout: Home (what needs you, and
 /// what's coming up), Groups (each group's events and members), and Me. A
-/// threeden://join/<code> link opens the Groups tab's Join sheet.
+/// threeden://join/<code> link opens the Groups tab's Join sheet. Just after
+/// signing up with an invite, the Groups tab opens the group joined; after
+/// signing in with a link in hand, it shows that link's Join sheet.
 struct MainTabs: View {
     let session: SessionModel
     let account: Account
@@ -109,6 +111,17 @@ struct MainTabs: View {
             guard let code = InviteLink.code(from: url.absoluteString) else { return }
             tab = .groups
             groups.pendingCode = code
+        }
+        .onAppear {
+            if let id = session.openGroupID {
+                session.openGroupID = nil
+                tab = .groups
+                groups.pendingOpen = id
+            } else if let code = session.pendingInviteCode {
+                session.pendingInviteCode = nil
+                tab = .groups
+                groups.pendingCode = code
+            }
         }
     }
 }

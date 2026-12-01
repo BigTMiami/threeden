@@ -66,6 +66,16 @@ struct GroupsView: View {
                 path = NavigationPath()
                 sheet = .join(code)
             }
+            .onChange(of: model.pendingOpen, initial: true) { _, id in
+                guard let id else { return }
+                model.pendingOpen = nil
+                Task {
+                    await model.load()
+                    if let space = model.spaces.first(where: { $0.id == id }) {
+                        path = NavigationPath([space])
+                    }
+                }
+            }
         }
     }
 

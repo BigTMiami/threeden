@@ -9,7 +9,12 @@ from app.main import app
 def test_health_ok(client: TestClient) -> None:
     response = client.get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "database": "ok", "version": VERSION}
+    assert response.json() == {
+        "status": "ok",
+        "database": "ok",
+        "version": VERSION,
+        "signup": "open",
+    }
 
 
 class _BrokenSession:
@@ -24,4 +29,9 @@ def test_health_reports_database_down() -> None:
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 503
-    assert response.json() == {"status": "degraded", "database": "unavailable", "version": VERSION}
+    assert response.json() == {
+        "status": "degraded",
+        "database": "unavailable",
+        "version": VERSION,
+        "signup": "open",
+    }

@@ -175,6 +175,13 @@ final class JoinModel {
 
     var code: String? { InviteLink.code(from: text) }
 
+    /// Start over with another link.
+    func clear() {
+        text = ""
+        preview = nil
+        error = nil
+    }
+
     func look() async {
         guard let code else {
             error = "That isn’t an invite link. It looks like …#join-abcd2345efgh."

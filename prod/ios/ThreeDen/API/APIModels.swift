@@ -8,8 +8,12 @@ struct Health: Codable, Sendable, Equatable {
     let database: String
     /// The server's version (prod/shared/version.json); missing from servers before 0.4.1.
     var version: String?
+    /// Who may make an account: "open", or "invite" (only with a group's
+    /// invite link). Missing from servers before 0.8.1, which are open.
+    var signup: String?
 
     var databaseOK: Bool { database == "ok" }
+    var inviteOnly: Bool { signup == "invite" }
 }
 
 /// One greeting, as returned by the hello endpoints.
@@ -58,12 +62,23 @@ struct SignUpRequest: Codable, Sendable, Equatable {
     let password: String
     var client = "ios"
     let deviceName: String
+    /// A group's invite link code: the new account joins that group too.
+    /// Required when the server's sign-up is invite-only. Left out when nil.
+    var inviteCode: String?
 }
 
 /// The answer to sign-in and sign-up. Apps get a token; keep it in the Keychain.
 struct SignedIn: Codable, Sendable, Equatable {
     let account: Account
     let token: String?
+    /// Sign-up with an invite code: the group the new account is now in.
+    var joined: JoinedGroup?
+}
+
+/// The group a new account joined as it was made (SpaceBrief, in part).
+struct JoinedGroup: Codable, Sendable, Equatable {
+    let id: String
+    let name: String
 }
 
 /// GET /api/v1/me/sessions: one signed-in device.

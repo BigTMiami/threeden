@@ -25,6 +25,9 @@ from app.spaces.schemas import (
 )
 
 NOT_FOUND = "There’s no such group, or it’s private."
+BAD_LINK = (
+    "This invite link doesn’t work. It may have expired or been turned off; ask for a new one."
+)
 
 # Invite codes: no 0/o, 1/l/i, so they survive being read aloud or typed.
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -136,6 +139,14 @@ def live_invite(db: Session, space_id: uuid.UUID) -> Invite | None:
         select(Invite).where(Invite.space_id == space_id, Invite.revoked_at.is_(None))
     )
     if invite is None or (invite.expires_at and invite.expires_at <= datetime.now(UTC)):
+        return None
+    return invite
+
+
+def invite_by_code(db: Session, code: str) -> Invite | None:
+    """The invite a link's code is for, if it still works (any capitals)."""
+    invite = db.scalar(select(Invite).where(Invite.code == code.strip().lower()))
+    if invite is None or live_invite(db, invite.space_id) is not invite:
         return None
     return invite
 
