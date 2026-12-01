@@ -1,0 +1,117 @@
+# The production stack: the testing server, and `make prod-local` on a Mac.
+# See docs/dev_plan_infrastructure.md.
+#
+# Always run with an env file that names the project and holds the settings:
+#
+#   docker compose --env-file /srv/threeden/.env -f compose.prod.yaml up -d   (the server)
+#   make prod-local                                   (the Mac: infra/prodlocal.env)
+#
+# Without one, compose would read the dev stack's .env, and the required
+# settings below (SITE_ADDRESS, …) stop it before anything starts.
+#
+# The settings:
+#   COMPOSE_PROJECT_NAME  threeden on the server (volumes threeden_pgdata,
+#                         threeden_caddy_data); threeden-prodlocal on a Mac
+#   POSTGRES_PASSWORD, SESSION_SECRET   from Parameter Store on the server
+#   APP_ENV               anything but "development": secure cookies, no /api/docs
+#   SITE_ADDRESS, ACME_EMAIL, ACME_CA, HTTP_PORT, HSTS_MAX_AGE
+#                         Caddy's (infra/Caddyfile.prod explains each)
+#   HTTPS_PORT            the port published for HTTPS; it must match
+#                         SITE_ADDRESS's port (443 when it has none)
+#   PUBLISH_ADDRESS       which address Caddy's ports are published on
+#                         (0.0.0.0 on the server; 127.0.0.1 on a Mac)
+#   RELEASE               the images' tag: <version>-<sha> from deploy.sh
+#
+# Differences from compose.yaml: the `prod` API stage (no dev packages, no
+# --reload, two workers, code baked in), a web image with the site baked in,
+# real HTTPS, restart policies, capped logs, and only Caddy's ports published.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" } # audit item 34
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: threeden
+      POSTGRES_USER: threeden
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in the env file}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No ports: only the API reaches it, over the stack's own network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threeden -d threeden"]
+      interval: 5s
+      retries: 30
+
+  api:
+    build:
+      context: ./server
+      target: prod
+      additional_contexts:
+        shared: ./shared # version.json and permissions.json, baked in
+    image: threeden-api:${RELEASE:-local}
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    environment:
+      # Alphanumeric passwords only (make_secrets.sh), so no URL escaping.
+      DATABASE_URL: postgresql+psycopg://threeden:${POSTGRES_PASSWORD}@db:5432/threeden
+      SESSION_SECRET: ${SESSION_SECRET:?set in the env file}
+      APP_ENV: ${APP_ENV:?set in the env file}
+      EXTRA_ALLOWED_ORIGINS: ${EXTRA_ALLOWED_ORIGINS:-}
+      # Trust Caddy's X-Forwarded-For, so rate limits see each visitor's
+      # address. Safe because only Caddy can reach the API.
+      FORWARDED_ALLOW_IPS: "*"
+    # No ports: Caddy reaches it as api:8000.
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"
+      interval: 5s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/web.Dockerfile
+    image: threeden-web:${RELEASE:-local}
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set in the env file}
+      ACME_EMAIL: ${ACME_EMAIL:?set in the env file}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HSTS_MAX_AGE: ${HSTS_MAX_AGE:-31536000}
+    ports:
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${PUBLISH_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp" # HTTP/3
+    volumes:
+      - caddy_data:/data # the certificate and its key (backed up nightly)
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    # Caddy's admin endpoint, inside the container only (IPv4: there,
+    # "localhost" is ::1 first, where Caddy doesn't listen).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      retries: 30
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

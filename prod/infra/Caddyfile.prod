@@ -1,0 +1,68 @@
+# The servers' Caddy (compose.prod.yaml; baked into the web image by
+# web.Dockerfile). The same routes as infra/Caddyfile, plus real HTTPS.
+# See docs/dev_plan_infrastructure.md, "HTTPS".
+#
+# Settings, from the environment (compose.prod.yaml passes them in):
+#   SITE_ADDRESS   testing.threeden.com on the server: a Let's Encrypt
+#                  certificate, on 443. localhost:8443 for make prod-local:
+#                  Caddy's own local certificate, on 8443
+#   ACME_EMAIL     where Let's Encrypt sends expiry warnings (a placeholder locally)
+#   ACME_CA        Let's Encrypt's directory; setup_instance.sh --staging
+#                  points it at the staging one
+#   HTTP_PORT      80 on the server, 8081 locally: the redirect to HTTPS.
+#                  (No https_port: the site's port comes from SITE_ADDRESS,
+#                  and the redirect then keeps it, e.g. :8443)
+#   HSTS_MAX_AGE   a year on the server; 0 locally, so a browser doesn't
+#                  remember "HTTPS only" for localhost and break the dev
+#                  stack's plain http://localhost:8080
+{
+	email {$ACME_EMAIL}
+	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	http_port {$HTTP_PORT:80}
+	# The admin endpoint stays on localhost:2019 inside the container (never
+	# published), for compose.prod.yaml's health check.
+}
+
+{$SITE_ADDRESS} {
+	# TLS 1.2 and up (FamilyFlask audit item 7). Caddy's default, said here
+	# so it stays that way.
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# The files the browser shares with the server (prod/shared/): the
+	# permission table and the version. Nothing else from that folder.
+	@shared path /shared/permissions.json /shared/version.json
+	handle @shared {
+		root * /srv
+		header Cache-Control no-cache
+		file_server
+	}
+
+	handle {
+		root * /srv/web
+		# Ask every time whether a file changed (a quick 304 if not), so a
+		# browser never runs yesterday's JavaScript.
+		header Cache-Control no-cache
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age={$HSTS_MAX_AGE:31536000}"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# Don't say which server this is (audit items 19 and 20).
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

@@ -20,7 +20,9 @@ services:
       retries: 30
 
   api:
-    build: ./server
+    build:
+      context: ./server
+      target: dev # pytest and Ruff included; the servers use `prod` (compose.prod.yaml)
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     env_file: .env
     environment:

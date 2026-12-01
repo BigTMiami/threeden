@@ -90,20 +90,25 @@ threeden/
       tests/            pytest
       pyproject.toml    dependencies (uv)
       uv.lock
-      Dockerfile
+      Dockerfile        two stages: dev (compose.yaml) and prod (compose.prod.yaml)
       alembic.ini
     ios/
       project.yml       XcodeGen spec
       ThreeDen/         Swift sources
       ThreeDenTests/
     infra/
-      Caddyfile
+      Caddyfile         the dev stack's Caddy (http://localhost:8080)
+      Caddyfile.prod    the servers' Caddy: HTTPS, HSTS (compose.prod.yaml)
+      web.Dockerfile    the servers' web image: Caddy with the site baked in
+      prodlocal.env     settings for make prod-local
+      aws/              the testing server's tools (EC2_AFM, uv)
     shared/
       permissions.json  the permission table, read by web and server
       permission-cases.json  can() test cases, run by both
       openapi.json      the API's description (make openapi); the iOS types come from it
     e2e/                browser checks for the production web app (make e2e)
     compose.yaml        the local stack
+    compose.prod.yaml   the production stack: the testing server, and make prod-local
     .env.example        settings to copy into .env (which is never committed)
     .gitignore          .env, ios/*.xcodeproj, Local.xcconfig, __pycache__, …
     Makefile            short names for common commands
@@ -236,30 +241,45 @@ Rules:
 
 ## 5. FastAPI in Docker
 
-`prod/server/Dockerfile`:
+`prod/server/Dockerfile` (shortened):
 
 ```dockerfile
-FROM python:3.13-slim
+FROM python:3.13-slim AS base
 COPY --from=ghcr.io/astral-sh/uv:0.10.9 /uv /usr/local/bin/uv
 WORKDIR /srv/server
 # The virtualenv lives outside /srv/server, because compose mounts the
 # source folder over /srv/server and would hide a .venv inside it.
-# No .pyc files: the source folder is the Mac's, mounted in.
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 COPY pyproject.toml uv.lock ./
+RUN useradd --create-home app
+
+FROM base AS dev            # compose.yaml: local work and CI
 RUN uv sync --frozen --no-install-project
 COPY . .
-RUN useradd --create-home app
 USER app
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM base AS prod           # compose.prod.yaml: the servers
+RUN UV_COMPILE_BYTECODE=1 uv sync --frozen --no-install-project --no-dev
+COPY . .
+COPY --from=shared version.json permissions.json /srv/shared/
+RUN rm -rf tests seed && python -m compileall -q app migrations
+USER app
+ENV WEB_CONCURRENCY=2
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
 ```
 
-The image includes the dev tools (pytest, Ruff) so `make test` and
-`make check` run in the container. A production stage with `--no-dev`,
-without `--reload`, and with several workers comes with the EC2 setup.
+The `dev` stage includes the dev tools (pytest, Ruff) so `make test` and
+`make check` run in the container; compose mounts the source folder over
+it and adds `--reload`. The `prod` stage has no dev packages, bakes in the
+code and the two shared files, and runs two workers. It's used by
+`compose.prod.yaml`, with a web image (`infra/web.Dockerfile`: Caddy, the
+site's files and `infra/Caddyfile.prod`). `make prod-local` runs that stack
+on the Mac at https://localhost:8443 (docs/dev_plan_infrastructure.md,
+Phase B).
 
 The server code is laid out as:
 
@@ -517,6 +537,8 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   | `make check-server` | Ruff lint and format check |
   | `make check-web` | ESLint, TypeScript, and the JS tests for `prod/web/`, in a Node container (about 80 seconds) |
   | `make format` | Ruff: format, then fix what it can |
+  | `make prod-local` | the production stack (`compose.prod.yaml`: the `prod` API image, Caddy with HTTPS) at https://localhost:8443, next to the dev stack, with its own empty database |
+  | `make prod-local-down` | remove it, with its database and images |
   | `make ios` | copy the API description into the app and regenerate the Xcode project |
   | `make ios-build` | build the app for the Simulator |
   | `make ios-test` | iOS unit tests in the Simulator |

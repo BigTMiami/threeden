@@ -1,0 +1,14 @@
+# Only what the site serves goes into the web image (web.Dockerfile).
+*
+!infra/Caddyfile.prod
+!shared/version.json
+!shared/permissions.json
+!web/
+# The web app's checks and packages, not served
+web/node_modules/
+web/tests/
+web/package.json
+web/package-lock.json
+web/eslint.config.js
+web/jsconfig.json
+**/.DS_Store

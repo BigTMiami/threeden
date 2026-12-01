@@ -57,6 +57,17 @@ jobs:
             exit 1
           }
 
+      # The servers' images and settings (compose.prod.yaml), started next to
+      # the dev stack as on a Mac: a broken prod stage shows up here, not at
+      # the next deploy.
+      - name: The production stack (make prod-local)
+        run: |
+          make prod-local
+          curl -skf https://localhost:8443/api/health
+          curl -skfI https://localhost:8443/ | grep -i '^strict-transport-security'
+
       - name: The API's logs, if something failed
         if: failure()
-        run: docker compose logs api web
+        run: |
+          docker compose logs api web
+          docker compose --env-file infra/prodlocal.env -f compose.prod.yaml logs api web || true

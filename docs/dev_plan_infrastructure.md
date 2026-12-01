@@ -249,8 +249,9 @@ In Parameter Store as SecureString, under `/threeden/testing/`:
 | `ACME_EMAIL` | where Let's Encrypt sends expiry warnings | you, when `make_secrets.sh` asks (it isn't written into the repo, unlike FamilyFlask's certbot step) |
 
 Step 06 (`fetch_secrets.sh`) reads them with the instance role and writes
-`/srv/threeden/.env` (mode 600), adding `DATABASE_URL` and the settings
-from `env/testing.env`. Changing a secret means changing it in Parameter
+`/srv/threeden/.env` (mode 600), adding the settings from
+`env/testing.env` (`compose.prod.yaml` builds `DATABASE_URL` from
+`POSTGRES_PASSWORD`; Phase B's notes). Changing a secret means changing it in Parameter
 Store, then `deploy.sh`, which fetches them again.
 
 ### HTTPS
@@ -476,9 +477,44 @@ Notes: EC2_AFM's `root_volume` takes `volume_type` gp3, gp2 or standard only, an
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **8.4** `server/Dockerfile`: a `prod` stage (`uv sync --no-dev`, Uvicorn with `--workers 2 --proxy-headers`, no `--reload`), and `compose.yaml` picks the `dev` stage, so local work and CI don't change | 🤖 Claude | `make up`, `make test`, `make e2e` as before |
-| ⬜ | **8.5** `compose.prod.yaml` (db, api, web; restart policies, log limits, health checks; nothing published but Caddy's 80 and 443) and `infra/Caddyfile.prod` (site from `SITE_ADDRESS`, HSTS, no `Server` header, the same routes as `infra/Caddyfile`) | 🤖 Claude | Files written; `docker compose -f compose.prod.yaml config` is clean |
-| ⬜ | **8.6** `make prod-local`: the production stack on the Mac as its own Compose project (`threeden-prodlocal`), at `https://localhost:8443` with Caddy's local certificate. `make prod-local-down` removes it | 🤖 Claude | It runs next to the dev stack without clashing |
+| ✅ | **8.4** `server/Dockerfile`: a `prod` stage (`uv sync --no-dev`, Uvicorn with `--workers 2 --proxy-headers`, no `--reload`), and `compose.yaml` picks the `dev` stage, so local work and CI don't change | 🤖 Claude | `make up`, `make test`, `make e2e` as before |
+| ✅ | **8.5** `compose.prod.yaml` (db, api, web; restart policies, log limits, health checks; nothing published but Caddy's 80 and 443) and `infra/Caddyfile.prod` (site from `SITE_ADDRESS`, HSTS, no `Server` header, the same routes as `infra/Caddyfile`) | 🤖 Claude | Files written; `docker compose -f compose.prod.yaml config` is clean |
+| ✅ | **8.6** `make prod-local`: the production stack on the Mac as its own Compose project (`threeden-prodlocal`), at `https://localhost:8443` with Caddy's local certificate. `make prod-local-down` removes it | 🤖 Claude | It runs next to the dev stack without clashing |
+
+**As built (0.8.0, Nov 30).** Beyond the steps above:
+
+- **The web image is built too** (`infra/web.Dockerfile`): Caddy 2.11 with
+  the site's files, `version.json`, `permissions.json` and `Caddyfile.prod`
+  baked in (`web.Dockerfile.dockerignore` keeps out `node_modules`, the
+  tests and the lint configs). With the API image (`shared/` comes in as a
+  second build context), a release is two images, `threeden-api` and
+  `threeden-web`, tagged `${RELEASE}`. Nothing from the release folder is
+  mounted, so `--rollback` only needs the older images.
+- **The prod API image** has no tests, no `seed/` (the demo data refuses to
+  load outside `APP_ENV=development` anyway), and compiled `.pyc` files.
+  The workers come from `WEB_CONCURRENCY` (2). **Rate limits are per
+  worker** (`app/core/ratelimit.py` counts in memory), so a visitor may get
+  up to twice the limits; fine for an invite-only testing server.
+  `WEB_CONCURRENCY=1` restores exact limits.
+- **One env file per stack, passed with `--env-file`.** It names the
+  project (`COMPOSE_PROJECT_NAME`: `threeden` on the server,
+  `threeden-prodlocal` on a Mac), and compose hands each container only
+  what it needs. `DATABASE_URL` is built in `compose.prod.yaml` from
+  `POSTGRES_PASSWORD`, so the server's `.env` doesn't need it (alphanumeric
+  passwords only). Without an env file, compose refuses
+  (`SITE_ADDRESS`, `ACME_EMAIL` and the secrets are required), so it can't
+  start against the dev stack's `.env` by mistake.
+- **Caddy's settings:** `SITE_ADDRESS`, `ACME_EMAIL`, `ACME_CA` (step
+  8.13's `--staging` points it at Let's Encrypt's staging service),
+  `HTTP_PORT`, `HSTS_MAX_AGE`. Locally the site is `localhost:8443`, and
+  `HSTS_MAX_AGE=0`, so Safari doesn't remember "HTTPS only" for localhost
+  and break the dev stack's `http://localhost:8080`.
+- **Hardening:** the api and web containers run read-only, with
+  `no-new-privileges`.
+- **CI** runs `make prod-local` after the browser checks and checks
+  `/api/health` and the HSTS header over HTTPS.
+- `make prod-local` builds, migrates, then starts the stack. Its database is
+  empty: make an account with sign-up, which is open until Phase C.
 
 🚩 **Checkpoint B.**
 - `curl -k https://localhost:8443/api/health` shows `"status": "ok"` and the version.

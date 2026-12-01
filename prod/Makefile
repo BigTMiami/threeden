@@ -3,8 +3,11 @@
 SHELL := /bin/bash
 COMPOSE := docker compose
 RUN_API := $(COMPOSE) run --rm api
+# The production stack on this Mac (compose.prod.yaml), as its own project
+# (threeden-prodlocal, named in infra/prodlocal.env), next to the dev stack.
+PROD_LOCAL := $(COMPOSE) --env-file infra/prodlocal.env -f compose.prod.yaml
 
-.PHONY: help up down build logs migrate revision openapi test e2e psql seed reset-db check check-server check-web format ios ios-build ios-test ios-icon
+.PHONY: help up down build logs migrate revision openapi test e2e psql seed reset-db check check-server check-web format prod-local prod-local-down ios ios-build ios-test ios-icon
 
 help: ## list the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -64,6 +67,16 @@ check-web: ## ESLint and TypeScript for web/ (in a Node container)
 format: ## Ruff: format, then fix what it can
 	$(RUN_API) ruff format .
 	$(RUN_API) ruff check --fix .
+
+prod-local: ## the production stack on this Mac, at https://localhost:8443 (its own database; make an account there)
+	$(PROD_LOCAL) build
+	$(PROD_LOCAL) run --rm api alembic upgrade head
+	$(PROD_LOCAL) up -d --wait
+	@echo "Up: https://localhost:8443 (accept Caddy's local certificate once). make prod-local-down removes it."
+
+prod-local-down: ## remove the production stack on this Mac, with its database and images
+	$(PROD_LOCAL) down -v
+	docker image rm -f threeden-api:local threeden-web:local
 
 IOS_SIM ?= iPhone 17
 IOS_DEST := platform=iOS Simulator,name=$(IOS_SIM)

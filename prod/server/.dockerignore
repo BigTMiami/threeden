@@ -1,4 +1,7 @@
-.venv
-__pycache__
-.pytest_cache
-.ruff_cache
+# Kept out of the API image (both stages). The Mac's own virtualenv and caches
+# would otherwise be copied in by `COPY . .`.
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
