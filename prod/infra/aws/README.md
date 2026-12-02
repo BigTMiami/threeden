@@ -44,8 +44,8 @@ The log is in `logs/setup_testing_<time>.txt`; `--live` shows it all as it
 goes. Lines starting `ERROR:` are what the server wrote to stderr: Docker
 and apt write progress there too, so read them rather than count them.
 
-To rebuild from a backup (the practice rebuild, step 8.17; `backup_now.sh`
-comes with step 8.14, and `deploy.sh` for updates with 8.18):
+To rebuild from a backup (the practice rebuild, step 8.17; `deploy.sh` for
+updates comes with 8.18):
 
 ```sh
 ./backup_now.sh testing
@@ -61,6 +61,7 @@ allows five certificates for one name a week.
 ## Looking after it
 
 ```sh
+./backup_now.sh testing             # a backup now, and a look in S3 that it arrived
 ./status.sh testing                 # health, version, disk, backups, certificate expiry
 ./ssh.sh testing                    # a shell
 ./ssh.sh testing logs api           # follow a container's log
@@ -76,7 +77,7 @@ On the server:
 | Settings | `/srv/threeden/settings.env` (this repo's `env/testing.env`) |
 | Settings and secrets together | `/srv/threeden/.env`, mode 600, from `threeden-fetch-secrets` |
 | Compose, for the running release | `sudo threeden-compose ps`, `logs -f api`, `exec api …` |
-| Backups | `sudo threeden-backup manual`; nightly at 03:30 UTC (`systemctl list-timers`); the last 3 in `/srv/threeden/backups` |
+| Backups | `sudo threeden-backup manual` (from the Mac: `./backup_now.sh testing`); nightly at 03:30 UTC (`systemctl list-timers`); the last 3 in `/srv/threeden/backups` |
 | Security updates | automatic, with a reboot at 04:30 UTC when one needs it |
 
 ## Secrets
@@ -97,7 +98,7 @@ The database's own password is set when its volume is first made, so a new
 | `env/testing.env` | settings that aren't secret, for these scripts and the server |
 | `aws_groundwork.sh`, `make_secrets.sh` | the AWS pieces and secrets, once |
 | `refresh_ami.sh`, `setup_instance.sh`, `steps/` | a new server |
-| `status.sh`, `ssh.sh`, `ssh_allow_my_ip.sh` | looking after it |
+| `backup_now.sh`, `status.sh`, `ssh.sh`, `ssh_allow_my_ip.sh` | looking after it |
 | `server/` | installed on the server: `threeden-compose`, `threeden-fetch-secrets`, `threeden-backup` and its timer |
 | `logs/`, `threeden_instances.json` | written as they run; not committed |
 

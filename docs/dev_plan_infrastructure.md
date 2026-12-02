@@ -612,7 +612,7 @@ README. Beyond the list above:
   a cut-off dump refused, the certificate archive from the read-only
   Caddy container and back, `pg_restore --clean` over a live database)
   ran against `make prod-local`. The steps themselves first run at 8.13.
-- **`backup_now.sh` and `deploy.sh`** come with 8.14 and 8.18.
+- **`backup_now.sh`** came with 8.14; **`deploy.sh`** comes with 8.18.
 - A global `ENV/` ignore rule (on a Mac, whose file names ignore case)
   would have kept `env/` out of git; `prod/infra/aws/.gitignore` brings it
   back.
@@ -646,14 +646,45 @@ in the scripts, all fixed:
 - From inside the API container, `169.254.169.254` can't be reached (option A).
 - The setup log has no `ERROR:` lines that matter.
 
+**Results (Dec 1): all passed.**
+
+| Check | Found |
+|---|---|
+| Bucket | `threeden-backups-vs7fy3yw`: all four public-access blocks on |
+| Parameter Store | `ACME_EMAIL`, `POSTGRES_PASSWORD`, `SESSION_SECRET`, all SecureString |
+| DNS | `testing.threeden.com` → 34.238.212.24 (1.1.1.1 and the Mac's resolver), the Elastic IP `eipalloc-0cf7d35eb23d3ae7d` |
+| SSH | `./ssh.sh testing` opens a shell on `threeden-testing` |
+| Instance | `i-00267f83a688b10f6`, t4g.small; `HttpTokens: required`, hop limit 1; profile `threeden-testing-ec2`; root disk 20 GB gp3, encrypted |
+| Security group | TCP 80, TCP 443, UDP 443 from anywhere; TCP 22 from the Mac's address only |
+| HTTPS | `/api/health` → `ok`, database `ok`, 0.8.4, `signup: invite`, with no `-k`; Let's Encrypt `YE1` (not staging), until Mar 1 2027 |
+| HSTS | `strict-transport-security: max-age=31536000`; HTTP → 308 to HTTPS |
+| Closed ports | 5432, 8000, 2019 and 8080 don't answer from the Mac |
+| IMDS | From inside the API container, the token request times out |
+| Setup log | The last run's 27 `ERROR:` lines are all Docker Compose and alembic progress (stderr), none real |
+
 ### Phase E: backups and the practice rebuild
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **8.14** The backup timer (step 10) and `backup_now.sh` | 🤖 Claude | See checkpoint |
-| ⬜ | **8.15** Your account (`make-account`), a test group, an event, an RSVP, on the server | 🧑 You | They're there |
+| ✅ | **8.14** The backup timer (step 10) and `backup_now.sh` | 🤖 Claude | See checkpoint |
+| ✅ | **8.15** Your account (`make-account`), a test group, an event, an RSVP, on the server | 🧑 You | They're there |
 | ⬜ | **8.16** Reboot test: `sudo reboot` from `./ssh.sh` | 🧑 You | The site comes back by itself |
 | ⬜ | **8.17** The practice rebuild: `backup_now.sh`, `delete_ec2`, `create_ec2`, `setup_instance.sh testing --restore latest`, timed | 🤖 Claude + 🧑 You | See checkpoint |
+
+**8.14 as built (Dec 2).** `backup_now.sh testing` runs `threeden-backup
+manual` on the server, then checks from the Mac that the dump and the
+certificate archive are in S3, encrypted and over 1000 bytes. The timer's
+first night worked by itself (03:30 UTC, a 29 KB dump). The manual one's
+copy in S3 is byte-for-byte the server's, and `pg_restore --list` reads it,
+with every table. Failures (the server's backup fails, no key in its
+answer, the key isn't in S3) each stop with a message and a non-zero exit.
+
+**8.15 (Dec 2).** The server has 1 account, 2 groups, 1 event and 1 RSVP,
+and `testing/db/2026-12-02T2121Z_0.8.4.dump` holds the same: what the
+practice rebuild should bring back.
+
+**Decided (Dec 2): no bucket versioning for now.** The server's role can't
+delete backups, but it can overwrite them, and an overwritten one is gone.
 
 🚩 **Checkpoint E.**
 - `aws s3 ls …/testing/db/` shows tonight's dump and the `backup_now` one (encrypted, more than a few KB).
