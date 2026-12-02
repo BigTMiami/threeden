@@ -1,14 +1,22 @@
 {
     "Tags": [
-        {"Key": "Name", "Value": "3den testing"},
-        {"Key": "FAMILY_APP_ENVIRONMENT", "Value": "testing"}
+        {
+            "Key": "Name",
+            "Value": "3den testing"
+        },
+        {
+            "Key": "FAMILY_APP_ENVIRONMENT",
+            "Value": "testing"
+        }
     ],
-    "ami": "ami-06091221e434950ae",
+    "ami": "ami-0be898529f509a358",
     "ami_alias": "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id",
     "region_name": "us-east-1",
     "instance_type": "t4g.small",
     "key_name": "threeden-testing",
-    "security_groups": ["threeden-testing"],
+    "security_groups": [
+        "threeden-testing"
+    ],
     "instance_profile": "threeden-testing-ec2",
     "iam_role": "threeden-testing-ec2",
     "show_ssh": true,
@@ -20,6 +28,10 @@
         "HttpPutResponseHopLimit": 1,
         "HttpEndpoint": "enabled"
     },
-    "root_volume": {"size_gb": 20, "volume_type": "gp3", "encrypted": true},
+    "root_volume": {
+        "size_gb": 20,
+        "volume_type": "gp3",
+        "encrypted": true
+    },
     "tracking_file": "../threeden_instances.json"
 }

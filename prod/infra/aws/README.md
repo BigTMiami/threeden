@@ -54,6 +54,10 @@ uv run delete_ec2 instances/testing.json
 ./setup_instance.sh testing --restore latest
 ```
 
+The practice rebuild (Dec 2, 2026) took 6 minutes from `delete_ec2` to the
+end of setup. `delete_ec2` doesn't ask first. The new server gets a new
+address, so the Mac may look for the old one for up to 5 minutes.
+
 `--restore latest` takes the newest dump under `testing/db/`, and the
 certificate Caddy had, so Let's Encrypt isn't asked again. Let's Encrypt
 allows five certificates for one name a week.

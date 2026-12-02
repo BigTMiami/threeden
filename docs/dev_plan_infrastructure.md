@@ -668,8 +668,8 @@ in the scripts, all fixed:
 |---|---|---|---|
 | ✅ | **8.14** The backup timer (step 10) and `backup_now.sh` | 🤖 Claude | See checkpoint |
 | ✅ | **8.15** Your account (`make-account`), a test group, an event, an RSVP, on the server | 🧑 You | They're there |
-| ⬜ | **8.16** Reboot test: `sudo reboot` from `./ssh.sh` | 🧑 You | The site comes back by itself |
-| ⬜ | **8.17** The practice rebuild: `backup_now.sh`, `delete_ec2`, `create_ec2`, `setup_instance.sh testing --restore latest`, timed | 🤖 Claude + 🧑 You | See checkpoint |
+| ✅ | **8.16** Reboot test: `sudo reboot` from `./ssh.sh` | 🧑 You | The site comes back by itself |
+| ✅ | **8.17** The practice rebuild: `backup_now.sh`, `delete_ec2`, `create_ec2`, `setup_instance.sh testing --restore latest`, timed | 🤖 Claude + 🧑 You | See checkpoint |
 
 **8.14 as built (Dec 2).** `backup_now.sh testing` runs `threeden-backup
 manual` on the server, then checks from the Mac that the dump and the
@@ -693,6 +693,27 @@ delete backups, but it can overwrite them, and an overwritten one is gone.
   - your account, group, event and RSVP are there;
   - the certificate was restored, not reissued (`status.sh` shows the same expiry date);
   - the whole rebuild took about 15 minutes, recorded in the runbook.
+
+**Results (Dec 2): all passed.**
+
+| Check | Found |
+|---|---|
+| Backups in S3 | The nightly dump (30,469 bytes) and the `backup_now` one that was restored (`2026-12-02T2121Z`, 30,931 bytes), both AES256 |
+| Timer | Next run Dec 3, 03:33 UTC. Its first night on the rebuilt server is still to come |
+| Reboot (8.16) | All three containers came back healthy by themselves |
+| Data | 1 account, 2 groups, 1 event, 1 RSVP in the rebuilt database: the same counts as before. Migration 0005 |
+| Certificate | Put back, not reissued: same expiry (Mar 1 2027 20:41:31), issued Dec 1, nothing obtained in Caddy's log |
+| Time | 6 minutes, from deleting the old server (21:34:27 UTC) to the end of setup (21:40:20), including a failed first try. Setup alone: 2 minutes |
+| New server | `i-092bb21ffeb9a12c0` at 100.29.18.211, AMI `ami-0be898529f509a358`, release 0.8.4-90d8421. The old server is terminated and its Elastic IP released |
+
+The first try stopped at step 01: Ubuntu's list named a `libsqlite3` update
+whose file one of its servers answered 404 for. The next try worked. Two
+fixes came from it:
+
+- **Step 01 tries up to 5 times,** a minute apart, with a fresh list each
+  time (tested in a container with a fake apt).
+- **The "carry on with `--from`" hint repeats `--restore`.** Without it, a
+  retry from step 08 or earlier would have started an empty database.
 
 ### Phase F: deploying
 

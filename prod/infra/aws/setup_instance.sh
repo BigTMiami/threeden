@@ -51,7 +51,8 @@ done
 
 # For the "carry on with --from" hint, if a step fails.
 RESUME_OPTIONS=""
-[[ "$STAGING" == 1 ]] && RESUME_OPTIONS=" --staging"
+[[ "$STAGING" == 1 ]] && RESUME_OPTIONS+=" --staging"
+[[ -n "$RESTORE" ]] && RESUME_OPTIONS+=" --restore $(printf '%q' "$RESTORE")"
 
 STEPS=(01_packages 02_swap 03_docker 04_awscli 05_folders 06_secrets
     07_release 08_restore 09_start 10_backup_timer 11_unattended_upgrades 12_check)
