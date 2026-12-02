@@ -7,6 +7,8 @@ unchanged; it's the reference for how things should look and behave.
 - Setting up a Mac and the commands: [docs/development_setup.md](../docs/development_setup.md)
   (run `make` from this folder to list them).
 - The design: [docs/architecture.md](../docs/architecture.md).
+- The testing server (https://testing.threeden.com), making it and deploying
+  to it: [infra/aws/README.md](infra/aws/README.md), the runbook.
 - What's being built, cycle by cycle: [docs/dev_plan_1.md](../docs/dev_plan_1.md), then
   [docs/dev_plan_2.md](../docs/dev_plan_2.md).
 
@@ -18,7 +20,7 @@ unchanged; it's the reference for how things should look and behave.
 | `web/` | The web app: the prototype's files plus **server mode** (below). No build step; Caddy serves it as it is |
 | `ios/` | The iPhone app: SwiftUI, generated with XcodeGen from `project.yml`. API types for groups and events are generated from `shared/openapi.json` |
 | `shared/` | Files both sides read: the permission table and its test cases, and the API's OpenAPI description |
-| `infra/` | The Caddyfile: `/api/*` to FastAPI, everything else from `web/` |
+| `infra/` | The Caddyfile: `/api/*` to FastAPI, everything else from `web/`. `aws/` has the testing server's scripts |
 | `e2e/` | Browser checks of the web app (Playwright, in Docker): `make e2e` |
 
 `compose.yaml` runs it all (`make up`); `Makefile` has the short names.

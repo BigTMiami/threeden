@@ -19,7 +19,12 @@ REPO_DIR="$(cd "$PROD_DIR/.." && pwd)"
 THREEDEN_SSH_KEY="${THREEDEN_SSH_KEY:-$HOME/.ssh/threeden-testing.pem}"
 THREEDEN_KNOWN_HOSTS="${THREEDEN_KNOWN_HOSTS:-$HOME/.ssh/known_hosts_threeden}"
 
+# While logging (start_log), stderr goes only to the log file, so the screen
+# gets the message too.
 die() {
+    if [[ -n "${LOG_FILE:-}" && "${LIVE:-false}" == false ]]; then
+        echo "$*" >&3
+    fi
     echo "$*" >&2
     exit 1
 }
@@ -144,9 +149,14 @@ wait_for_ssh() {
     done
 }
 
-# run_step <NN_name> [NAME=value …]: steps/NN_name.sh on the server, as root,
+# What to do after a failed step, for setup_instance.sh. deploy.sh has its own.
+step_failed_hint() {
+    say "Once it's fixed: ./setup_instance.sh $ENV_NAME${RESUME_OPTIONS:-} --from ${1%%_*}"
+}
+
+# run_step <name> [NAME=value …]: steps/<name>.sh on the server, as root,
 # with THREEDEN_ENV and these values in its environment. Stops everything on
-# failure, saying how to carry on from that step.
+# failure, saying what to do about it (step_failed_hint).
 run_step() {
     local step="$1" command="sudo env" pair
     shift
@@ -167,7 +177,7 @@ run_step() {
         say "FAILED at step $step${LOG_FILE:+ (the log: $LOG_FILE)}. Its last messages:"
         tail -n 5 "$errors" | sed 's/^/    /' | while IFS= read -r line; do say "$line"; done
         rm -f "$errors"
-        say "Once it's fixed: ./setup_instance.sh $ENV_NAME${RESUME_OPTIONS:-} --from ${step%%_*}"
+        step_failed_hint "$step"
         exit 1
     fi
     rm -f "$errors"

@@ -101,7 +101,7 @@ threeden/
       Caddyfile.prod    the servers' Caddy: HTTPS, HSTS (compose.prod.yaml)
       web.Dockerfile    the servers' web image: Caddy with the site baked in
       prodlocal.env     settings for make prod-local
-      aws/              the testing server's tools (EC2_AFM, uv)
+      aws/              the testing server: its scripts and runbook (README.md)
     shared/
       permissions.json  the permission table, read by web and server
       permission-cases.json  can() test cases, run by both
@@ -424,18 +424,22 @@ on its own (`npm run serve` from `prototype/`) in demo mode, without Docker.
 - `prod/.env` isn't in Git. Copy it by hand once, or recreate it from
   `prod/.env.example`.
 
-**To the EC2 testing server (later)**
+**To the EC2 testing server** (https://testing.threeden.com)
 
 ```mermaid
 flowchart LR
-  P["git push"] --> GA["GitHub Actions:<br/>checks, pytest,<br/>build images"]
-  GA --> R["Container registry<br/>(GHCR or ECR)"]
-  R --> E["EC2: docker compose pull,<br/>alembic upgrade head,<br/>docker compose up -d"]
+  P["git push"] --> GA["GitHub Actions:<br/>the checks"]
+  GA -->|passed| D["Your Mac:<br/>./deploy.sh testing"]
+  D -->|"ssh: the committed code"| E["EC2: build, back up,<br/>alembic upgrade head,<br/>switch, check"]
+  E -->|"a backup first"| S3[("S3")]
 ```
 
-Images are built once in CI and the server only pulls them, so what runs
-there is exactly what was tested. Details come with the testing server
-(dev_plan_2.md, Cycle 8).
+You deploy from your Mac, in `prod/infra/aws/`. `deploy.sh` refuses unless
+everything is committed and pushed and GitHub's checks passed for that
+commit. The server builds the images itself (it's arm64, like the Mac), so
+there's no registry. `./deploy.sh testing --rollback` goes back to the
+release before. The runbook is
+[prod/infra/aws/README.md](../prod/infra/aws/README.md).
 
 **Checks on every push (Cycle 5):** `.github/workflows/prod-checks.yml` runs
 on GitHub for every push to `main` and every pull request: it starts the

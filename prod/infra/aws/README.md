@@ -17,6 +17,8 @@ https://testing.threeden.com ─► EC2 t4g.small (Ubuntu 24.04, arm64)
 - [uv](https://docs.astral.sh/uv/), for EC2_AFM (`uv run create_ec2 …`),
   pinned in `pyproject.toml`.
 - `jq`, `ssh`, `curl`, `openssl` and `git`, which macOS already has.
+- The GitHub CLI (`gh`), signed in: `deploy.sh` asks it whether GitHub's
+  checks passed.
 - `~/.ssh/threeden-testing.pem`, made by `aws_groundwork.sh`. Another path:
   `export THREEDEN_SSH_KEY=…`.
 
@@ -44,8 +46,7 @@ The log is in `logs/setup_testing_<time>.txt`; `--live` shows it all as it
 goes. Lines starting `ERROR:` are what the server wrote to stderr: Docker
 and apt write progress there too, so read them rather than count them.
 
-To rebuild from a backup (the practice rebuild, step 8.17; `deploy.sh` for
-updates comes with 8.18):
+To rebuild from a backup (the practice rebuild, step 8.17):
 
 ```sh
 ./backup_now.sh testing
@@ -61,6 +62,32 @@ address, so the Mac may look for the old one for up to 5 minutes.
 `--restore latest` takes the newest dump under `testing/db/`, and the
 certificate Caddy had, so Let's Encrypt isn't asked again. Let's Encrypt
 allows five certificates for one name a week.
+
+## Updating it
+
+```sh
+git push                          # then wait for GitHub's checks
+./deploy.sh testing               # the committed code → the site
+./deploy.sh testing --rollback    # back to the release before
+```
+
+`deploy.sh` refuses, and says why, if something isn't committed
+(`--allow-dirty` goes ahead; uncommitted changes are never sent), if the
+commit isn't pushed, or if GitHub's checks haven't passed for it
+(`--skip-ci` goes ahead). Then, on the server:
+
+| Step | What | If it fails |
+|---|---|---|
+| `deploy_1_build` | unpacks the code, puts its settings in place, fetches the secrets, builds | the old release is still running |
+| `deploy_2_migrate` | a backup to `testing/db/predeploy/`, then the migrations | the old release is still running; some migrations may have run |
+| `deploy_3_switch` | starts the new release (the API is down for a few seconds) | `--rollback` |
+| `12_check` | HTTPS, the version, HSTS, no server keys from inside | `--rollback` |
+| `deploy_4_tidy` | keeps the last 3 releases and their images | the new release is running |
+
+A rollback takes the old release's own settings, and leaves the database as
+it is. It names any migrations the old release doesn't have. To undo data
+as well, restore the pre-deploy dump (`--restore <key>`, above), which loses
+what people did since. The log is `logs/deploy_testing_<time>.txt`.
 
 ## Looking after it
 
@@ -101,7 +128,8 @@ The database's own password is set when its volume is first made, so a new
 | `instances/testing.json` | EC2_AFM's settings: t4g.small, IMDSv2, a 20 GB encrypted disk, the Elastic IP and DNS name |
 | `env/testing.env` | settings that aren't secret, for these scripts and the server |
 | `aws_groundwork.sh`, `make_secrets.sh` | the AWS pieces and secrets, once |
-| `refresh_ami.sh`, `setup_instance.sh`, `steps/` | a new server |
+| `refresh_ami.sh`, `setup_instance.sh`, `steps/01–12` | a new server |
+| `deploy.sh`, `steps/deploy_*` | updating it, and going back |
 | `backup_now.sh`, `status.sh`, `ssh.sh`, `ssh_allow_my_ip.sh` | looking after it |
 | `server/` | installed on the server: `threeden-compose`, `threeden-fetch-secrets`, `threeden-backup` and its timer |
 | `logs/`, `threeden_instances.json` | written as they run; not committed |

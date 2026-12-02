@@ -503,17 +503,20 @@ flowchart LR
     SIM["iOS Simulator / iPhone"] --> DC
   end
   GIT -->|push| GH["GitHub"]
-  GH -->|"Actions: lint, tests,<br/>build images"| REG["Container registry<br/>(GHCR or ECR)"]
-  REG -->|"pull, migrate, restart"| EC2["EC2 testing server<br/>docker compose"]
-  EC2 --> S3[("S3")]
+  GH -->|"Actions: lint, tests"| OK["checks passed"]
+  OK --> DEP["deploy.sh, on a Mac"]
+  DEP -->|"ssh: committed code;<br/>build, back up, migrate, restart"| EC2["EC2 testing server<br/>docker compose"]
+  EC2 -->|"nightly and pre-deploy backups"| S3[("S3")]
 ```
 
 - **Local:** source code is mounted into the containers and the API reloads
   on save, so you rarely rebuild images. Each Mac has its own database, filled
   by the same seed script. GitHub is how the two Macs stay in sync.
-- **Testing (later):** GitHub Actions builds images; the EC2 server pulls them,
-  runs migrations, and restarts. Cloudflare Access or a similar gate keeps
-  it private.
+- **Testing:** https://testing.threeden.com, one EC2 instance. `deploy.sh`
+  on a Mac sends the committed code once GitHub's checks have passed; the
+  server builds the images, backs up, runs migrations, and restarts. Sign-up
+  needs a group's invite link, which keeps it private. The runbook is
+  [prod/infra/aws/README.md](../prod/infra/aws/README.md).
 - **Production:** decided later, from infrastructure_review.md's options.
 
 ## 12. Testing

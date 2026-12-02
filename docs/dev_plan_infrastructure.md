@@ -612,7 +612,7 @@ README. Beyond the list above:
   a cut-off dump refused, the certificate archive from the read-only
   Caddy container and back, `pg_restore --clean` over a live database)
   ran against `make prod-local`. The steps themselves first run at 8.13.
-- **`backup_now.sh`** came with 8.14; **`deploy.sh`** comes with 8.18.
+- **`backup_now.sh`** came with 8.14; **`deploy.sh`** with 8.18.
 - A global `ENV/` ignore rule (on a Mac, whose file names ignore case)
   would have kept `env/` out of git; `prod/infra/aws/.gitignore` brings it
   back.
@@ -719,8 +719,25 @@ fixes came from it:
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **8.18** `deploy.sh` (checks, archive, pre-deploy backup, build, migrate, switch, health, tidy, `--rollback`) | 🤖 Claude | ShellCheck clean |
-| ⬜ | **8.19** Docs: development_setup.md's "To the EC2 testing server" and architecture.md §11 describe the Mac-run deploy (both still show GitHub Actions pushing to a registry); prod/README.md links the runbook | 🤖 Claude | Updated |
+| ✅ | **8.18** `deploy.sh` (checks, archive, pre-deploy backup, build, migrate, switch, health, tidy, `--rollback`) | 🤖 Claude | ShellCheck clean |
+| ✅ | **8.19** Docs: development_setup.md's "To the EC2 testing server" and architecture.md §11 describe the Mac-run deploy (both still show GitHub Actions pushing to a registry); prod/README.md links the runbook | 🤖 Claude | Updated |
+
+**8.18 as built (Dec 2).** `deploy.sh` on the Mac and `steps/deploy_*.sh` on
+the server. Where it differs from the plan above:
+
+- **It builds first, then backs up,** so the dump is from just before the
+  migrations and a failed build leaves none behind.
+- **The switch comes after the migrations.** (Setup's step 07 switches as
+  soon as it has built, so deploys have their own steps.)
+- **Settings and server scripts come from the release itself,** so a
+  rollback gets its own.
+- **`.deployed`** in a release's folder says it has been switched to, and
+  when. A rollback goes to the newest one before the running release, never
+  to one that failed to build or was itself rolled back.
+- **`die` messages now reach the screen** when a script is logging; before,
+  they were only in the log file (setup's too).
+- **Tested with stand-ins:** the server's steps in a throwaway container, and
+  23 runs of `deploy.sh` (each refusal, each step failing, rollbacks).
 
 🚩 **Checkpoint F.**
 - Bump to 0.8.1 and commit, then `./deploy.sh testing`: the web footer and `/api/health` show 0.8.1, and `testing/db/predeploy/` has a new dump.
