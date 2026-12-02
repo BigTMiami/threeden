@@ -744,6 +744,21 @@ the server. Where it differs from the plan above:
 - `./deploy.sh testing --rollback` shows 0.8.0 again; deploy again to go back to 0.8.1.
 - With a changed, uncommitted file, `./deploy.sh testing` refuses and says why.
 
+**Results (Dec 2): all passed,** with 0.8.4 and 0.8.5 in place of 0.8.0 and 0.8.1.
+
+| Check | Found |
+|---|---|
+| Deploy 0.8.5 | 39 seconds. `/api/health` and `/shared/version.json` (where the web page gets its version) say 0.8.5. The footer wasn't looked at in a browser |
+| Pre-deploy backup | `testing/db/predeploy/2026-12-02T2200Z_0.8.4.dump`, 31,042 bytes |
+| Rollback | 22 seconds, back to 0.8.4 |
+| Deploy again | 33 seconds, 0.8.5 again, with its own pre-deploy backup |
+| Time down | About 6 seconds for the rollback and 7 for the second deploy (asked every second) |
+| Data | 1 account, 2 groups, 1 event, 1 RSVP after each switch. The database's container never restarted |
+| Refuses | With uncommitted changes (it lists them), and while GitHub's checks were still running |
+
+Not tried on the real server: a rollback past a migration (neither version
+adds one), and a step that fails. Both were tried with stand-ins.
+
 ### Phase G: phones and people
 
 | | Step | Who | Done when |
