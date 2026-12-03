@@ -122,6 +122,8 @@ private func membersModel(_ server: FakeGroupsServer) async -> MembersModel {
 @Test func inviteLinksForTheWebAndTheApp() {
     let server = URL(string: "http://Tonys-Mac.local:8080")!
     #expect(InviteLink.web("abcd2345efgh", server: server).absoluteString == "http://Tonys-Mac.local:8080/index.html#join-abcd2345efgh")
+    let testing = URL(string: "https://testing.threeden.com")!
+    #expect(InviteLink.web("abcd2345efgh", server: testing).absoluteString == "https://testing.threeden.com/index.html#join-abcd2345efgh")
     #expect(InviteLink.app("abcd2345efgh").absoluteString == "threeden://join/abcd2345efgh")
 }
 

@@ -481,6 +481,11 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
     Local Network permission; allow it.
   - Plain `http` works only to local addresses (`NSAllowsLocalNetworking` in
     Info.plist). Release builds always use HTTPS.
+  - **The testing server:** Release builds talk to
+    https://testing.threeden.com, from anywhere, cellular included. In
+    Xcode, choose the **ThreeDen testing server** scheme (next to the device
+    menu) and Run. It replaces the Debug app on the phone; each server's
+    sign-in is kept, so you stay signed in to both.
 - **The app's code** (`prod/ios/ThreeDen/`): `API/` holds `APIClient`
   (URLSession, async/await, Codable, one `APIError` type) and `EventsAPI`,
   `Session/` signing in (the token in the Keychain, the sign-in and Me

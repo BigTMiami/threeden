@@ -27,6 +27,12 @@ struct Keychain: Sendable {
     var service = "com.threeden.session"
     var account = "token"
 
+    /// Each server's token is kept apart: a Debug and a Release build are the
+    /// same app to iOS, and neither should send the other server's token.
+    static func forServer(_ server: URL, service: String = "com.threeden.session") -> Keychain {
+        Keychain(service: service, account: "token \(server.absoluteString)")
+    }
+
     private var query: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

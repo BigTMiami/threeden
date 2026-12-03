@@ -1,6 +1,8 @@
-// Release builds: the testing server over https (set when the EC2 server exists).
+// Release builds: the testing server, over https. (A production server would
+// get its own configuration.) In Xcode, the "ThreeDen testing server" scheme
+// runs this one.
 
-API_BASE_URL = https:/$()/api.example.invalid
+API_BASE_URL = https:/$()/testing.threeden.com
 APP_BUNDLE_ID = com.threeden.ThreeDen
 
 // Local.xcconfig can set DEVELOPMENT_TEAM for signing; its API_BASE_URL is
@@ -9,4 +11,4 @@ APP_BUNDLE_ID = com.threeden.ThreeDen
 #include? "Version.xcconfig"
 
 #include? "Local.xcconfig"
-API_BASE_URL = https:/$()/api.example.invalid
+API_BASE_URL = https:/$()/testing.threeden.com

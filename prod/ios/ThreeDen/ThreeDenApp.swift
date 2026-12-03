@@ -7,7 +7,7 @@ struct ThreeDenApp: App {
     private let events: EventsAPI
 
     init() {
-        let tokens = TokenStore()
+        let tokens = TokenStore(keychain: .forServer(AppConfig.apiBaseURL))
         #if DEBUG
         // Development only: start signed in with a token from the launch
         // environment (`SIMCTL_CHILD_THREEDEN_DEV_TOKEN=… xcrun simctl launch …`),

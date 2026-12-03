@@ -763,10 +763,21 @@ adds one), and a step that fails. Both were tried with stand-ins.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **8.20** iOS: `Release.xcconfig`'s `API_BASE_URL = https://testing.threeden.com`; the invite links the app shares use that site | 🤖 Claude | A Release build runs on your phone from Xcode (free signing lasts 7 days; TestFlight below lifts that) |
+| ✅ | **8.20** iOS: `Release.xcconfig`'s `API_BASE_URL = https://testing.threeden.com`; the invite links the app shares use that site | 🤖 Claude | A Release build runs on your phone from Xcode (free signing lasts 7 days; TestFlight below lifts that) |
 | ⬜ | **8.21** TestFlight, if you've joined the Developer Program (still open in dev_plan_2.md's Question 2) | 🧑 You + 🤖 Claude | The app installs from TestFlight, or skipped |
 | ⬜ | **8.22** Try it: on cellular, sign in on the phone; on the laptop, make a second account through an invite link; RSVP on one, see it on the other after a refresh | 🧑 You | Works |
 | ⬜ | **8.23** Review and commit | 🧑 You | Committed; CI green |
+
+**8.20 as built (Dec 2, 0.8.6).** It works on your phone (Dec 3).
+
+- **Release builds talk to https://testing.threeden.com,** and the invite
+  links they share use it. `Local.xcconfig` can't change that.
+- **A "ThreeDen testing server" scheme** in Xcode runs the Release build.
+- **Each server's sign-in is saved separately.** The Debug and Release
+  builds are the same app to iOS, so one would have sent the other server's
+  token and then signed you out. Everyone signs in once more after updating.
+- **Checked:** 75 iOS tests pass; Release builds for iPhone (unsigned) and
+  the Simulator; it starts in a Simulator.
 
 ---
 

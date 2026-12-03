@@ -299,4 +299,17 @@ struct KeychainTests {
         TokenStore(keychain: keychain).set(nil)
         #expect(TokenStore(keychain: keychain).token == nil)
     }
+
+    @Test func eachServerHasItsOwnToken() {
+        let mac = Keychain.forServer(URL(string: "http://test.local:8080")!, service: "com.threeden.tests")
+        let testing = Keychain.forServer(URL(string: "https://test.example")!, service: "com.threeden.tests")
+        mac.delete()
+        testing.delete()
+        TokenStore(keychain: mac).set("the Mac's")
+        #expect(TokenStore(keychain: testing).token == nil)
+        TokenStore(keychain: testing).set("the testing server's")
+        TokenStore(keychain: testing).set(nil) // signing out of one…
+        #expect(TokenStore(keychain: mac).token == "the Mac's") // …leaves the other
+        mac.delete()
+    }
 }

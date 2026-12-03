@@ -100,3 +100,14 @@ schemes:
       targets: [ThreeDenTests]
     archive:
       config: Release
+
+  # The app as people will have it: the Release build, talking to
+  # testing.threeden.com. Choose it in Xcode, then Run.
+  ThreeDen testing server:
+    build:
+      targets:
+        ThreeDen: all
+    run:
+      config: Release
+    archive:
+      config: Release
