@@ -763,8 +763,11 @@ adds one), and a step that fails. Both were tried with stand-ins.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ✅ | **8.20** iOS: `Release.xcconfig`'s `API_BASE_URL = https://testing.threeden.com`; the invite links the app shares use that site | 🤖 Claude | A Release build runs on your phone from Xcode (free signing lasts 7 days; TestFlight below lifts that) |
-| ⬜ | **8.21** TestFlight, if you've joined the Developer Program (still open in dev_plan_2.md's Question 2) | 🧑 You + 🤖 Claude | The app installs from TestFlight, or skipped |
+| ✅ | **8.20** iOS: `Release.xcconfig`'s `API_BASE_URL = https://testing.threeden.com`; the invite links the app shares use that site | 🤖 Claude | A Release build runs on your phone from Xcode |
+| ✅ | **8.21a** TestFlight: get the app ready (details below) | 🤖 Claude | iOS tests pass; the Release build has the new settings |
+| ⬜ | **8.21b** TestFlight: register the app with Apple | 🧑 You | 3den is in App Store Connect's Apps list |
+| ⬜ | **8.21c** TestFlight: upload a build | 🧑 You | The build is listed in the TestFlight tab |
+| ⬜ | **8.21d** TestFlight: install it on your phone | 🧑 You | The app installs from TestFlight, and you can sign in |
 | ⬜ | **8.22** Try it: on cellular, sign in on the phone; on the laptop, make a second account through an invite link; RSVP on one, see it on the other after a refresh | 🧑 You | Works |
 | ⬜ | **8.23** Review and commit | 🧑 You | Committed; CI green |
 
@@ -778,6 +781,165 @@ adds one), and a step that fails. Both were tried with stand-ins.
   token and then signed you out. Everyone signs in once more after updating.
 - **Checked:** 75 iOS tests pass; Release builds for iPhone (unsigned) and
   the Simulator; it starts in a Simulator.
+- **How long it lasts:** this Mac already signs with the paid team. The app's
+  signing profile runs to Sep 22, 2027, so the 7-day limit on free accounts
+  doesn't apply.
+
+**0.8.6 was deployed Dec 3** (0.8.6-94121a9), in 38 seconds.
+
+#### 8.21 in detail: TestFlight
+
+TestFlight is Apple's app for trying apps before they're in the App Store.
+You upload the app from Xcode, and testers install it on their own phones.
+Nothing goes in the App Store.
+
+**How it works**
+
+1. Xcode packs the app into an *archive* and uploads it to App Store Connect,
+   Apple's website for managing apps. Each upload is called a *build*.
+2. Apple processes the build and emails you when it's done.
+3. You give the build to a group of testers. They get an email, and install
+   it with the TestFlight app.
+4. For an update, you upload a new build. Testers get it in TestFlight.
+
+| | Internal testers | External testers |
+|---|---|---|
+| Who | You, and people you add to your App Store Connect account | Anyone with an email address or your public link |
+| How many | 100 | 10,000 |
+| Apple reviews it first | No | Yes: the first build of each version. Later builds of it may not need a full review |
+| For 3den | You, in these steps | Friends, later |
+
+- **A build works for 90 days.** Upload a new one before then.
+- **The app uses testing.threeden.com,** so your phone needs no Mac or Wi-Fi.
+  A tester also needs a 3den account, from a group's invite link.
+- **The app and the server update separately.** A tester may still have an
+  older app after a deploy, so server changes should keep working with it.
+- **Cost:** nothing beyond the membership.
+
+**What's already fine:** Xcode 26.6 (Apple requires 26 or later), iOS 18 as
+the oldest iOS (Apple requires 13 or later), the 1024 × 1024 icon with no
+transparency, and the signing team.
+
+**8.21a: Claude gets the app ready**
+
+Done Dec 3, as 0.8.7.
+
+- **Encryption answer:** `ITSAppUsesNonExemptEncryption = NO` in
+  `project.yml`. 3den only uses iOS's own HTTPS and Keychain, which Apple says
+  is typically exempt. Without it, App Store Connect asks on every upload.
+- **Built date:** every build writes the time into the app (`BuiltAt.txt`).
+  Before, the app read its own program file's date, and Apple doesn't accept
+  apps that read file dates without a privacy file giving the reason.
+- **Build number:** the Me tab shows it, like `0.8.7 (2)`, as TestFlight does.
+  The version says what's in the app; the build number says which upload of
+  that version it is. Xcode sets it when uploading.
+- **iPhone only:** the app was meant to be, but XcodeGen's default added iPad,
+  and Apple wants every screen direction on iPad.
+- **Checked:** 79 iOS tests pass. A signed Release archive has all four, its
+  signature is valid, and it no longer reads file dates. Not checked: Apple's
+  own checks, which run at upload.
+
+**8.21b: you register the app (once)**
+
+1. Go to [App Store Connect](https://appstoreconnect.apple.com) and sign in
+   with your developer Apple Account. Open **Business**, and accept any
+   agreement waiting there. Apple won't let you add an app until you do.
+2. Go to [Identifiers](https://developer.apple.com/account/resources/identifiers/list)
+   and click **+**. Choose **App IDs**, **Continue**, **App**, **Continue**.
+   - If `com.threeden.ThreeDen` is already in the list, skip to step 5.
+3. Fill in the form:
+   - **Description:** `3den`
+   - **Bundle ID:** choose **Explicit**, and enter `com.threeden.ThreeDen`
+   - **Capabilities:** tick nothing
+   - **App ID Prefix,** if it asks: choose the one marked Team ID
+4. Click **Continue**, then **Register**.
+   - If it says the ID isn't available, stop and tell Claude. The ID can't
+     change after the first upload, so it needs settling now.
+5. Back in App Store Connect, open **Apps**, click **+**, then **New App**:
+   - **Platforms:** iOS
+   - **Name:** `3den`. If it's taken, try `3den Groups`. This is the name in
+     Apple's lists and in TestFlight; the name under the icon stays 3den.
+     You can change it later
+   - **Primary Language:** English (U.S.)
+   - **Bundle ID:** `com.threeden.ThreeDen`
+   - **SKU:** `threeden-ios` (only you see it, and it can't change)
+   - **User Access:** Full Access
+6. Click **Create**. You can leave the App Store page it opens empty.
+
+**8.21c: you upload a build (each time)**
+
+1. Quit Xcode if it's open. From `prod/`, run `make ios`.
+2. Open `prod/ios/ThreeDen.xcodeproj`.
+3. First time only: in **Xcode → Settings → Accounts** (it may be called
+   **Apple Accounts**), check that your developer Apple Account is there.
+4. At the top, choose the **ThreeDen testing server** scheme. For the device,
+   choose **Any iOS Device (arm64)**.
+5. Choose **Product → Archive**. It takes a few minutes, then the Organizer
+   window opens. If it doesn't: **Window → Organizer → Archives**.
+6. Check that the new archive says 0.8.7, then click **Distribute App**.
+7. Choose **TestFlight & App Store**, then **Distribute**.
+   - This doesn't put 3den in the App Store.
+   - Don't choose **TestFlight Internal Only**: that build could never go to
+     friends.
+   - Xcode picks the build number, so you don't have to.
+   - If it asks to use your keychain, enter your Mac's password and choose
+     **Always Allow**.
+8. When it says the upload worked, wait for Apple's email. It often takes
+   5 to 30 minutes. If the email lists a problem, send it to Claude.
+
+**8.21d: you install it on your phone**
+
+1. In App Store Connect, open **Apps → 3den → TestFlight**. The build should
+   be listed.
+   - If it says **Missing Compliance**, click the build, then **Provide Export
+     Compliance Information**, and tell Claude: 8.21a should prevent this.
+2. Next to **Internal Testing**, click **+**. Name the group `Me`, leave
+   **Enable automatic distribution** ticked, and click **Create**. New builds
+   will now reach you by themselves.
+3. In the group, click **+** next to **Testers**. Tick yourself, and add.
+4. If the group doesn't show the build, click **Add Builds**, choose it, and
+   add it.
+5. On your phone, delete the 3den that came from Xcode, so that you know which
+   one you have. Nothing is lost, since your data is on the server.
+6. Install **TestFlight** from the App Store.
+7. Open Apple's invitation email on the phone. Tap **View in TestFlight**,
+   **Accept**, then **Install**.
+8. Turn off Wi-Fi and open 3den. Sign in if it asks.
+
+**It works if:**
+
+- The app installs from TestFlight and opens.
+- Your groups and event are there.
+- Me shows 0.8.7 with a build number, and the server line says
+  testing.threeden.com.
+
+Running the app from Xcode later replaces the TestFlight copy. To get it back,
+install it again from TestFlight.
+
+**Later: giving it to friends**
+
+1. In the **TestFlight** tab, next to **External Testing**, click **+**, and
+   name the group. (Apple wants an internal group first; you have one.)
+2. Fill in **Test Information:** what 3den is, and an email for feedback. Give
+   Apple's reviewer a 3den account to sign in with, since 3den needs one. Make
+   an account just for this, in a group with no real people's data.
+3. Add the build, and click **Submit Review**. A review often takes about a
+   day.
+4. Once it's approved, add friends' email addresses, or use **Create Public
+   Link**.
+5. Send each friend a 3den invite link too.
+
+This isn't needed for 8.22: the second account is on the laptop.
+
+**Sources (read Dec 3):** Apple's
+[TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/),
+[adding an app](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/),
+[uploading from Xcode](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases),
+[upload requirements](https://developer.apple.com/news/upcoming-requirements/),
+[encryption](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations),
+and [privacy reasons](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+The waiting times and a few button names are from memory, and Apple moves
+things around, so a screen may differ slightly.
 
 ---
 

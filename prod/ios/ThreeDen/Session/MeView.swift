@@ -60,7 +60,7 @@ struct MeView: View {
             }
 
             Section("This app") {
-                LabeledContent("Version", value: AppConfig.version)
+                LabeledContent("Version", value: "\(AppConfig.version) (\(AppConfig.build))")
                 if let builtAt = AppConfig.builtAt {
                     LabeledContent("Built", value: builtAt.formatted(date: .abbreviated, time: .shortened))
                 }

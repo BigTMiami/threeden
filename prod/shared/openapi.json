@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.8.6"
+    "version": "0.8.7"
   },
   "paths": {
     "/api/health": {

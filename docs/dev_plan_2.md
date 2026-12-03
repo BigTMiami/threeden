@@ -79,7 +79,8 @@ Claude's notes, to add to or correct:
 - 2, Paying: open; needed before Cycle 8 (AWS, a domain) and Cycle 9 (the
   Developer Program, for push). *Nov 30: AWS is your existing account, and
   the domain is threeden.com (already in Route 53), so the testing server is
-  testing.threeden.com. The Developer Program is still open.*
+  testing.threeden.com. The Developer Program is still open.* *Dec 3: you're a
+  paid member of the Developer Program.*
 - 3, Prototype: wait; it stays at the root, so step 5.4 is skipped for now.
   *Nov 30: moved into `prototype/` (step 5.4).*
 - 4, Demo mode: kept (the default) until the pilot starts.

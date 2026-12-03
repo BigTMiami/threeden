@@ -14,7 +14,6 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     CURRENT_PROJECT_VERSION: "1"
-    TARGETED_DEVICE_FAMILY: "1" # iPhone only for now
 
 configFiles:
   Debug: Config/Debug.xcconfig
@@ -43,11 +42,23 @@ targets:
     buildToolPlugins:
       - plugin: OpenAPIGenerator
         package: OpenAPIGenerator
+    # When this copy was built, for the Me tab. It's written into the app
+    # because reading a file's own date would need a privacy file for Apple.
+    postBuildScripts:
+      - name: Write the build time
+        basedOnDependencyAnalysis: false # every build
+        script: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$SCRIPT_OUTPUT_FILE_0"
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BuiltAt.txt
     settings:
       base:
         PRODUCT_NAME: ThreeDen
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID) # set in Config/*.xcconfig
         CODE_SIGN_STYLE: Automatic
+        # iPhone only for now. Here and not above: XcodeGen sets "1,2" (iPad
+        # too) on each target, and Apple wants every screen direction on iPad.
+        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
         ENABLE_PREVIEWS: YES
         # ThreeDen/Assets.xcassets; drawn from app-icon/app-icon.html by `make ios-icon`.
@@ -62,6 +73,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # Which server the app talks to; set per configuration in Config/*.xcconfig.
         APIBaseURL: $(API_BASE_URL)
+        # The app's only encryption is iOS's own (HTTPS, the Keychain), so App
+        # Store Connect needn't ask on every upload. Check again before adding any.
+        ITSAppUsesNonExemptEncryption: false
         # Plain http only to local addresses (localhost, *.local, LAN IPs).
         # Release builds use https, so this has no effect there.
         NSAppTransportSecurity:

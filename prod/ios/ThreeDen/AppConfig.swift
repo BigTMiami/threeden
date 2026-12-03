@@ -15,11 +15,19 @@ enum AppConfig {
     /// "0.4.1": prod/shared/version.json, via MARKETING_VERSION (`make ios`).
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
 
-    /// When this copy of the app was built (its executable's date), so two
-    /// builds of the same version can be told apart.
-    static let builtAt: Date? = Bundle.main.executableURL.flatMap {
-        try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-    }
+    /// "2": which upload of this version it is. Xcode sets it when uploading to
+    /// TestFlight; a copy run from Xcode is always 1.
+    static let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+
+    /// When this copy of the app was built, so two builds of the same version
+    /// can be told apart. Every build writes BuiltAt.txt (project.yml).
+    static let builtAt: Date? = {
+        guard
+            let url = Bundle.main.url(forResource: "BuiltAt", withExtension: "txt"),
+            let text = try? String(contentsOf: url, encoding: .utf8)
+        else { return nil }
+        return try? Date(text.trimmingCharacters(in: .whitespacesAndNewlines), strategy: .iso8601)
+    }()
 
     /// "3den 0.4.1 · built Nov 26, 2026 at 12:40 PM"
     static var versionText: String {
