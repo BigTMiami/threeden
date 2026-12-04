@@ -446,8 +446,9 @@ flowchart LR
 - **Privacy by default, carried over:** rough area instead of exact
   location; uploads re-encoded on the server too (dropping embedded
   location and camera data); calendar feed tokens stored hashed and
-  revocable; no message or post text in logs; notification previews off
-  unless the person turns them on.
+  revocable; no message or post text in logs. *(Notification previews
+  were to be off by default; decided Dec 4: pushes and emails show the
+  full details, dev_plan_notifications.md.)*
 - **Your data is yours:** export and account deletion endpoints before the
   pilot opens to people you don't know.
 

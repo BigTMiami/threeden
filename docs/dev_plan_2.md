@@ -547,7 +547,7 @@ Versions stay 0.7.x (0.7.3 and on) through this cycle; Cycle 8 starts 0.8.
 ## Cycle 8: The testing server
 
 **Moved to its own plan: [dev_plan_infrastructure.md](dev_plan_infrastructure.md)**
-(steps 8.1–8.23, with a checkpoint after each phase). Status: draft,
+(steps 8.1–8.30, with a checkpoint after each phase). Status: draft,
 waiting for your OK.
 
 **Done when:** `https://testing.threeden.com` serves 3den from one EC2
@@ -563,35 +563,17 @@ Cloudflare Access; IMDSv2 required with a hop limit of 1, through three
 new EC2_AFM settings you'll add
 ([ec2_afm_requirements.md](ec2_afm_requirements.md)).
 
-## Cycle 9: Notifications
+## Cycles 9 and 10: Notifications and live updates
 
-**Done when:** when Maya makes an event in Juniper, Leo gets it in the bell
-on the web and in the app, and by email; and, with the Developer Program, as
-a push notification on his phone.
+**Moved to their own plan: [dev_plan_notifications.md](dev_plan_notifications.md)**
+(steps 9.1–9.10 and 10.1–10.6). It also explains Mailpit, setting up SES,
+how push reaches the iPhone app, the three-day grouping rule, and how the
+website's bell hears about new things.
 
-| | Step | Who | Done when |
-|---|---|---|---|
-| ⬜ | **9.1** Design note: change events from the services, the `notifications` table, grouping (the prototype's three-day rule), what people can turn off (the prototype's notification settings), the worker (a Postgres-backed queue, so no new service), and email (Mailpit locally; a provider like SES on the server) | 🤖 Claude | Note written |
-| ⬜ | **9.2** Approve or adjust | 🧑 You | Approved |
-| ⬜ | **9.3** Worker container, notifications, and the API for the bell (list, mark read) | 🤖 Claude | `make test` passes |
-| ⬜ | **9.4** Web: the bell in server mode; iOS: a notifications list and badge | 🤖 Claude | Browser check and iOS tests pass |
-| ⬜ | **9.5** Email through Mailpit locally (`localhost:8025` to read it), then the provider on the testing server | 🤖 Claude | Emails arrive |
-| ⬜ | **9.6** If in the Developer Program: APNs push for iOS | 🤖 Claude + 🧑 You | A push reaches your phone |
-| ⬜ | **9.7** Try it, review and commit | 🧑 You | Committed |
-
-## Cycle 10: Live updates
-
-**Done when:** Leo answers on the phone and Maya's open web page changes
-within a second, with no reload.
-
-| | Step | Who | Done when |
-|---|---|---|---|
-| ⬜ | **10.1** Design note: the WebSocket (`/api/v1/live`, signed in with the session), what it sends (the same change events as notifications), Postgres LISTEN/NOTIFY to reach every API worker, and catching up after a dropped connection | 🤖 Claude | Note written |
-| ⬜ | **10.2** Approve or adjust | 🧑 You | Approved |
-| ⬜ | **10.3** The endpoint, through Caddy, with tests for who receives what (never something you can't see) | 🤖 Claude | `make test` passes |
-| ⬜ | **10.4** Web: `sync.js` applies changes as they arrive (replacing the prototype's between-windows sync for server groups); iOS: listens while the app is open and refreshes when it comes back | 🤖 Claude | A browser check with two people; iOS tests |
-| ⬜ | **10.5** Try it, review and commit | 🧑 You | Committed |
-| ⬜ | **10.6** Look back together, and outline dev_plan_3.md | 🧑 You + 🤖 Claude | Outlined |
+- **Cycle 9, done when:** Maya makes an event in Juniper; Leo hears about it
+  in the bell (web and app), by email, and as a push on his phone.
+- **Cycle 10, done when:** Leo answers on the phone, and Maya's open web
+  page changes within a second, with no reload.
 
 ## After this plan
 

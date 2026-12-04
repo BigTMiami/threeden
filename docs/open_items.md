@@ -30,6 +30,24 @@ against about $14 a month for RDS.
 Phase H (steps 8.23 to 8.29). "To the minute: wal-g" (under "Backups and
 restore") explains how it works, and "Before the pilot" has the costs.
 
+### Weekly and daily emails
+
+*Added Dec 4, 2026. Later.*
+
+**What:** the prototype's other email choices. **A weekly email** comes on
+Sunday evening, with what needs you and the week ahead. **A daily email**
+comes only on days when something needs you.
+
+**Why it matters:** "As it happens" can mean a lot of email in a busy group.
+A digest lets people hear about everything without that. The prototype
+makes weekly the default.
+
+**When:** after Cycle 9, once people in the pilot say what they'd like.
+
+**Details:** [dev_plan_notifications.md](dev_plan_notifications.md),
+"Decided (Dec 4)", and the prototype's `weeklyDigest()` in
+`prototype/js/state/delivery.js`.
+
 ---
 
 ## Closed

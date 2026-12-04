@@ -1049,7 +1049,7 @@ restore".
 - **Universal links** (`https://testing.threeden.com/join/…` opening the
   app). They need the Developer Program and an `apple-app-site-association`
   file; Caddy can serve that file later.
-- **Email** (Cycle 9 picks a provider such as SES), **CloudWatch** logs and
+- **Email** (Cycle 9 uses SES: [dev_plan_notifications.md](dev_plan_notifications.md)), **CloudWatch** logs and
   alarms, **SSM Session Manager** instead of SSH (no port 22 at all).
 - **Files in S3** (plan 3). That's when IMDS option B, or a separate key for
   the API, comes up.
