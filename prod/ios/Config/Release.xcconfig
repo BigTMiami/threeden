@@ -3,7 +3,7 @@
 // runs this one.
 
 API_BASE_URL = https:/$()/testing.threeden.com
-APP_BUNDLE_ID = com.threeden.ThreeDen
+APP_BUNDLE_ID = com.threeden.Threeden
 
 // Local.xcconfig can set DEVELOPMENT_TEAM for signing; its API_BASE_URL is
 // overridden again below so a Release build never uses a local address.

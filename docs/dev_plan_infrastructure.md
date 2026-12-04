@@ -765,9 +765,9 @@ adds one), and a step that fails. Both were tried with stand-ins.
 |---|---|---|---|
 | ✅ | **8.20** iOS: `Release.xcconfig`'s `API_BASE_URL = https://testing.threeden.com`; the invite links the app shares use that site | 🤖 Claude | A Release build runs on your phone from Xcode |
 | ✅ | **8.21a** TestFlight: get the app ready (details below) | 🤖 Claude | iOS tests pass; the Release build has the new settings |
-| ⬜ | **8.21b** TestFlight: register the app with Apple | 🧑 You | 3den is in App Store Connect's Apps list |
-| ⬜ | **8.21c** TestFlight: upload a build | 🧑 You | The build is listed in the TestFlight tab |
-| ⬜ | **8.21d** TestFlight: install it on your phone | 🧑 You | The app installs from TestFlight, and you can sign in |
+| ✅ | **8.21b** TestFlight: register the app with Apple | 🧑 You | 3den is in App Store Connect's Apps list |
+| ✅ | **8.21c** TestFlight: upload a build | 🧑 You | The build is listed in the TestFlight tab |
+| ✅ | **8.21d** TestFlight: install it on your phone | 🧑 You | The app installs from TestFlight, and you can sign in |
 | ⬜ | **8.22** Try it: on cellular, sign in on the phone; on the laptop, make a second account through an invite link; RSVP on one, see it on the other after a refresh | 🧑 You | Works |
 | ⬜ | **8.23** Review and commit | 🧑 You | Committed; CI green |
 
@@ -846,10 +846,14 @@ Done Dec 3, as 0.8.7.
    agreement waiting there. Apple won't let you add an app until you do.
 2. Go to [Identifiers](https://developer.apple.com/account/resources/identifiers/list)
    and click **+**. Choose **App IDs**, **Continue**, **App**, **Continue**.
-   - If `com.threeden.ThreeDen` is already in the list, skip to step 5.
+   - If `com.threeden.Threeden` is already in the list, skip to step 5.
+   - Type the ID exactly, with a small "d". Apple treats IDs that differ only
+     in capitals as the same one, but Xcode doesn't: on Dec 4, the app said
+     `ThreeDen` and the ID said `Threeden`, so Xcode couldn't find the app
+     and couldn't make it either. The app now uses `com.threeden.Threeden`.
 3. Fill in the form:
    - **Description:** `3den`
-   - **Bundle ID:** choose **Explicit**, and enter `com.threeden.ThreeDen`
+   - **Bundle ID:** choose **Explicit**, and enter `com.threeden.Threeden`
    - **Capabilities:** tick nothing
    - **App ID Prefix,** if it asks: choose the one marked Team ID
 4. Click **Continue**, then **Register**.
@@ -861,7 +865,7 @@ Done Dec 3, as 0.8.7.
      Apple's lists and in TestFlight; the name under the icon stays 3den.
      You can change it later
    - **Primary Language:** English (U.S.)
-   - **Bundle ID:** `com.threeden.ThreeDen`
+   - **Bundle ID:** `com.threeden.Threeden`
    - **SKU:** `threeden-ios` (only you see it, and it can't change)
    - **User Access:** Full Access
 6. Click **Create**. You can leave the App Store page it opens empty.
@@ -877,7 +881,8 @@ Done Dec 3, as 0.8.7.
 5. Choose **Product → Archive**. It takes a few minutes, then the Organizer
    window opens. If it doesn't: **Window → Organizer → Archives**.
 6. Check that the new archive says 0.8.7, then click **Distribute App**.
-7. Choose **TestFlight & App Store**, then **Distribute**.
+7. Choose **App Store Connect** (Apple's page calls it "TestFlight & App
+   Store"), then **Distribute**.
    - This doesn't put 3den in the App Store.
    - Don't choose **TestFlight Internal Only**: that build could never go to
      friends.
@@ -910,11 +915,23 @@ Done Dec 3, as 0.8.7.
 
 - The app installs from TestFlight and opens.
 - Your groups and event are there.
-- Me shows 0.8.7 with a build number, and the server line says
-  testing.threeden.com.
+- Me shows the version with a build number, like 0.8.8 (1), and the server
+  line says testing.threeden.com.
 
 Running the app from Xcode later replaces the TestFlight copy. To get it back,
 install it again from TestFlight.
+
+**8.21b to 8.21d as built (Dec 4).** 0.8.8 (1) installs from TestFlight and
+works on your phone.
+
+- **The app ID is `com.threeden.Threeden`** (small "d"), as registered.
+  The app said `ThreeDen` until 0.8.8, so Xcode kept offering to create the
+  app, then refused because the ID was taken.
+- **Xcode 26 builds with the iOS 26 SDK.** The upload warned that from April
+  2027, Apple only accepts apps built with Xcode 27 or later. Update macOS
+  and Xcode before then, and run `make ios-test` once after updating.
+- **The first build expires about Mar 4, 2027** (90 days). Any later upload
+  replaces it.
 
 **Later: giving it to friends**
 

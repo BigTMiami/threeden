@@ -10,7 +10,7 @@
 // ("/$()/" because "//" starts a comment in .xcconfig files.)
 
 API_BASE_URL = http:/$()/localhost:8080
-APP_BUNDLE_ID = com.threeden.ThreeDen
+APP_BUNDLE_ID = com.threeden.Threeden
 
 // MARKETING_VERSION, from prod/shared/version.json (written by `make ios`).
 #include? "Version.xcconfig"

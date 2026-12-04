@@ -10,5 +10,5 @@ DEVELOPMENT_TEAM =
 // General → Sharing) plus ".local". Leave commented out for the Simulator.
 // API_BASE_URL = http:/$()/your-mac-name.local:8080
 
-// Only if com.threeden.ThreeDen is taken under your Apple ID:
+// Only if com.threeden.Threeden is taken under your Apple ID:
 // APP_BUNDLE_ID = com.yourname.ThreeDen

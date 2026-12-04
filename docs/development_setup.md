@@ -465,7 +465,7 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
     fresh install). Push notifications and TestFlight need the paid Apple
     Developer Program. Not needed for the Simulator.
   - `API_BASE_URL`: only for running on your iPhone (below).
-  - `APP_BUNDLE_ID`: only if `com.threeden.ThreeDen` is already taken under
+  - `APP_BUNDLE_ID`: only if `com.threeden.Threeden` is already taken under
     your Apple ID.
 
   Run `make ios` after changing it.
@@ -510,7 +510,7 @@ each commit. The iOS tests aren't in it (macOS runners cost more); run
   only after that.
 - **Looking at screens from the terminal (Debug builds only):** the app
   starts signed in with a token passed at launch, e.g.
-  `SIMCTL_CHILD_THREEDEN_DEV_TOKEN=<token> xcrun simctl launch 'iPhone 17' com.threeden.ThreeDen`
+  `SIMCTL_CHILD_THREEDEN_DEV_TOKEN=<token> xcrun simctl launch 'iPhone 17' com.threeden.Threeden`
   (get a token by signing in with `"client": "ios"`). The Simulator keeps its Keychain between runs;
   to start signed out, sign out in the app or erase the Simulator. The app reads `API_BASE_URL` through Info.plist,
   which XcodeGen writes from `project.yml` (so `Info.plist` isn't committed
