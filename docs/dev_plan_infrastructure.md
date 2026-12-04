@@ -8,8 +8,10 @@ because it has more moving parts than the other cycles. Step numbers stay
 **Done when:** `https://testing.threeden.com` serves 3den from one EC2
 instance; only people with an invite link can make an account; the iPhone
 app's Release build talks to it over cellular; `./deploy.sh testing`
-updates it from your Mac; and the whole server can be deleted and rebuilt
-from the scripts plus the S3 backups, with nothing lost.
+updates it from your Mac; the whole server can be deleted and rebuilt
+from the scripts plus the S3 backups, with nothing lost; and the database
+can be put back as it was at any minute of the last 7 days (Phase H, on
+hold since Dec 4).
 
 Background: [infrastructure_review.md](infrastructure_review.md) (the
 hosting options), [architecture.md](architecture.md) §8 and §11, and your
@@ -31,7 +33,7 @@ File paths are relative to `prod/` unless they say otherwise.
 |---|---|---|
 | 1 | Domain | **testing.threeden.com**. threeden.com is already registered in Route 53 in your AWS account |
 | 2 | How code reaches the server | **`deploy.sh` run from your Mac**, like FamilyFlask's `deploy_app.sh`. No deploys from GitHub Actions; CI stays checks-only |
-| 3 | Database | **Postgres in a container on the instance**, with nightly dumps to S3. RDS waits until real pilot data (see "Before the pilot") |
+| 3 | Database | **Postgres in a container on the instance**, with nightly dumps to S3. *Dec 4: the pilot stays on it too, not RDS, with continuous backups by wal-g (Phase H; "Before the pilot")* |
 | 4 | IMDSv2 | **Required, hop limit 1** (option A below), set in EC2_AFM's settings |
 | 5 | Keeping it private | **Invite-only sign-up**: you need a group's invite link to make an account |
 | – | Changes to EC2_AFM | **You add three settings** (`metadata_options`, `root_volume`, `tracking_file`), from [ec2_afm_requirements.md](ec2_afm_requirements.md) |
@@ -297,6 +299,50 @@ only (item 7).
   instance, build a new one with `--restore latest`, and check your data is
   there. architecture.md §8 asks for this before real people's data is on
   the server.
+
+### To the minute: wal-g (Phase H)
+
+Nightly dumps can lose up to a day of changes. Postgres also writes every
+change to its *WAL* (write-ahead log) before making it. **wal-g** copies
+that log to S3 as it fills, plus a full copy of the database each night (a
+*base backup*). To restore, wal-g fetches the base backup and replays the
+log up to the moment you choose.
+
+- **At most 5 minutes lost.** Postgres hands over a log file when it's full,
+  or after 5 minutes of changes (`archive_timeout = 300`).
+- **Any minute of the last 7 days.** Base backups are nightly. The bucket
+  deletes wal-g's files after 8 days, so at least 7 days can be restored.
+  The server's role can't delete anything, so wal-g can't tidy up by itself;
+  a lifecycle rule on `testing/wal/` does it instead.
+- **The nightly dumps stay,** as a second kind of backup. A dump also works
+  with a newer Postgres; wal-g's copies only work with Postgres 17.
+- **Cost:** under $1 a month at pilot size. Today's database is about 30 KB.
+- **wal-g runs inside the database's container,** in a `threeden-db` image:
+  `postgres:17` plus wal-g, a pinned version checked against its published
+  SHA-256. One binary for the server (arm64) and one for GitHub's checks and
+  Intel Macs (amd64).
+- **Keys for S3.** The server gets AWS keys from its role, but containers
+  can't (IMDS hop limit 1, decision 4). Instead, a timer on the server
+  writes the role's short-lived keys to a file every 15 minutes, and only
+  the database's container can read it. These keys last about 6 hours, so
+  a missed refresh or two does no harm. They can do what the server can
+  already do: read and write `testing/*` in the bucket, and nothing else.
+- **If copying stops,** the log piles up on the server's disk. At the worst
+  rate (a full 16 MB file every 5 minutes), the 13 GB free lasts about 3
+  days. So `status.sh` shows when the last file was copied and any
+  failures, and the check after each deploy and setup fails if copying is
+  failing. (There's no alarm yet: CloudWatch is in "Not in this plan".)
+- **Where it goes:** `s3://<bucket>/testing/wal/` (wal-g's own layout,
+  compressed; the bucket encrypts it).
+- **Restoring** (`setup_instance.sh`):
+  - `--restore latest`: wal-g's newest base backup and all the log since,
+    which is everything up to the last 5 minutes. (Before, this used the
+    newest dump.)
+  - `--restore-time "2026-12-10 14:05"`: as it was at that moment, in UTC,
+    for undoing a mistake. On a running server: `--from 08`.
+  - `--restore <key>`: that dump, as now.
+  - After a wal-g restore, a fresh base backup straight away, since the
+    database starts a new history at that point.
 
 ---
 
@@ -769,7 +815,9 @@ adds one), and a step that fails. Both were tried with stand-ins.
 | ✅ | **8.21c** TestFlight: upload a build | 🧑 You | The build is listed in the TestFlight tab |
 | ✅ | **8.21d** TestFlight: install it on your phone | 🧑 You | The app installs from TestFlight, and you can sign in |
 | ⬜ | **8.22** Try it: on cellular, sign in on the phone; on the laptop, make a second account through an invite link; RSVP on one, see it on the other after a refresh | 🧑 You | Works |
-| ⬜ | **8.23** Review and commit | 🧑 You | Committed; CI green |
+
+Then the review (8.30). Phase H is on hold (Dec 4): see
+[open_items.md](open_items.md).
 
 **8.20 as built (Dec 2, 0.8.6).** It works on your phone (Dec 3).
 
@@ -958,6 +1006,38 @@ and [privacy reasons](https://developer.apple.com/documentation/bundleresources/
 The waiting times and a few button names are from memory, and Apple moves
 things around, so a screen may differ slightly.
 
+### Phase H: backups to the minute (wal-g)
+
+**On hold (Dec 4).** It's needed before the pilot, and is listed in
+[open_items.md](open_items.md). Steps 8.23 to 8.29 wait; 8.30, the review,
+doesn't.
+
+Decided Dec 4: the pilot keeps Postgres in the container, with wal-g,
+instead of RDS. How it works: "To the minute: wal-g" under "Backups and
+restore".
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **8.23** The `threeden-db` image (`db/Dockerfile`): `postgres:17` plus a pinned wal-g, the log settings, and a small `archive` script that only copies when wal-g is set up (on your Mac and in GitHub's checks, it isn't). `compose.prod.yaml` uses it | 🤖 Claude | `make prod-local` and GitHub's checks pass |
+| ⬜ | **8.24** Tried on your Mac, with no AWS: wal-g writing to a folder instead of S3. A base backup, some changes, then restore to the latest moment and to a moment between two changes | 🤖 Claude | Both restores give the right rows |
+| ⬜ | **8.25** On the server: the key-file timer; `backup.sh` adds a wal-g base backup each night (and for `backup_now.sh` and before deploys); `status.sh` and step 12 show and check the copying | 🤖 Claude | ShellCheck clean |
+| ⬜ | **8.26** The bucket's lifecycle rule: delete `testing/wal/` files after 8 days, in `aws_groundwork.sh`. Changes AWS, so Claude asks first | 🤖 Claude + 🧑 You (OK) | `aws s3api get-bucket-lifecycle-configuration` shows it |
+| ⬜ | **8.27** Restoring: `--restore latest` uses wal-g, plus `--restore-time`. The runbook (`infra/aws/README.md`) and development_setup.md say how, and how to update Postgres (a newer `postgres:17`, a few seconds down) | 🤖 Claude | ShellCheck clean; tried on your Mac as in 8.24 |
+| ⬜ | **8.28** Deploy it. `deploy.sh` restarts the database's container this once, to switch images: a few seconds down. Then `backup_now.sh` for the first base backup | 🤖 Claude | Log files arrive in `testing/wal/` within 5 minutes of a change |
+| ⬜ | **8.29** The practice restores (checkpoint) | 🧑 You + 🤖 Claude | See checkpoint |
+| ⬜ | **8.30** Review and commit | 🧑 You | Committed; CI green |
+
+🚩 **Checkpoint H.**
+- **Undo a mistake.** On the site, make an event. Note the time (UTC), wait
+  a minute, then delete the event. Restore to the noted time with
+  `--from 08 --restore-time`. The event is back, and everything from before
+  it is still there.
+- **Lose the server.** Make a change, wait 5 minutes, then delete the
+  instance and build a new one with `--restore latest`, timed. The change
+  is there, though it came after the last nightly backup.
+- `status.sh` shows copying working, with no failures.
+- The database restarts by itself after a reboot, and copying carries on.
+
 ---
 
 ## Not in this plan
@@ -976,9 +1056,25 @@ things around, so a screen may differ slightly.
 
 ## Before the pilot (real people's data)
 
-infrastructure_review.md recommends RDS from the start of the pilot,
-because managed backups and point-in-time restore are worth about $14 a
-month once real data is on the server. This plan keeps Postgres in a
-container for the testing server. Revisit before the pilot: either move to
-RDS (the API only needs a new `DATABASE_URL`), or keep the container and
-add continuous WAL archiving (wal-g) to S3 for point-in-time restore.
+**Decided Dec 4: no RDS for the pilot.** Postgres stays in the container,
+and Phase H adds continuous backups with wal-g.
+infrastructure_review.md recommended RDS from the start of the pilot, for
+its backups to the minute; wal-g gives the same for much less.
+
+| Monthly cost (us-east-1, Dec 4 list prices) | Without RDS, with wal-g | With RDS |
+|---|---|---|
+| Server (t4g.small), its 20 GB disk, public IP | about $17.50 | about $17.50 |
+| RDS db.t4g.micro and its 20 GB disk | — | about $14 |
+| Backups in S3 | under $1 | included |
+| **Total** | **about $18.50** | **about $31.50** |
+
+What RDS would still add:
+- **AWS installs Postgres's updates.** Here, nothing does yet: the server
+  keeps the `postgres:17` it first downloaded. Step 8.27 adds how to update
+  it to the runbook.
+- **The database survives losing the server,** with no rebuild needed.
+  Here, a rebuild took 6 minutes in Checkpoint E.
+
+Revisit at about 2,000 users (infrastructure_review.md's next stage), or if
+restores turn out to be a chore. Moving later only needs a new
+`DATABASE_URL` and one restore from a dump.
