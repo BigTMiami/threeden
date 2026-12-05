@@ -10,6 +10,7 @@ import app.accounts.models  # noqa: F401
 import app.auth.models  # noqa: F401
 import app.events.models  # noqa: F401
 import app.hello.models  # noqa: F401
+import app.notifications.models  # noqa: F401
 import app.spaces.models  # noqa: F401
 from app.core.db import Base
 from app.core.settings import get_settings

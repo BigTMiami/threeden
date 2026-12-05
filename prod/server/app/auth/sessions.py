@@ -9,13 +9,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.accounts.models import Account
 from app.auth.models import AuthSession
 from app.core.db import get_db
 from app.core.settings import get_settings
+from app.notifications.models import Device
 
 # last_used_at is updated at most this often, so reading doesn't always write.
 TOUCH_EVERY = timedelta(minutes=5)
@@ -66,8 +67,10 @@ def live_sessions(db: Session, account_id: uuid.UUID) -> list[AuthSession]:
 
 
 def revoke(db: Session, session: AuthSession) -> None:
+    """Sign a device out. Its iPhone, if any, gets no more pushes."""
     if session.revoked_at is None:
         session.revoked_at = datetime.now(UTC)
+    db.execute(delete(Device).where(Device.session_id == session.id))
 
 
 # ─── Cookies (web) ──────────────────────────────────────────────────────────

@@ -48,6 +48,38 @@ makes weekly the default.
 "Decided (Dec 4)", and the prototype's `weeklyDigest()` in
 `prototype/js/state/delivery.js`.
 
+### Quiet hours
+
+*Added Dec 5, 2026. Later.*
+
+**What:** a time each night, say 10 pm to 8 am, when pushes wait in the
+bell instead of buzzing the phone. The prototype has it, and reminders still
+come through.
+
+**Why it matters:** a late change to an event shouldn't wake people up.
+
+**When:** after Cycle 9, once people in the pilot get pushes and say whether
+they want it.
+
+**Details:** [dev_plan_notifications.md](dev_plan_notifications.md), "What
+people can choose" and the design note's question 2.
+
+### A push setting for each group
+
+*Added Dec 5, 2026. Later.*
+
+**What:** choose pushes per group: the same as your main setting,
+everything, only things that need you, or nothing. Today you choose once for
+all groups, and can mute a group.
+
+**Why it matters:** someone in a busy group and a quiet one may want
+everything from the quiet one but not the busy one.
+
+**When:** after Cycle 9, if muting isn't enough for people in the pilot.
+
+**Details:** [dev_plan_notifications.md](dev_plan_notifications.md), "What
+people can choose" and the design note's question 2.
+
 ---
 
 ## Closed

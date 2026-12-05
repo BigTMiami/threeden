@@ -14,6 +14,7 @@ from app.core.version import VERSION
 from app.events import home
 from app.events import routes as events
 from app.hello import routes as hello
+from app.notifications import routes as notifications
 from app.spaces import joining, manage
 from app.spaces import routes as spaces
 
@@ -62,3 +63,4 @@ app.include_router(joining.router)
 app.include_router(events.router)
 app.include_router(events.in_spaces)
 app.include_router(home.router)
+app.include_router(notifications.router)

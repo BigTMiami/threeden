@@ -21,8 +21,8 @@ down: ## stop it (data kept)
 build: ## rebuild the API image (after changing dependencies)
 	$(COMPOSE) build api
 
-logs: ## follow the API's logs
-	$(COMPOSE) logs -f api
+logs: ## follow the API's and the worker's logs
+	$(COMPOSE) logs -f api worker
 
 migrate: ## alembic upgrade head
 	$(RUN_API) alembic upgrade head

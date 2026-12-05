@@ -51,6 +51,28 @@ services:
       interval: 2s
       retries: 30
 
+  # Sends notification emails and pushes (app/worker.py). Restarts itself
+  # when the code changes, as the API does.
+  worker:
+    build:
+      context: ./server
+      target: dev
+    command: watchfiles --filter python "python -m app.worker" app
+    env_file: .env
+    volumes:
+      - ./server:/srv/server
+      - ./shared:/srv/shared:ro
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-alive') > 60)"
+      interval: 5s
+      retries: 30
+
   web:
     image: caddy:2
     ports:

@@ -67,6 +67,8 @@ class Membership(Base):
         ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True, index=True
     )
     role: Mapped[str] = mapped_column(String(20), default="member")
+    # You muted this group: no notifications about its new events.
+    muted: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     account: Mapped[Account] = relationship(lazy="joined")

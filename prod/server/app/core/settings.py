@@ -24,6 +24,21 @@ class Settings(BaseSettings):
     # live invite link; the testing server).
     signup_mode: Literal["open", "invite"] = "open"
 
+    # Notifications (docs/dev_plan_notifications.md). With no SMTP host or no
+    # Apple key, the worker marks those jobs "skipped" instead of sending.
+    # The site's address, for links in emails.
+    public_url: str = "http://localhost:8080"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    mail_from: str = "3den <notifications@threeden.com>"
+    # Apple's push key (a .p8 file's text), its Key ID, and the team's ID.
+    apns_key: str = ""
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_topic: str = "com.threeden.Threeden"  # the app's bundle ID
+
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"

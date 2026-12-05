@@ -88,6 +88,7 @@ class SpaceOut(SpaceBrief):
     )
     version: int = Field(description="Send it back when saving, to find out if someone saved first")
     requested: bool = Field(description="You've asked to join and are waiting")
+    muted: bool = Field(default=False, description="You muted it: no notifications of new events")
     allowed: Allowed
 
 

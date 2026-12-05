@@ -105,6 +105,7 @@ def space_out(
         and role is None
         and db.get(JoinRequest, (space.id, account_id)) is not None
     )
+    membership = db.get(Membership, (space.id, account_id)) if role and account_id else None
     return SpaceOut(
         id=space.id,
         slug=space.slug,
@@ -119,6 +120,7 @@ def space_out(
         permissions={k: Role(v) for k, v in (space.permissions or {}).items()},
         version=space.version,
         requested=requested,
+        muted=membership.muted if membership else False,
         allowed=Allowed(
             edit_details=can(space, role, "editDetails"),
             manage_members=can(space, role, "manageMembers"),

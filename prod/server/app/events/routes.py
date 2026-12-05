@@ -27,6 +27,7 @@ from app.events.schemas import (
     event_out,
 )
 from app.events.visibility import visible_to
+from app.notifications import notify
 from app.spaces.access import refuse, require, role_in, space_for
 from app.spaces.models import Membership
 from app.spaces.schemas import errors
@@ -112,6 +113,11 @@ def _accounts(db: Session, ids: list[uuid.UUID]) -> set[uuid.UUID]:
             status.HTTP_400_BAD_REQUEST, detail="Someone you invited doesn’t have an account."
         )
     return found
+
+
+def _time_of(event: Event) -> tuple:
+    """What "when" means for notifications: a change here tells those coming."""
+    return (event.starts_at, event.ends_at, event.all_day, event.time_zone)
 
 
 def _set(event: Event, field: str, value: object) -> bool:
@@ -202,6 +208,9 @@ def create_event(space_id: uuid.UUID, body: EventIn, auth: CurrentAuth, db: DB) 
     db.flush()
     _set_cohosts(db, event, body.cohosts)
     _set_invitees(db, event, body.invitees)
+    notify.event_added(db, event, auth.account)
+    notify.event_invited(db, event, auth.account, {i.account_id for i in event.invitees})
+    notify.cohost_added(db, event, auth.account, {c.account_id for c in event.cohosts})
     db.commit()
     return _reloaded(db, event.id, me)
 
@@ -261,6 +270,10 @@ def update_event(event_id: uuid.UUID, body: EventChanges, auth: CurrentAuth, db:
 
     sent = body.model_dump(exclude_unset=True)
     sent.update(dict.fromkeys(body.clear))
+    time_before = _time_of(event)
+    place_before = event.location
+    cohosts_before = {c.account_id for c in event.cohosts}
+    invitees_before = {i.account_id for i in event.invitees}
     changed = False
     for field in EDITABLE:
         if field not in sent:
@@ -276,11 +289,19 @@ def update_event(event_id: uuid.UUID, body: EventChanges, auth: CurrentAuth, db:
         changed |= _set_cohosts(db, event, body.cohosts)
     if body.invitees is not None:
         changed |= _set_invitees(db, event, body.invitees)
-    rules.promote_waitlist(event)  # a higher capacity (or none) lets people in
+    promoted = rules.promote_waitlist(event)  # a higher capacity (or none) lets people in
 
     if changed:
         event.version += 1
         event.updated_by = me
+    actor = auth.account
+    new_cohosts = {c.account_id for c in event.cohosts} - cohosts_before
+    notify.cohost_added(db, event, actor, new_cohosts)
+    notify.event_invited(db, event, actor, {i.account_id for i in event.invitees} - invitees_before)
+    notify.event_changed(
+        db, event, actor, time=_time_of(event) != time_before, place=event.location != place_before
+    )
+    notify.waitlist_promoted(db, event, promoted, actor)
     db.commit()
     return _reloaded(db, event.id, me)
 
@@ -296,6 +317,7 @@ def delete_event(event_id: uuid.UUID, auth: CurrentAuth, db: DB) -> Response:
         event.deleted_at = datetime.now(UTC)
         event.updated_by = me
         event.version += 1
+        notify.event_cancelled(db, event, auth.account)
         db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -306,6 +328,7 @@ def restore_event(event_id: uuid.UUID, auth: CurrentAuth, db: DB) -> EventOut:
     me = auth.account.id
     event = _editable_event(db, event_id, me)
     if event.deleted_at is not None:
+        notify.event_restored(db, event, event.deleted_at)
         event.deleted_at = None
         event.updated_by = me
         event.version += 1
@@ -334,7 +357,8 @@ def answer_event(event_id: uuid.UUID, body: RsvpIn, auth: CurrentAuth, db: DB) -
         raise HTTPException(status.HTTP_409_CONFLICT, detail=CHANGED)
 
     mine = next((r for r in event.rsvps if r.account_id == me), None)
-    was_going = mine is not None and mine.answer == "going"
+    before = mine.answer if mine else None
+    was_going = before == "going"
     answer = body.answer.value if body.answer else None
     if not was_going:
         if answer == "going" and not rules.has_room(event):
@@ -352,9 +376,11 @@ def answer_event(event_id: uuid.UUID, body: RsvpIn, auth: CurrentAuth, db: DB) -
     elif mine.answer != answer:
         mine.answer = answer
         mine.answered_at = func.now()  # type: ignore[assignment]
+    if answer is not None and answer != before:
+        notify.answered(db, event, auth.account, answer)
     if was_going and answer != "going":
         db.flush()
-        rules.promote_waitlist(event)
+        notify.waitlist_promoted(db, event, rules.promote_waitlist(event), auth.account)
     db.commit()
     db.expire_all()
     return _out(db, _visible_event(db, event_id, me), me)

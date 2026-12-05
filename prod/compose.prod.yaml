@@ -84,6 +84,33 @@ services:
       interval: 5s
       retries: 30
 
+  # Sends notification emails and pushes (app/worker.py): the API's image,
+  # started another way.
+  worker:
+    image: threeden-api:${RELEASE:-local}
+    pull_policy: never # built for the api service above
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    environment:
+      DATABASE_URL: postgresql+psycopg://threeden:${POSTGRES_PASSWORD}@db:5432/threeden
+      SESSION_SECRET: ${SESSION_SECRET:?set in the env file}
+      APP_ENV: ${APP_ENV:?set in the env file}
+    depends_on:
+      db: { condition: service_healthy }
+    # Alive: it touched /tmp/worker-alive in the last minute.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-alive') > 60)"
+      interval: 5s
+      retries: 30
+
   web:
     build:
       context: .

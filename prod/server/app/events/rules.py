@@ -49,13 +49,17 @@ def has_room(event: Event) -> bool:
     return event.capacity is None or going_count(event) < event.capacity
 
 
-def promote_waitlist(event: Event) -> None:
-    """Move people up from the waitlist, first in line first, while there's room."""
+def promote_waitlist(event: Event) -> list[uuid.UUID]:
+    """Move people up from the waitlist, first in line first, while there's
+    room. Returns who moved up."""
+    promoted = []
     for rsvp in [r for r in event.rsvps if r.answer == "waitlist"]:
         if not has_room(event):
-            return
+            break
         rsvp.answer = "going"
         rsvp.answered_at = func.now()  # type: ignore[assignment]
+        promoted.append(rsvp.account_id)
+    return promoted
 
 
 def all_day_bounds(

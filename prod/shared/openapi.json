@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.8.8"
+    "version": "0.9.0"
   },
   "paths": {
     "/api/health": {
@@ -2470,6 +2470,443 @@
           }
         }
       }
+    },
+    "/api/v1/me/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Read Notifications",
+        "description": "The bell's lines, newest first, 30 at a time. Answers to an event\nwithin three days of each other are one line (\"Maya and 3 others are\ngoing\"). For more, ask again with `until` set to `next`.",
+        "operationId": "read_notifications",
+        "parameters": [
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/unread-count": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Unread Count",
+        "description": "How many lines are unread: the bell's dot and the app's badge. Small,\nso the website can ask every minute.",
+        "operationId": "unread_count",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mark Read",
+        "description": "Mark a line read: send all its `ids`. Returns the new unread count.",
+        "operationId": "mark_read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications/read-all": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mark All Read",
+        "description": "Mark everything read.",
+        "operationId": "mark_all_read",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnreadCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notification-settings": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Read Notification Settings",
+        "description": "How you hear about things: email on or off, and which pushes.",
+        "operationId": "read_notification_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Update Notification Settings",
+        "description": "Change your settings: send only what changes. Returns all of them.",
+        "operationId": "update_notification_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spaces/{space_id}/mute": {
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mute Space",
+        "description": "Mute a group (for you): no notifications about its new events.\nInvitations and changes to events you're going to still come.",
+        "operationId": "mute_space",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MuteOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/devices": {
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Register Device",
+        "description": "The app sends Apple's push token each time it starts. The token\nbelongs to this sign-in: signing out stops this phone's pushes. If\nanother sign-in on the same phone had it, this one takes it over.",
+        "operationId": "register_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/devices/{token}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Remove Device",
+        "description": "The app turns pushes off for this phone.",
+        "operationId": "remove_device",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2608,6 +3045,35 @@
         ],
         "title": "AuditOut",
         "description": "One change in the group's history."
+      },
+      "DeviceIn": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 16,
+            "pattern": "^[0-9a-fA-F]+$",
+            "title": "Token",
+            "description": "Apple's, as hex"
+          },
+          "environment": {
+            "type": "string",
+            "pattern": "^(sandbox|production)$",
+            "title": "Environment"
+          },
+          "app_version": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "App Version",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "environment"
+        ],
+        "title": "DeviceIn"
       },
       "ErrorOut": {
         "properties": {
@@ -3262,6 +3728,25 @@
         "title": "Joining",
         "description": "How people join (the prototype's JOINING_OPTIONS)."
       },
+      "MarkRead": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Ids",
+            "description": "A line's `ids`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "MarkRead"
+      },
       "MemberOut": {
         "properties": {
           "account": {
@@ -3283,6 +3768,172 @@
           "joined_at"
         ],
         "title": "MemberOut"
+      },
+      "MuteIn": {
+        "properties": {
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "muted"
+        ],
+        "title": "MuteIn"
+      },
+      "MuteOut": {
+        "properties": {
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "muted"
+        ],
+        "title": "MuteOut"
+      },
+      "NotificationKind": {
+        "type": "string",
+        "enum": [
+          "event_added",
+          "event_invited",
+          "cohost_added",
+          "event_changed",
+          "event_cancelled",
+          "waitlist_promoted",
+          "join_requested",
+          "join_accepted",
+          "rsvp"
+        ],
+        "title": "NotificationKind"
+      },
+      "NotificationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The newest row's id"
+          },
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Ids"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "examples": [
+              "Maya and 3 others are going to “Potluck”"
+            ]
+          },
+          "actors": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "Actors",
+            "description": "Who did it, newest first; up to 3"
+          },
+          "actor_count": {
+            "type": "integer",
+            "title": "Actor Count"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id",
+            "description": "Open the event's page (#event-<id>)"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "When the newest row happened"
+          },
+          "read": {
+            "type": "boolean",
+            "title": "Read"
+          },
+          "needs_you": {
+            "type": "boolean",
+            "title": "Needs You",
+            "description": "Emailed and pushed; the rest are bell only"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "ids",
+          "kind",
+          "text",
+          "actors",
+          "actor_count",
+          "created_at",
+          "read",
+          "needs_you"
+        ],
+        "title": "NotificationOut",
+        "description": "One line in the bell. Several rows can make one line (the three-day\nrule): `ids` are all of them, to mark read together."
+      },
+      "NotificationPage": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "next": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next",
+            "description": "More lines: ask again with `until` set to this. Empty when there are no more"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "NotificationPage"
+      },
+      "NotificationSettings": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "Email",
+            "default": "on"
+          },
+          "push": {
+            "type": "string",
+            "enum": [
+              "needs",
+              "all"
+            ],
+            "title": "Push",
+            "default": "needs"
+          }
+        },
+        "type": "object",
+        "title": "NotificationSettings",
+        "description": "How you hear about things.\n\n`email`: \"on\" emails things that need you as they happen; \"off\" sends none.\n`push`: \"needs\" pushes only things that need you; \"all\" pushes everything,\nincluding answers to your events."
       },
       "OwnerIn": {
         "properties": {
@@ -3451,6 +4102,29 @@
           "last_used_at"
         ],
         "title": "SessionOut"
+      },
+      "SettingsChanges": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "Email"
+          },
+          "push": {
+            "type": "string",
+            "enum": [
+              "needs",
+              "all"
+            ],
+            "title": "Push"
+          }
+        },
+        "type": "object",
+        "title": "SettingsChanges",
+        "description": "Send only what changes."
       },
       "SignInIn": {
         "properties": {
@@ -3742,6 +4416,12 @@
             "title": "Requested",
             "description": "You've asked to join and are waiting"
           },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted",
+            "description": "You muted it: no notifications of new events",
+            "default": false
+          },
           "allowed": {
             "$ref": "#/components/schemas/Allowed"
           }
@@ -3771,6 +4451,20 @@
           "public"
         ],
         "title": "SpaceVisibility"
+      },
+      "UnreadCount": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Unread lines in the bell (the app's badge)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "title": "UnreadCount"
       },
       "ValidationError": {
         "properties": {

@@ -1,6 +1,8 @@
 # 3den: notifications and live updates (Cycles 9 and 10)
 
-Status: **not started** (moved here Dec 4, 2026). These are Cycles 9 and 10
+Status: **Cycle 9 is being built.** The server side (step 9.3) is done
+(version 0.9.0); next is the bell on the website and in the app (9.4). The
+design note was approved Dec 5, with all four defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
 of [dev_plan_2.md](dev_plan_2.md), moved into their own document because
 they need more background than the other cycles: email, Apple's push
 service, and how the website hears about new things. Step numbers stay 9.x
@@ -29,9 +31,9 @@ otherwise. Progress: change ⬜ to ✅.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **9.1** Design note, starting from the background below and the decisions at its end | 🤖 Claude | Note written |
-| ⬜ | **9.2** Approve or adjust | 🧑 You | Approved |
-| ⬜ | **9.3** The worker container, the `notifications` table, change events from the services, and the bell's API (list, unread count, mark read) | 🤖 Claude | `make test` passes |
+| ✅ | **9.1** Design note, starting from the background below and the decisions at its end | 🤖 Claude | Note written |
+| ✅ | **9.2** Approve or adjust | 🧑 You | Approved Dec 5: all four defaults |
+| ✅ | **9.3** The worker container, the `notifications` table, change events from the services, and the bell's API (list, unread count, mark read) | 🤖 Claude | `make test` passes (190 tests, 0.9.0) |
 | ⬜ | **9.4** Web: the bell in server mode, checking every minute. iOS: a notifications list and the badge | 🤖 Claude | Browser check and iOS tests pass |
 | ⬜ | **9.5** Email on your Mac, through Mailpit | 🤖 Claude | The email shows at `localhost:8025` |
 | ⬜ | **9.6** SES for threeden.com: the domain, its DNS records, and a user that can only send. Changes AWS, so Claude asks first | 🤖 Claude + 🧑 You (OK) | SES shows threeden.com as verified |
@@ -39,6 +41,27 @@ otherwise. Progress: change ⬜ to ✅.
 | ⬜ | **9.8** Apple: turn on push for the app ID, and make a push key | 🧑 You | The key's file is downloaded and its Key ID noted |
 | ⬜ | **9.9** Push: the app asks permission and sends its device token; the worker sends through Apple | 🤖 Claude | A push reaches your phone from TestFlight |
 | ⬜ | **9.10** Try it, review and commit | 🧑 You | Committed |
+
+**How 9.3 was built (Dec 5):**
+
+- **The code** is in `server/app/notifications/`:
+  - `notify.py` decides who hears about what.
+  - `bell.py` groups lines by the three-day rule.
+  - `routes.py` is the API.
+  - `delivery.py` runs the jobs, and `app/worker.py` is the worker.
+- **Tests:** 34 new tests in `server/tests/test_notifications.py`, covering
+  each kind of notification and the people who must *not* hear about it.
+- **Signing out doesn't delete the sign-in, it marks it ended.** So signing
+  out deletes the phone's row in `devices` instead, and the worker only
+  uses phones whose sign-in is still live.
+- **Undo after deleting an event:** the "cancelled" email and push wait
+  30 seconds, and Undo takes them back, along with the bell lines. The
+  prototype's Undo button shows for 5 seconds.
+- **The bell's pages:** for more lines, the app asks again with
+  `until=<next>`, the time the page response gives.
+- **The worker on the server** uses the API's image, with its own health
+  check (a file it touches every few seconds). `deploy.sh` needs no change.
+- **Until 9.5 and 9.9,** the worker marks every job "skipped".
 
 ### How a notification travels
 
@@ -295,6 +318,192 @@ new TestFlight upload.
    - **Not a ready-made push package:** the best known, PyAPNs2, depends on
      a library that's no longer maintained, and the others are small
      one-person projects.
+
+### Design note (step 9.1)
+
+Today the server has accounts, groups, and events, but it tells nobody
+about anything. People find changes only by looking. This cycle adds
+notifications for groups and events, in the bell on the website and in the
+app, by email, and as pushes to the iPhone. It follows the background
+above and the decisions just before this note.
+
+**Questions for you** (the default is what this note assumes). **Answered
+Dec 5: yes to all four defaults.**
+
+1. **What people hear about.** The table under "What makes a notification"
+   below. The default covers everything groups and events do today.
+2. **Settings this cycle:** email on or off; pushes for "things that need
+   me" or "everything"; and muting a group. **Quiet hours** and **a
+   different push setting for each group** wait for later (they'd go on
+   open_items.md). The prototype has both.
+3. **Email is on for everyone at first,** including the accounts that
+   already exist. The weekly email was the prototype's default, but it
+   isn't built yet. Anyone can turn email off in Account settings.
+4. **RSVPs:** hosts see "Maya and 3 others are going to Potluck" in the bell
+   only, with no email or push, unless they choose "everything". This is the
+   prototype's rule: an answer isn't something the host has to act on.
+
+#### What makes a notification
+
+| Something happens | Who hears | Says (example) | Needs you? |
+|---|---|---|---|
+| A new event in a group (not a plain calendar entry) | Members who can see it, except whoever made it and anyone who muted the group | "Maya added Potluck to Juniper · Sat, Dec 12, 6 pm" | Yes (decided Dec 4) |
+| You're invited to an event | You | "Maya invited you to Potluck · Sat, Dec 12, 6 pm" | Yes |
+| You're made a co-host | You | "Maya made you a co-host of Potluck" | Yes |
+| An event you're going to (or maybe, or waiting for) changes time or place | Those people, except whoever changed it | "Maya moved Potluck to Sun, Dec 13, 6 pm" | Yes |
+| An event you're going to is deleted | The same people | "Maya cancelled Potluck (Sat, Dec 12)" | Yes |
+| A spot opens and you move up from the waitlist | You | "You're in: a spot opened at Potluck" | Yes |
+| Someone asks to join a group you run | The owner and admins | "Sam asked to join Juniper" | Yes |
+| Your request to join is accepted | You | "You're in Juniper" | Yes |
+| Someone answers your event (Going, Maybe, Can't go) | Its host and co-hosts | "Maya and 3 others are going to Potluck" (grouped, the three-day rule) | No: bell only |
+
+- **"Needs you"** means it's emailed and pushed when it happens, subject to
+  the person's settings. The others wait in the bell, unless the person
+  chooses "everything" for pushes.
+- **Nobody hears about their own actions.**
+- **Nobody hears about an event they can't see.** Who gets notified is
+  worked out with the same rule the server uses to show events
+  (`visible_to`). Each kind has a test for this.
+- **Muting a group** quiets its new events, as in the prototype.
+  Invitations, changes to events you're going to, and moving off the
+  waitlist still come through, because they're about you.
+- **Several quick edits** (a time, then the place) each make a line in the
+  bell. On the phone, the newer push replaces the older one, so the lock
+  screen shows only the latest.
+
+#### How it's built
+
+**On the server,** a new area `app/notifications/`:
+
+- **Notifications are made in the same transaction as the change.** When
+  the events code saves a new event, it calls, for example,
+  `notify.event_added(db, event, actor)` before committing. If saving
+  fails, no notification is made. This is architecture.md's "change
+  events", kept as plain function calls for now. Cycle 10's live updates
+  will hang off the same calls.
+- **The text is written when the notification is made.** For example,
+  "Maya added Potluck to Juniper · Sat, Dec 12, 6 pm", using the event's
+  own time zone. A line in the bell keeps saying what happened then, even
+  if the event changes later.
+- **Grouping (the three-day rule) happens on the server** when the bell's
+  list is read, so the website and the app show exactly the same lines.
+- **Delivery jobs:** for each "needs you" notification, a job for email
+  and one for push, according to the person's settings. Each job is a row
+  in a `jobs` table, also in the same transaction.
+
+**The worker** is a new container, using the same code as the API, started
+with `python -m app.worker`:
+
+- **It takes jobs** from the `jobs` table in batches, with Postgres's
+  `FOR UPDATE SKIP LOCKED`, so two workers never take the same job.
+- **It starts at once:** the API sends a Postgres `NOTIFY` when it adds
+  jobs, so the worker wakes straight away. As a backup, it also looks every
+  10 seconds.
+- **If sending fails,** it tries again after 1 minute, 5 minutes, 30
+  minutes, and 2 hours, and then gives up. The error is kept on the job.
+- **It tidies up:** jobs go after 14 days, and notifications after 90 days.
+- **Pushes and emails go out within seconds,** and the API never waits for
+  Apple or SES.
+
+**The database (migration 0006):**
+
+| Table or column | What it holds |
+|---|---|
+| `notifications` | who it's for, kind, who did it, the group, the event, the text, a grouping key (like `rsvp:<event id>`), when, and when read |
+| `jobs` | kind (`email` or `push`), which notification, when to run, tries so far, the last error, when done |
+| `devices` | an iPhone's push token, Apple's server (sandbox or production), the app's version, and **the sign-in it belongs to**. Signing out deletes the sign-in, and with it the device, so a phone that's signed out gets no more pushes |
+| `accounts.notification_settings` | email (`on` or `off`), push (`needs` or `all`) |
+| `memberships.muted` | whether you muted this group |
+
+**The API** (each endpoint with an allowed and a denied test):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /me/notifications` | The bell's lines, newest first, grouped; 30 at a time, with "more" |
+| `GET /me/notifications/unread-count` | The number of unread lines, for the bell's dot and the app's badge |
+| `POST /me/notifications/read` | Mark lines read (opening one marks its whole group) |
+| `POST /me/notifications/read-all` | Mark all as read |
+| `GET`, `PATCH /me/notification-settings` | Email on or off; pushes for "needs me" or "everything" |
+| `PUT /spaces/{id}/mute` | Mute or unmute a group, for you |
+| `PUT /me/devices` | The app sends its push token (each time it starts) |
+| `DELETE /me/devices/{token}` | The app turns pushes off |
+
+**Settings the server needs** (in `.env` locally, Parameter Store on the
+testing server):
+
+| Setting | What it is |
+|---|---|
+| `PUBLIC_URL` | `http://localhost:8080` or `https://testing.threeden.com`, for links in emails |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Mailpit on your Mac; SES on the server |
+| `MAIL_FROM` | `3den <notifications@threeden.com>` |
+| `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID` | the push key from step 9.8 |
+
+With no SMTP or Apple settings, the worker marks those jobs "skipped". So
+`make prod-local` and GitHub's checks need neither.
+
+#### Email
+
+- **Subject:** the notification's text.
+- **Body:** a plain version and a simple HTML version, each with:
+  - a button that opens the thing in 3den;
+  - why you got it ("You're in Juniper on 3den");
+  - how to stop ("Turn off emails: Account settings → Notifications").
+- **It says not to reply,** since threeden.com has no inbox.
+- **Not this cycle:** one-click unsubscribe links (the `List-Unsubscribe`
+  header). Gmail and Yahoo only require them from senders of more than
+  5,000 emails a day.
+
+#### Push
+
+- **What the lock screen shows:**
+  - **Title:** the group's name ("Juniper").
+  - **Body:** the text ("Maya added Potluck · Sat, Dec 12, 6 pm").
+  - **Badge:** the number of unread lines.
+- **Grouped on the phone:** each push is filed under its group, so
+  Notification Center keeps each group's pushes together.
+- **Tapping one** opens the app at the event or the group, and marks it
+  read.
+- **Which Apple server:** an app installed from TestFlight or the App Store
+  has no development profile inside it, so the app can tell that its token
+  is for Apple's main server. Run from Xcode, it uses the sandbox server.
+- **Apple says a token is dead** (410): the worker deletes that device.
+
+#### The website
+
+- **The bell in server mode** shows the server's lines, not the browser's
+  own. The unread count is checked every 60 seconds while the tab is in
+  front, and straight away when you come back to it.
+- **Clicking a line** marks it read and opens the event's page (or the
+  group).
+- **Account settings → Notifications:** in server mode, "By email" offers
+  As it happens or No emails. "On this device" (Web Push) is hidden until
+  plan 3.
+- **The mute button in a group's header** saves to the server.
+- **A browser check:** Maya makes an event; Leo's bell shows it, and
+  Mailpit has Leo's email.
+
+#### The iPhone app
+
+- **A bell on Home** (top right, with the unread count) opens the
+  notifications list. It refreshes when the app comes to the front.
+- **Asking about pushes:** after your first Going, as in the prototype,
+  the app asks "Get a notification when something needs you?". Only if you
+  say yes does iOS show its own question. Me → Notifications also has
+  **Turn on notifications**.
+- **Me → Notifications** has the same settings as the website: email on or
+  off, and pushes for "things that need me" or "everything".
+- **Push in the project:** the app gets the Push Notifications setting in
+  `project.yml`. Xcode switches it to Apple's main server when it uploads
+  to TestFlight.
+- **Tests** with the fake server: the list, marking read, settings, and
+  sending the token.
+
+#### Versions and order
+
+This cycle's versions are 0.9.x. Steps 9.3 to 9.9 build it in the order of
+the table at the top of Cycle 9: the server, then the bell on both, then
+email on your Mac, SES, email on the server, then your Apple key, and push
+last.
 
 ---
 

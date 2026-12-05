@@ -12,6 +12,7 @@ from app.auth.routes import client_ip
 from app.auth.sessions import CurrentAuth, MaybeAuth
 from app.core import ratelimit
 from app.core.db import get_db
+from app.notifications import notify
 from app.spaces import audit
 from app.spaces.access import (
     BAD_LINK,
@@ -163,6 +164,7 @@ def join_space(space_id: uuid.UUID, auth: CurrentAuth, db: DB) -> SpaceOut:
             case "request":
                 if db.get(JoinRequest, (space.id, me)) is None:
                     db.add(JoinRequest(space_id=space.id, account_id=me))
+                    notify.join_requested(db, space, auth.account)
             case "invite":
                 raise refuse("This group is joined by invite. Ask a member for the link.")
             case _:
@@ -212,6 +214,7 @@ def accept_join_request(
     if db.get(JoinRequest, (space.id, account_id)) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NO_REQUEST)
     add_member(db, space, account_id)
+    notify.join_accepted(db, space, auth.account, account_id)
     db.commit()
     return space_out(db, space, role, me)
 

@@ -1,0 +1,90 @@
+"""The worker: sends notification emails and pushes. `python -m app.worker`.
+
+It runs in its own container, with the API's code. The API adds jobs to the
+`jobs` table and sends a Postgres NOTIFY when it does, so the worker wakes
+straight away. It also looks every 10 seconds, in case it missed one, and
+tidies old rows once an hour. See app/notifications/delivery.py.
+
+The container's health check: /tmp/worker-alive changed in the last minute.
+"""
+
+import logging
+import signal
+import sys
+import time
+from pathlib import Path
+
+import psycopg
+from sqlalchemy.engine import make_url
+
+from app.core.db import SessionLocal
+from app.core.settings import get_settings
+from app.notifications import delivery
+from app.notifications.notify import WAKE_WORKER
+
+LOOK_EVERY = 10  # seconds
+TIDY_EVERY = 60 * 60
+# Touched on every pass, so the container's health check can tell it's alive.
+ALIVE = Path("/tmp/worker-alive")
+
+log = logging.getLogger("worker")
+
+
+class Stop(Exception):
+    pass
+
+
+def _listen_url() -> str:
+    """DATABASE_URL in the form psycopg takes (no "+psycopg")."""
+    url = make_url(get_settings().database_url).set(drivername="postgresql")
+    return url.render_as_string(hide_password=False)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    waiting = False
+
+    def stop(signum: int, frame: object) -> None:
+        # Docker stops containers with SIGTERM. Between jobs, stop at once;
+        # in the middle of one, finish it first.
+        nonlocal stopping
+        stopping = True
+        if waiting:
+            raise Stop
+
+    stopping = False
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    channel = WAKE_WORKER.split()[-1]
+    log.info("worker started; listening on %r", channel)
+    last_tidy = 0.0
+    try:
+        with psycopg.connect(_listen_url(), autocommit=True) as listener:
+            listener.execute(f"LISTEN {channel}")
+            while not stopping:
+                ALIVE.touch()
+                with SessionLocal() as db:
+                    ran = delivery.run_due(db)
+                    if ran:
+                        log.info("ran %d job(s)", ran)
+                    if time.monotonic() - last_tidy > TIDY_EVERY:
+                        delivery.tidy(db)
+                        last_tidy = time.monotonic()
+                if stopping:
+                    break
+                waiting = True
+                try:
+                    # Returns on the first NOTIFY, or after LOOK_EVERY seconds.
+                    for _ in listener.notifies(timeout=LOOK_EVERY, stop_after=1):
+                        pass
+                finally:
+                    waiting = False
+    except Stop:
+        pass
+    log.info("worker stopped")
+    sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()
