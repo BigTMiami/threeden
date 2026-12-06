@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # Multiplies every rate limit (app/core/ratelimit.py). compose.yaml sets 10
     # for local development; the testing server keeps 1.
     rate_limit_scale: float = 1.0
+    # Listen for live changes (app/live/hub.py). The tests turn it off.
+    live_listen: bool = True
     # Who may make an account (docs/dev_plan_infrastructure.md, Phase C):
     # "open" (anyone; local work and CI) or "invite" (only with a group's
     # live invite link; the testing server).

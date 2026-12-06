@@ -1365,8 +1365,15 @@ kbd {
 
 .event-page__hero-actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
 }
+
+.event-page__delete { color: var(--color-danger, #b42318); }
+
+/* Edit, from the event's page: the calendar's editor in a pop-up. */
+.event-page__edit-modal .modal__box { width: min(560px, 100%); }
 
 .event-page__customize {
   display: flex;

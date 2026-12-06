@@ -1,0 +1,150 @@
+"""Noticing changes, and telling the API processes who should hear about them.
+
+Every database session is watched (SQLAlchemy's session events):
+
+1. After each flush, the rows that were added, changed or deleted are noted:
+   an event (or its answers, hosts or guests), a group (or its members or
+   join requests), a notification, or a sign-in that was signed out.
+2. Just before the commit, those notes become messages, each with the
+   people who should get it, sent as a Postgres NOTIFY on the "live"
+   channel. NOTIFY is part of the transaction: it goes out only if the
+   change is saved.
+3. Every API process listens on "live" (hub.py) and passes each message to
+   the connections it holds for those people.
+
+The messages say what changed, never the details (docs/dev_plan_notifications.md,
+Cycle 10's design note):
+
+    {"t": "event", "event": "<id>", "space": "<id>"}
+    {"t": "space", "space": "<id>"}
+    {"t": "bell"}
+    {"t": "bye", "session": "<id>"}     (only to the hub: it closes those connections)
+"""
+
+import json
+import uuid
+
+from sqlalchemy import event as sa_event
+from sqlalchemy import exists, select, text, union
+from sqlalchemy.orm import Session
+
+from app.auth.models import AuthSession
+from app.events.models import Event, EventCohost, EventInvitee, EventRsvp
+from app.events.visibility import visible_to
+from app.notifications.models import Notification
+from app.spaces.models import JoinRequest, Membership, Space
+
+CHANNEL = "live"
+# Postgres caps a NOTIFY at 8000 bytes; this many people's ids fit easily.
+PER_NOTIFY = 100
+
+Key = tuple[str, ...]
+
+
+def _keys(obj: object) -> list[Key]:
+    """What this changed row is about."""
+    match obj:
+        case Event():
+            return [("event", str(obj.id))]
+        case EventRsvp() | EventCohost() | EventInvitee():
+            return [("event", str(obj.event_id))]
+        case Notification():
+            return [("bell", str(obj.account_id))]
+        case Membership() | JoinRequest():
+            return [("space", str(obj.space_id), str(obj.account_id))]
+        case Space():
+            return [("space", str(obj.id), "")]
+        case AuthSession() if obj.revoked_at is not None:
+            return [("bye", str(obj.account_id), str(obj.id))]
+    return []
+
+
+def note_bell(session: Session, account_id: uuid.UUID) -> None:
+    """For changes made in bulk (UPDATE … WHERE), which the session can't see
+    row by row: this person's bell changed."""
+    session.info.setdefault("live", set()).add(("bell", str(account_id)))
+
+
+@sa_event.listens_for(Session, "after_flush")
+def _note(session: Session, _context) -> None:
+    noted: set[Key] = session.info.setdefault("live", set())
+    for obj in [*session.new, *session.deleted]:
+        noted.update(_keys(obj))
+    for obj in session.dirty:
+        if session.is_modified(obj, include_collections=False):
+            noted.update(_keys(obj))
+
+
+@sa_event.listens_for(Session, "before_commit")
+def _send(session: Session) -> None:
+    session.flush()  # the last changes get noted too
+    noted: set[Key] = session.info.pop("live", set())
+    if noted:
+        for people, message in messages(session, noted):
+            notify(session, people, message)
+
+
+@sa_event.listens_for(Session, "after_rollback")
+def _forget(session: Session) -> None:
+    session.info.pop("live", None)
+
+
+def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
+    """Each message, and who gets it."""
+    out: list[tuple[list[str], dict]] = []
+    spaces: dict[str, set[str]] = {}
+    for key in sorted(noted):
+        kind = key[0]
+        if kind == "event":
+            event = db.get(Event, uuid.UUID(key[1]))
+            if event is not None:
+                message = {"t": "event", "event": key[1], "space": str(event.space_id)}
+                out.append((can_see(db, event), message))
+        elif kind == "bell":
+            out.append(([key[1]], {"t": "bell"}))
+        elif kind == "space":
+            affected = spaces.setdefault(key[1], set())
+            if key[2]:
+                affected.add(key[2])
+        elif kind == "bye":
+            out.append(([key[1]], {"t": "bye", "session": key[2]}))
+    for space_id, affected in spaces.items():
+        out.append((sorted(members(db, space_id) | affected), {"t": "space", "space": space_id}))
+    return [(people, message) for people, message in out if people]
+
+
+def can_see(db: Session, event: Event) -> list[str]:
+    """Who can see this event (deleted or not), among its group's members and
+    the people tied to it. Each is checked with the API's own rule
+    (visibility.py): a few dozen small queries for a group, which is fine."""
+    tied = db.scalars(
+        union(
+            select(Membership.account_id).where(Membership.space_id == event.space_id),
+            select(EventRsvp.account_id).where(EventRsvp.event_id == event.id),
+            select(EventInvitee.account_id).where(EventInvitee.event_id == event.id),
+            select(EventCohost.account_id).where(EventCohost.event_id == event.id),
+        )
+    ).all()
+    candidates = set(tied) | ({event.created_by} if event.created_by else set())
+    return sorted(
+        str(person)
+        for person in candidates
+        if db.scalar(
+            select(exists().where(Event.id == event.id, visible_to(person, include_deleted=True)))
+        )
+    )
+
+
+def members(db: Session, space_id: str) -> set[str]:
+    found = db.scalars(
+        select(Membership.account_id).where(Membership.space_id == uuid.UUID(space_id))
+    )
+    return {str(account_id) for account_id in found}
+
+
+def notify(db: Session, people: list[str], message: dict) -> None:
+    for start in range(0, len(people), PER_NOTIFY):
+        payload = json.dumps({"to": people[start : start + PER_NOTIFY], "m": message})
+        db.execute(
+            text("SELECT pg_notify(:channel, :payload)"), {"channel": CHANNEL, "payload": payload}
+        )

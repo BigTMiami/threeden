@@ -15,7 +15,7 @@ const browser = Object.fromEntries([
   'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader', 'FormData', 'Image', 'Audio', 'MediaRecorder', 'DOMParser', 'XMLSerializer',
   'IntersectionObserver', 'ResizeObserver', 'MutationObserver', 'BroadcastChannel', 'structuredClone', 'crypto', 'TextEncoder', 'TextDecoder',
   'fetch', 'getComputedStyle', 'matchMedia', 'performance', 'atob', 'btoa', 'CSS', 'AbortController', 'Event', 'CustomEvent', 'KeyboardEvent', 'HashChangeEvent',
-  'HTMLElement', 'HTMLInputElement', 'HTMLCanvasElement', 'Element', 'Node', 'NodeFilter', 'SVGElement', 'DataTransfer', 'ClipboardItem', 'Notification',
+  'HTMLElement', 'HTMLInputElement', 'HTMLCanvasElement', 'Element', 'Node', 'NodeFilter', 'SVGElement', 'DataTransfer', 'ClipboardItem', 'Notification', 'WebSocket',
   'ArrayBuffer', 'DataView', 'Uint8Array', 'Uint8ClampedArray', 'Float32Array', 'Intl', 'globalThis', 'CompressionStream', 'DecompressionStream',
   'Response', 'Headers', 'Request', 'AbortSignal', 'ImageData', 'OffscreenCanvas', 'createImageBitmap', 'PointerEvent', 'MouseEvent', 'TouchEvent', 'screen', 'alert', 'confirm', 'prompt',
 ].map((name) => [name, 'readonly']));

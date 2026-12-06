@@ -19,6 +19,10 @@ struct EventScreen: View {
         EventView(model: model, meID: meID)
             .task { await model.refresh() }
             .refreshable { await model.refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: .liveEventChanged)) { note in
+                // Changed by someone else just now (a live update).
+                if note.object as? String == model.event.id { Task { await model.refresh() } }
+            }
     }
 }
 

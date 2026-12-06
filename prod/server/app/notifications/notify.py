@@ -25,6 +25,7 @@ from app.accounts.models import Account
 from app.auth.models import AuthSession
 from app.events.models import Event
 from app.events.visibility import visible_to
+from app.live.changes import note_bell
 from app.notifications.models import Device, Job, Notification
 from app.notifications.preferences import settings_of
 from app.notifications.text import ANSWER_WORDS, quoted, when, when_day
@@ -124,13 +125,17 @@ def event_cancelled(db: Session, event: Event, actor: Account) -> None:
 def event_restored(db: Session, event: Event, deleted_at: datetime) -> None:
     """Undo: take back the cancellations made when it was deleted. Emails
     and pushes not yet sent go with them."""
-    db.execute(
-        delete(Notification).where(
+    taken_back = db.scalars(
+        delete(Notification)
+        .where(
             Notification.event_id == event.id,
             Notification.kind == "event_cancelled",
             Notification.created_at >= deleted_at - timedelta(seconds=1),
         )
+        .returning(Notification.account_id)
     )
+    for account_id in set(taken_back):
+        note_bell(db, account_id)
 
 
 def waitlist_promoted(

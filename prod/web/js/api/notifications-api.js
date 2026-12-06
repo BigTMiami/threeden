@@ -8,8 +8,8 @@
  * lines.
  *
  *   startNotificationChecks()    asks for the unread count now, then every
- *                                minute while the tab is in front, and as soon
- *                                as you come back to the tab
+ *                                5 minutes while the tab is in front, and as
+ *                                soon as you come back to the tab
  *   loadServerNotifications()    the list, when the bell opens
  *   markServerLineRead(line)     clicking a line marks all its rows read
  *   markAllServerRead()
@@ -18,16 +18,24 @@
  *   serverNotificationSettings(), saveServerNotificationSettings(changes)
  *   muteServerGroup(spaceId, muted)
  *
- * When the unread count goes up, something happened in your groups, so
- * your groups are synced too (new events show up without a reload).
- * Cycle 10 replaces the minute timer with a live connection.
+ * The live connection (js/api/live.js, Cycle 10) says at once when your
+ * notifications change; the 5-minute check is in case it dies quietly.
+ * Without it, a rising unread count means something happened in your
+ * groups, so your groups are synced too.
+ *
+ *   setLiveCheck(isLive)         live.js says whether it's connected
  */
 
 import { api } from './client.js';
 import { changeState, getCurrentUser } from '../state/store.js';
 import { syncFromServer } from './sync.js';
 
-const CHECK_EVERY_MS = 60_000;
+const CHECK_EVERY_MS = 5 * 60_000;
+
+/** Is the live connection up? (Set by live.js; this file can't import it.) */
+let isLive = () => false;
+/** @param {() => boolean} check */
+export function setLiveCheck(check) { isLive = check; }
 
 /** @type {any[]} the server's lines, newest first */
 let lines = [];
@@ -60,7 +68,8 @@ export async function checkUnread() {
     redraw();
     if (more) {
       loaded = false; // the list is out of date; the bell reloads it when it opens
-      syncFromServer().catch(() => {});
+      // Live, the changes themselves come as they happen (live.js).
+      if (!isLive()) syncFromServer().catch(() => {});
     }
   } catch {
     // Offline, or signed out elsewhere: try again next time.

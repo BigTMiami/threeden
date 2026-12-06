@@ -365,7 +365,8 @@ export function renderEventEditor({ event, isNew, members, showAttendees, me, on
       errorText.textContent = 'The end date can’t be before the start date.';
       return;
     }
-    if (!draft.allDay && lengthInMinutes() <= 0) {
+    // An empty end time means no end (the server keeps it as ending when it starts).
+    if (!draft.allDay && draft.endTime && lengthInMinutes() <= 0) {
       errorText.textContent = 'The end needs to be after the start.';
       return;
     }
@@ -464,7 +465,8 @@ export function renderEventEditor({ event, isNew, members, showAttendees, me, on
     drawGuests();
   }
 
-  const form = h('form', { class: 'event-editor', 'aria-label': isNew ? 'New calendar item' : 'Edit calendar item', onSubmit: handleSave },
+  // data-event-id: live updates wait while this event is being edited (js/api/sync.js).
+  const form = h('form', { class: 'event-editor', 'data-event-id': draft.id, 'aria-label': isNew ? 'New calendar item' : 'Edit calendar item', onSubmit: handleSave },
     h('div', { class: 'event-editor__top' },
       heading,
       h('button', { type: 'button', class: 'icon-button', 'aria-label': 'Close', onClick: onCancel }, icon('close', 16)),

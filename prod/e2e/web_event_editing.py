@@ -8,8 +8,10 @@ Two browsers, as two people in 14 Juniper Lane:
   2. Both edit at once (Maya's edits go straight to the API, standing in
      for her other browser):
        - different fields: Leo's change goes on top of hers, no questions
-       - the same field: Leo is asked, and keeps his
-       - she deletes it: Leo puts it back with his change
+       - the same field, while Leo is typing: Leo is asked, and keeps his
+       - she deletes it while Leo is typing: he puts it back with his change
+     Leo's page gets Maya's changes live (Cycle 10), but not while he's
+     typing: saving then still says what she changed meanwhile.
   3. Delete and Undo, through the store as the Calendar's buttons do.
 
 The event is deleted at the end, so runs don't pile up.
@@ -89,11 +91,19 @@ def open_event(page: Page, event_id: str) -> None:
     page.wait_for_selector(f".event-page__title{VISIBLE}", timeout=10000)
 
 
-def rename_in_place(page: Page, title: str) -> None:
+def start_renaming(page: Page, title: str) -> None:
+    """Click the name and type a new one, but don't save it yet."""
     page.click(f".event-page__title{VISIBLE}")
-    field = page.locator(f".event-page__title .in-place__input{VISIBLE}")
-    field.fill(title)
-    field.press("Enter")
+    page.locator(f".event-page__title .in-place__input{VISIBLE}").fill(title)
+
+
+def finish_renaming(page: Page) -> None:
+    page.locator(f".event-page__title .in-place__input{VISIBLE}").press("Enter")
+
+
+def rename_in_place(page: Page, title: str) -> None:
+    start_renaming(page, title)
+    finish_renaming(page)
 
 
 with sync_playwright() as p:
@@ -158,12 +168,19 @@ with sync_playwright() as p:
         )
         check("no dialog for that", leo.locator(".event-conflict").count() == 0)
 
-        # 2b. The same field.
+        # 2b. The same field, while Leo is typing.
+        leo.wait_for_timeout(1500)  # Leo's page has his own last change
+        start_renaming(leo, f"{TITLE} (Leo again)")
         renamed = api(
             maya, f"/events/{event_id}", "PATCH", {"version": now["version"], "title": f"{TITLE} (Maya)"}
         )
         check("Maya renames it too", renamed["status"] == 200, str(renamed))
-        rename_in_place(leo, f"{TITLE} (Leo again)")
+        leo.wait_for_timeout(1500)  # her change arrives live, and waits for him
+        check(
+            "Leo's typing isn't swept away",
+            leo.locator(f".event-page__title .in-place__input{VISIBLE}").count() == 1,
+        )
+        finish_renaming(leo)
         leo.wait_for_selector(".event-conflict", timeout=8000)
         dialog = leo.inner_text(".event-conflict")
         check("Leo is asked", "Maya changed this event while you were editing" in dialog, dialog)
@@ -178,10 +195,13 @@ with sync_playwright() as p:
         )
         check("Use mine keeps his", bool(kept), server_event(leo, event_id)["title"])
 
-        # 2c. Maya deletes it while Leo edits.
+        # 2c. Maya deletes it while Leo is typing.
+        leo.wait_for_timeout(1500)
+        start_renaming(leo, f"{TITLE} (back)")
         gone = api(maya, f"/events/{event_id}", "DELETE")
         check("Maya deletes it", gone["status"] == 204, str(gone))
-        rename_in_place(leo, f"{TITLE} (back)")
+        leo.wait_for_timeout(1500)
+        finish_renaming(leo)
         leo.wait_for_selector(".event-conflict", timeout=8000)
         dialog = leo.inner_text(".event-conflict")
         check("Leo is told", "Maya deleted this event" in dialog, dialog)

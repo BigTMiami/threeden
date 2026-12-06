@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.auth.models import AuthSession
 from app.auth.sessions import CurrentAuth
 from app.core.db import get_db
+from app.live.changes import note_bell
 from app.notifications import bell
 from app.notifications.models import Device, Notification
 from app.notifications.preferences import NotificationSettings, settings_of
@@ -67,6 +68,7 @@ def mark_read(body: MarkRead, auth: CurrentAuth, db: DB) -> UnreadCount:
             )
             .values(read_at=datetime.now(UTC))
         )
+        note_bell(db, auth.account.id)  # your other devices' bells
         db.commit()
     return UnreadCount(count=bell.unread_count(db, auth.account.id))
 
@@ -79,6 +81,7 @@ def mark_all_read(auth: CurrentAuth, db: DB) -> UnreadCount:
         .where(Notification.account_id == auth.account.id, Notification.read_at.is_(None))
         .values(read_at=datetime.now(UTC))
     )
+    note_bell(db, auth.account.id)  # your other devices' bells
     db.commit()
     return UnreadCount(count=0)
 

@@ -73,6 +73,10 @@ struct GroupEventsScreen: View {
         }
         .task { if !model.loaded { await model.load() } }
         .refreshable { await model.load() }
+        .onReceive(NotificationCenter.default.publisher(for: .liveSpaceChanged)) { note in
+            // This group, or one of its events, changed just now (a live update).
+            if note.object as? String == model.space.id { Task { await model.load() } }
+        }
     }
 }
 

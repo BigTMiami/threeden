@@ -1,5 +1,9 @@
 """The FastAPI application. Caddy sends /api/* here, so every route starts with /api."""
 
+import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
@@ -14,6 +18,9 @@ from app.core.version import VERSION
 from app.events import home
 from app.events import routes as events
 from app.hello import routes as hello
+from app.live import changes  # noqa: F401  (watches every session's changes)
+from app.live import routes as live
+from app.live.hub import hub
 from app.notifications import routes as notifications
 from app.spaces import joining, manage
 from app.spaces import routes as spaces
@@ -28,7 +35,19 @@ def operation_id(route: APIRoute) -> str:
     return route.name
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Each API process listens for live changes while it runs (app/live/hub.py)."""
+    listener = asyncio.create_task(hub.listen()) if settings.live_listen else None
+    yield
+    if listener is not None:
+        listener.cancel()
+        with suppress(asyncio.CancelledError):
+            await listener
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="3den API",
     version=VERSION,
     # Interactive docs only in development.
@@ -64,3 +83,4 @@ app.include_router(events.router)
 app.include_router(events.in_spaces)
 app.include_router(home.router)
 app.include_router(notifications.router)
+app.include_router(live.router)

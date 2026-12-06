@@ -331,6 +331,18 @@ struct HomeModelTests {
         #expect(server.requests.contains { $0.url?.query()?.contains("days=30") == true })
     }
 
+    @Test func aLiveUpdateKeepsWhatYouJustAnswered() async throws {
+        let server = FakeEventsServer()
+        let model = await loaded(server)
+        await model.answer(try #require(model.toAnswer.first), .going)
+        await model.load(keepingAnswers: true)  // your own answer, coming back live
+        #expect(model.toAnswer.map(\.title) == ["House meeting"])
+        #expect(model.toAnswer.first?.myAnswer == .going)
+        #expect(model.comingUpShown.isEmpty)  // not twice
+        await model.load()  // an ordinary reload: it moves on
+        #expect(model.toAnswer.isEmpty)
+    }
+
     @Test func anAnswerStaysUntilYouLeaveThenMovesToComingUp() async throws {
         let server = FakeEventsServer()
         let model = await loaded(server)

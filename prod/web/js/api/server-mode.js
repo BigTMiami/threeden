@@ -24,6 +24,7 @@ import { getState } from '../state/store.js';
 import { syncFromServer, forgetServerData } from './sync.js';
 import { watchEventChanges } from './events-api.js';
 import { startNotificationChecks, forgetServerNotifications } from './notifications-api.js';
+import { startLive, stopLive } from './live.js';
 import versionFile from '../../../shared/version.json' with { type: 'json' };
 
 /** This web app's version (prod/shared/version.json; read like permissions.json). */
@@ -73,6 +74,7 @@ export async function startServerMode() {
   try {
     adoptServerAccount(await api('/v1/me'));
     startNotificationChecks();
+    goLive();
   } catch (error) {
     // Not signed in on the server: not signed in here either (a demo account
     // from before, or a session revoked from another device).
@@ -101,6 +103,19 @@ function showVersions() {
   console.info(`[3den] web ${WEB_VERSION}, server ${serverVersion ?? 'not answering'}, ${mode} mode`);
 }
 
+/**
+ * The live connection (js/api/live.js). If this sign-in is signed out from
+ * another device, this page signs out too.
+ */
+function goLive() {
+  startLive({
+    onSignedOut: () => {
+      signOutHere();
+      window.location.hash = '#signin';
+    },
+  });
+}
+
 /** Bring the copied groups up to date; a failure leaves the last copy (and says so in the console). */
 function syncQuietly() {
   return syncFromServer().catch((error) => console.warn('[3den] Couldn’t load your groups from the server:', error));
@@ -114,6 +129,7 @@ function syncQuietly() {
 export async function switchMode(next) {
   try { window.localStorage.setItem(MODE_KEY, next); } catch { /* private window: this visit only */ }
   const wasServer = isServerMode();
+  stopLive();
   forgetServerData();
   forgetServerNotifications();
   signOut();
@@ -134,6 +150,7 @@ export async function serverSignIn(login, password) {
   const id = adoptServerAccount(account);
   await syncQuietly();
   startNotificationChecks();
+  goLive();
   return id;
 }
 
@@ -152,6 +169,7 @@ export async function serverSignUp({ name, username, email, password, inviteCode
   const memberId = adoptServerAccount(account);
   if (joined) await syncQuietly();
   startNotificationChecks();
+  goLive();
   return { memberId, joinedId: joined?.id ?? null };
 }
 
@@ -162,6 +180,7 @@ export async function serverSignUp({ name, username, email, password, inviteCode
 export function signOutHere() {
   signOut();
   if (isServerMode()) {
+    stopLive();
     forgetServerData();
     forgetServerNotifications();
     api('/v1/auth/signout', { method: 'POST' }).catch(() => {});

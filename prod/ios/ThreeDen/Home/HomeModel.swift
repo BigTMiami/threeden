@@ -32,7 +32,10 @@ final class HomeModel {
         self.onError = onError
     }
 
-    func load() async {
+    /// Everything again. `keepingAnswers` (a live update, Cycle 10): what you
+    /// answered here stays under For you, as it would until you leave the tab.
+    func load(keepingAnswers: Bool = false) async {
+        let kept = keepingAnswers ? toAnswer.filter { answeredHere.contains($0.id) } : []
         do {
             async let home = api.home()
             async let spaces = api.mySpaces()
@@ -42,7 +45,14 @@ final class HomeModel {
             joinRequests = now.joinRequests
             myRequests = now.myRequests
             self.spaces = groups
-            answeredHere = []
+            if keepingAnswers {
+                for event in kept where !toAnswer.contains(where: { $0.id == event.id }) {
+                    toAnswer.append(now.comingUp.first { $0.id == event.id } ?? event)
+                }
+                toAnswer.sort { ($0.startsAt, $0.title) < ($1.startsAt, $1.title) }
+            } else {
+                answeredHere = []
+            }
             error = nil
         } catch let error as APIError {
             onError(error)

@@ -20,6 +20,9 @@ from app.core.settings import get_settings
 from app.main import app
 from tests.event_world import world  # noqa: F401  (the events tests' fixture)
 
+# No live listener in the tests: test_live.py listens for itself.
+get_settings().live_listen = False
+
 SERVER_DIR = Path(__file__).resolve().parent.parent
 
 # Real Argon2 takes about 50 ms a hash (much more on a busy Docker VM).

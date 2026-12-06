@@ -1,11 +1,8 @@
 # 3den: notifications and live updates (Cycles 9 and 10)
 
-Status: **Cycle 9 is being built.** Done: the server side (9.3), the bell
-on the website and in the app (9.4), and email on your Mac through Mailpit
-(9.5), SES for threeden.com (9.6), and real email from the testing server
-(9.7, version 0.9.2, Dec 6). Pushes reach the phone from TestFlight
-(9.8, 9.9, Dec 6). Next is your review (9.10). The
-design note was approved Dec 5, with all four defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
+Status: **Cycle 10 is built and waits for your review (10.5), in version
+0.10.0.** Cycle 9 is done: the bell, email and pushes all work from the
+testing server and TestFlight (Dec 6). Cycle 9's design note was approved Dec 5, with all four defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
 of [dev_plan_2.md](dev_plan_2.md), moved into their own document because
 they need more background than the other cycles: email, Apple's push
 service, and how the website hears about new things. Step numbers stay 9.x
@@ -43,7 +40,7 @@ otherwise. Progress: change ⬜ to ✅.
 | ✅ | **9.7** Email from the testing server (0.9.2, Dec 6: the test email reached the inbox) | 🤖 Claude | An email reaches your inbox, not spam |
 | ✅ | **9.8** Apple: turn on push for the app ID, and make a push key (Dec 6: key NNNP8XU5B5, Sandbox & Production, is in Parameter Store as `APNS_KEY`, one line. The first key, 2JV375AJK2, was Sandbox only) | 🧑 You | The key's file is downloaded and its Key ID noted |
 | ✅ | **9.9** Push: the app asks permission and sends its device token; the worker sends through Apple. Built in 0.9.3: `server/app/notifications/push.py` and `ios/ThreeDen/Notifications/Push.swift`. Dec 6: a push reached the phone from TestFlight, and tapping it opened the event. 0.9.4: the app's bell checks every minute while open. 0.9.5: a tapped push is marked read even when it starts the app | 🤖 Claude | A push reaches your phone from TestFlight |
-| ⬜ | **9.10** Try it, review and commit | 🧑 You | Committed |
+| ✅ | **9.10** Try it, review and commit (Dec 6: you tried it all; your one change, Edit and Delete on the website's event page, is in 0.10.0) | 🧑 You | Committed |
 
 **How 9.3 was built (Dec 5):**
 
@@ -546,9 +543,125 @@ within a second, with no reload.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **10.1** Design note: the WebSocket (`/api/v1/live`, signed in with the session), what it sends (the same change events as notifications), Postgres LISTEN/NOTIFY to reach every API worker, and catching up after a dropped connection | 🤖 Claude | Note written |
-| ⬜ | **10.2** Approve or adjust | 🧑 You | Approved |
-| ⬜ | **10.3** The endpoint, through Caddy, with tests for who receives what (never something you can't see) | 🤖 Claude | `make test` passes |
-| ⬜ | **10.4** Web: `sync.js` applies changes as they arrive (replacing the prototype's between-windows sync for server groups), and the bell stops polling every minute; iOS: listens while the app is open and refreshes when it comes back | 🤖 Claude | A browser check with two people; iOS tests |
+| ✅ | **10.1** Design note (below): the WebSocket (`/api/v1/live`, signed in with the session), what it sends (the same change events as notifications), Postgres LISTEN/NOTIFY to reach every API worker, and catching up after a dropped connection | 🤖 Claude | Note written |
+| ✅ | **10.2** Approve or adjust (Dec 6: you asked to go straight on to 10.5, and review it all there) | 🧑 You | Approved |
+| ✅ | **10.3** The endpoint, through Caddy, with tests for who receives what (never something you can't see) | 🤖 Claude | `make test` passes |
+| ✅ | **10.4** Web: `sync.js` applies changes as they arrive (replacing the prototype's between-windows sync for server groups), and the bell stops polling every minute; iOS: listens while the app is open and refreshes when it comes back | 🤖 Claude | A browser check with two people; iOS tests |
 | ⬜ | **10.5** Try it, review and commit | 🧑 You | Committed |
 | ⬜ | **10.6** Look back together, and outline dev_plan_3.md | 🧑 You + 🤖 Claude | Outlined |
+
+### Design note (step 10.1)
+
+**What it does.** Today a page only changes when it asks the server. With
+live updates, the server tells each open page and app the moment something
+they can see changes. Leo answers on his phone, and Maya's open page shows
+it within a second.
+
+**One connection per open page or app.**
+- It's a WebSocket at `/api/v1/live`: a connection that stays open, so the
+  server can send at any time.
+- It's signed in the same way as everything else: the website's cookie, or
+  the app's token.
+- The website's connection must come from the 3den site itself (the Origin
+  check), so another site can't open one with your cookie.
+
+**It says what changed, never the details.** Each message is tiny:
+
+| Message | Means | The page then… |
+|---|---|---|
+| `{"t":"event","event":…,"space":…}` | an event, its answers, hosts or guests changed | asks for that event (gone means deleted) |
+| `{"t":"space","space":…}` | a group, its members or join requests changed | reloads that group |
+| `{"t":"bell"}` | your notifications changed | checks the bell's number |
+| `{"t":"bye"}` | this sign-in was signed out | signs out here too |
+
+The page fetches what changed through the usual API, which checks
+permission again. So a message can never show anyone something they can't
+see.
+
+**Who gets each message.**
+- **An event:** only people who can see it, by the same rule as the API.
+  That's limited to the group's members and the people tied to the event
+  (its hosts, guests, and anyone who answered).
+- **A group:** its members, and whoever was added, removed or asked to join.
+- **The bell:** only you, on every device you're signed in on, so reading a
+  line on the phone clears it on the website too.
+- **Signing out:** that sign-in's connections close.
+
+**How it reaches every server process.** The testing server runs two API
+processes. A change saved by one must reach connections held by the other.
+- The change and a Postgres `NOTIFY live` go in the same transaction, so a
+  message goes out only if the change was saved.
+- Each API process listens on `live` and passes each message to its own
+  connections.
+
+**Catching up after a dropped connection.** Phones sleep, and Wi-Fi drops.
+- The page reconnects after 1, 2, 5 and 10 seconds, then every 30 seconds.
+- Once it's back, it reloads everything once, so nothing is missed.
+- The bell also keeps a slow check every 5 minutes, in case a connection
+  dies without anyone noticing.
+
+**On each side.**
+- **Server:** `app/live/`. The changes are noticed where they're saved
+  (SQLAlchemy's session events), so nothing that changes an event can
+  forget to send.
+- **Website:** `js/api/live.js`. One connection after signing in. It
+  replaces the one-minute bell timer.
+- **App:** one connection while the app is open, closed in the background.
+  Home, the bell, and an open event refresh when their thing changes.
+- **Caddy** passes WebSockets through as they are, so it needs no change.
+
+**Not covered.**
+- Someone who opened a public event by its link, without being in its
+  group, sees changes when they reload.
+- An event someone can no longer see (made invite-only, say) stays on their
+  screen until the next full reload. Opening it says it's gone.
+
+**Cost:** nothing new. 50 open connections are nothing to the server.
+
+### How 10.3 and 10.4 were built (Dec 6)
+
+**Server** (`server/app/live/`):
+- `changes.py` notices changes through SQLAlchemy's session events and sends
+  each message as a Postgres NOTIFY before the commit. Changes made in bulk
+  (marking the bell read, taking back cancellations) say so with
+  `note_bell`.
+- Who can see an event is checked person by person with the API's own rule.
+  A first try did it in one query, and a test caught it telling Leo about an
+  invite-only event he wasn't invited to.
+- `hub.py` holds each process's open connections and listens on `live`.
+  `routes.py` is the WebSocket at `/api/v1/live`. A connection that isn't
+  signed in gets `{"t":"bye"}` and is closed with 4401. Another site gets
+  4403.
+- 13 tests in `tests/test_live.py`. 215 server tests in all.
+
+**Website** (`web/js/api/live.js`):
+- One connection after signing in. Events are fetched again one at a time
+  (`refreshServerEvent` in `sync.js`); group changes bring one sync.
+- The bell's timer is now every 5 minutes, in case the connection dies
+  quietly.
+- Signing out from another device signs this page out too.
+- **While you're editing an event, its live updates wait.** This covers
+  its editor, its name or time being changed in place, and the
+  "changed while you were editing" question. Without this, a live update
+  swapped in Maya's version under Leo's open edit. His save could then
+  quietly undo her change, and his typing could vanish. Now his save starts
+  from the copy he began with, and he's asked, as before. `isBeingEdited`
+  in `sync.js`. `web_event_editing.py` now has Leo start typing before
+  Maya's change.
+- `e2e/web_live.py`: Maya and Leo in two windows, 7 checks, no reloads.
+
+**App** (`ios/ThreeDen/Live/LiveConnection.swift`):
+- Connected while the app is in front. Home, the Groups tab, a group's
+  events, an open event page and the bell refresh when their thing changes.
+- What you just answered on Home stays under For you
+  (`load(keepingAnswers:)`).
+- The bell's timer is now every 5 minutes too.
+- In the Simulator, Maya's new event showed on Leo's Home, and his bell
+  went to 1, within 3 seconds, with nobody touching the app. 94 app tests.
+
+**Also in 0.10.0, from your Cycle 9 review:**
+- **The website's event page** now has Edit and Delete at the top for its
+  hosts. Before, they were only in the calendar.
+- **An event with no end time** can now be edited on the website. Its time
+  shows as just the start, not "5:00 – 5:00pm".
+- `e2e/web_event_page.py`: 8 checks.

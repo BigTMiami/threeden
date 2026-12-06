@@ -83,6 +83,9 @@ struct MainTabs: View {
     @State private var notifications: NotificationsModel
     @State private var notificationSettings: NotificationSettingsModel
     @State private var tab = AppTab.home
+    /// Live updates while the app is open (Live/LiveConnection.swift).
+    @State private var live: LiveConnection?
+    @State private var reload: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
 
     init(session: SessionModel, account: Account, hello: HelloModel, events: EventsAPI) {
@@ -123,12 +126,22 @@ struct MainTabs: View {
             Task { await notifications.refreshCount() }  // back in front: the bell's number
         }
         .task { await Push.shared.signedIn(events) }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Live while the app is in front; closed in the background.
+            if live == nil {
+                live = LiveConnection(api: session.api, onChange: liveChanged) {
+                    session.handle(.http(status: 401, detail: nil))  // signed out elsewhere
+                }
+            }
+            if phase == .active { live?.start() } else { live?.stop() }
+        }
+        .onDisappear { live?.stop() }  // signed out
         .task(id: scenePhase) {
-            // While the app is open, check the bell every minute, as the
-            // website does. Stops when the app goes to the background.
+            // A slow check of the bell too, in case the live connection dies
+            // without anyone noticing. Stops in the background.
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(5 * 60))
                 if Task.isCancelled { break }
                 await notifications.refreshCount()
             }
@@ -158,6 +171,41 @@ struct MainTabs: View {
                 tab = .groups
                 groups.pendingCode = code
             }
+        }
+    }
+}
+
+extension MainTabs {
+    /// A live message: refresh what it's about.
+    private func liveChanged(_ change: LiveConnection.Change) {
+        switch change {
+        case .bell:
+            Task {
+                await notifications.refreshCount()
+                if notifications.loaded { await notifications.load() }
+            }
+        case .event(let id, let space):
+            NotificationCenter.default.post(name: .liveEventChanged, object: id)
+            NotificationCenter.default.post(name: .liveSpaceChanged, object: space)
+            reloadSoon()
+        case .space(let space):
+            NotificationCenter.default.post(name: .liveSpaceChanged, object: space)
+            reloadSoon()
+        case .reconnected:
+            reloadSoon()
+            Task { await notifications.refreshCount() }
+        }
+    }
+
+    /// Home and Groups again, once for several messages close together.
+    private func reloadSoon() {
+        reload?.cancel()
+        reload = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            if home.loaded { await home.load(keepingAnswers: true) }
+            if upcoming.loaded { await upcoming.load() }
+            await groups.load()
         }
     }
 }

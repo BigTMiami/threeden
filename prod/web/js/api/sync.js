@@ -17,6 +17,8 @@
  *                           change made through js/api/groups-api.js.
  *   fetchServerEvent(id)    one event you have a link to (a public event of a
  *                           group you're not in), for the event page.
+ *   refreshServerEvent(id, spaceId)   one event again, after a live message
+ *                           (js/api/live.js, Cycle 10)
  *   fetchServerGroup(id)    a public group you're not in, opened by link, so
  *                           its header can offer Join or Ask to join.
  *   forgetServerData()      remove the copies (signing out, switching modes).
@@ -85,7 +87,8 @@ export function toLocalEvent(e) {
     endDate: endDate < start.date ? start.date : endDate,
     allDay: e.all_day,
     time: e.all_day ? '' : start.time,
-    endTime: e.all_day ? '' : end.time,
+    // No end, or an end the same as the start: shown as just the start time.
+    endTime: e.all_day || !e.ends_at || Date.parse(e.ends_at) === Date.parse(e.starts_at) ? '' : end.time,
     repeat: 'none',
     location: e.location,
     notes: e.notes,
@@ -273,6 +276,66 @@ export async function fetchServerEvent(eventId) {
     calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []).filter((x) => x.id !== e.id), toLocalEvent(e)] };
   }, 'space', 'layout');
   return true;
+}
+
+/**
+ * Is this event (or, with no id, any event) being edited on screen right
+ * now? Its editor is open, its name or time is being changed in place, or
+ * the "changed while you were editing" question is showing.
+ * @param {string} [eventId]
+ */
+export function isBeingEdited(eventId) {
+  if (typeof document === 'undefined') return false;
+  if (document.querySelector('.event-conflict')) return true;
+  const id = eventId ? `="${CSS.escape(eventId)}"` : '';
+  return Boolean(document.querySelector(`form.event-editor[data-event-id${id}], .event-page[data-event-id${id}] .is-editing`));
+}
+
+/** Events whose live update waits for their editing to end: id → group id. */
+const waitingForEdit = new Map();
+/** @type {ReturnType<typeof setInterval> | null} */
+let editWatch = null;
+
+/**
+ * Hold a live update until the editing ends. Then saving works as it did
+ * before live updates: from the copy you started editing, so a change
+ * someone made meanwhile brings "Maya changed this while you were editing"
+ * instead of being quietly undone. Your typing isn't redrawn away either.
+ * @param {string} eventId
+ * @param {string} spaceId
+ */
+function afterEditing(eventId, spaceId) {
+  waitingForEdit.set(eventId, spaceId);
+  editWatch ??= setInterval(() => {
+    for (const [id, space] of waitingForEdit) {
+      if (isBeingEdited(id)) continue;
+      waitingForEdit.delete(id);
+      refreshServerEvent(id, space).catch(() => {});
+    }
+    if (!waitingForEdit.size && editWatch) { clearInterval(editWatch); editWatch = null; }
+  }, 1000);
+}
+
+/**
+ * A live message said this event changed (js/api/live.js): ask for it again
+ * and put it in its group's calendar, or take it out if it's gone (deleted,
+ * or you can no longer see it). A group that isn't here yet brings a full
+ * sync. While you're editing it, it waits (afterEditing).
+ * @param {string} eventId
+ * @param {string} spaceId
+ */
+export async function refreshServerEvent(eventId, spaceId) {
+  if (!getCurrentUser()?.server || !isServerId(eventId)) return;
+  if (isBeingEdited(eventId)) { afterEditing(eventId, spaceId); return; }
+  const moduleId = calendarIdOf(spaceId);
+  if (!getModule(moduleId)) { await syncFromServer(); return; }
+  try {
+    const e = await api(`/v1/events/${eventId}`);
+    notThere.delete(eventId);
+    putEvent(moduleId, toLocalEvent(e), e);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) dropEvent(moduleId, eventId);
+  }
 }
 
 const groupNotThere = new Set();

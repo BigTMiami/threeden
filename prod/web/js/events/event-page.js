@@ -41,7 +41,7 @@ import { showToast } from '../ui/toast.js';
 import { offerPushOnce, turnOnPush } from '../state/delivery.js';
 import { offerFullAccountOnce, fullAccountNudge } from '../onboarding/finish-account.js';
 import { renderText } from '../ui/text.js';
-import { getCurrentUser, getMember, getSpace, getSpaces } from '../state/store.js';
+import { getCurrentUser, getMember, getModule, getSpace, getSpaces, updateModuleData } from '../state/store.js';
 import { findAccountByLogin, getAccounts } from '../state/accounts.js';
 import { findEvent, updateEvent, canViewEvent, canEditEvent, hostGroupsOf } from '../state/events.js';
 import { can } from '../state/permissions.js';
@@ -66,6 +66,8 @@ import { eventShareButton } from './event-share.js';
 import { isServerMode } from '../api/server-mode.js';
 import { fetchServerEvent, isServerId } from '../api/sync.js';
 import { findPersonByUsername } from '../api/events-api.js';
+import { renderEventEditor } from '../modules/calendar/calendar-editor.js';
+import { openModal } from '../ui/modal.js';
 
 /** Events whose page is being customized right now (by id). */
 const customizing = new Set();
@@ -255,13 +257,16 @@ export function renderEventPage(container, eventId, friendCode = null) {
 
   replaceChildren(container,
     h('button', { type: 'button', class: 'link-button module-page__back', onClick: () => goBack('#') }, icon('arrowLeft', 14), ` ${backLabel('Back', (id) => getSpace(id)?.name ?? null)}`),
-    h('article', { class: `event-page${editing ? ' is-customizing' : ''}`, style: { '--event-color': colorValue(event.color) } },
+    h('article', { class: `event-page${editing ? ' is-customizing' : ''}`, 'data-event-id': event.id, style: { '--event-color': colorValue(event.color) } },
       eventCoverBanner(event, 'event-page__cover', { natural: true }),
       h('header', { class: `event-page__hero${hasCover(event) ? ' event-page__hero--cover' : ''}` },
         h('div', { class: 'event-page__hero-top' },
           h('span', { class: `event-badge event-badge--${event.visibility} event-page__badge` }, visibility?.label),
           h('span', { class: 'event-page__hero-actions' },
             canEdit && !editing && !event.server ? h('button', { type: 'button', class: 'button button--small', onClick: () => { customizing.add(event.id); redraw(); } }, icon('pencil', 14), ' Customize page') : null,
+            // Hosts (and whoever else may edit it) change or delete it right here.
+            canEdit && !editing ? h('button', { type: 'button', class: 'button button--small event-page__edit', onClick: () => openEditor(found, me, redraw) }, icon('pencil', 14), ' Edit') : null,
+            canEdit && !editing ? h('button', { type: 'button', class: 'button button--small event-page__delete', onClick: () => deleteEvent(found) }, icon('trash', 14), ' Delete') : null,
             eventShareButton(found, me))),
         event.emoji ? h('span', { class: 'event-page__emoji', 'aria-hidden': 'true' }, event.emoji) : null,
         // Hosts can tap the name or the time to change it right here.
@@ -301,6 +306,37 @@ export function renderEventPage(container, eventId, friendCode = null) {
 }
 
 /** Invite people, the link, edit in the calendar. (Sharing is the Share button at the top.) */
+/** The calendar's editor in a pop-up: every field, Save, Cancel, and Delete. */
+function openEditor(found, me, redraw) {
+  const { event, space } = found;
+  const members = space.memberIds.map(getMember).filter(Boolean);
+  let modal = null;
+  const close = () => modal?.close();
+  const editor = renderEventEditor({
+    event, isNew: false, members, showAttendees: members.length > 1, me,
+    homeGroupId: space.kind === 'group' ? space.id : null,
+    mineToggle: false,
+    kinds: ['event'],
+    onSave: (fields) => {
+      updateEvent(event.id, (saved) => Object.assign(saved, fields));
+      close();
+      showToast(`Saved "${fields.title}".`);
+      redraw();
+    },
+    onCancel: close,
+    onDelete: () => { close(); deleteEvent(found); },
+  });
+  modal = openModal(editor, { label: 'Edit event', className: 'event-page__edit-modal', onDismiss: close });
+}
+
+/** Delete it, as the calendar does: gone at once, with Undo in the toast. */
+function deleteEvent({ event, moduleId }) {
+  const before = structuredClone(getModule(moduleId).data);
+  updateModuleData(moduleId, { ...before, events: before.events.filter((e) => e.id !== event.id) });
+  goBack('#');
+  showToast(`Deleted "${event.title}".`, { actionLabel: 'Undo', onAction: () => updateModuleData(moduleId, before) });
+}
+
 function renderHostTools(found, me, { isHost, canEdit, moduleId, redraw }) {
   const { event } = found;
   const input = h('input', { type: 'text', class: 'input input--compact', placeholder: '@username', list: 'event-invite-options', 'aria-label': 'Invite by username' });
