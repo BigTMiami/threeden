@@ -51,4 +51,15 @@ extension EventsAPI {
             _ = try await client.muteSpace(path: .init(spaceId: spaceID), body: .json(.init(muted: muted))).ok
         }
     }
+
+    /// This phone gets pushes: Apple's token for it (as hex), and which of
+    /// Apple's servers the token is for ("sandbox" or "production").
+    func registerDevice(token: String, environment: String, appVersion: String) async throws(APIError) {
+        try await call {
+            _ = try await client.registerDevice(
+                body: .json(.init(
+                    token: token, environment: environment, appVersion: String(appVersion.prefix(40))))
+            ).noContent
+        }
+    }
 }

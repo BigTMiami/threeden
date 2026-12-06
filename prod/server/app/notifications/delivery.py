@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.notifications import mail
+from app.notifications import mail, push
 from app.notifications.models import Job, Notification
 
 log = logging.getLogger("worker")
@@ -36,9 +36,9 @@ def not_set_up(db: Session, notification: Notification) -> str:
 
 
 def default_senders() -> dict[str, Sender]:
-    """Email through SMTP (mail.py; it skips when no SMTP host is set). Push
-    comes in step 9.9; until then, push jobs are skipped."""
-    return {"email": mail.send, "push": not_set_up}
+    """Email through SMTP (mail.py) and pushes through Apple (push.py). Each
+    skips when it isn't set up: no SMTP host, or no push key."""
+    return {"email": mail.send, "push": push.send}
 
 
 def run_one(db: Session, senders: dict[str, Sender] | None = None) -> bool:

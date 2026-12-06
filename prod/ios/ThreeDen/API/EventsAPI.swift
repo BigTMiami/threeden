@@ -23,7 +23,11 @@ struct EventsAPI: Sendable {
     /// The server, for links to share (GroupsAPI.swift's InviteLink.web).
     let serverURL: URL
 
-    init(api: APIClient) {
+    /// Called after you say Going (the app asks for push permission then).
+    let afterGoing: @Sendable () -> Void
+
+    init(api: APIClient, afterGoing: @escaping @Sendable () -> Void = {}) {
+        self.afterGoing = afterGoing
         serverURL = api.baseURL
         client = Client(
             serverURL: api.baseURL,
@@ -52,11 +56,13 @@ struct EventsAPI: Sendable {
     /// Going, Maybe, or Can't go (nil takes your answer back). `version` is the
     /// event's version you were looking at: if it has changed since, 409.
     func answer(_ id: String, _ answer: Answer?, version: Int?) async throws(APIError) -> Event {
-        try await call {
+        let event = try await call {
             try await client.answerEvent(
                 path: .init(eventId: id), body: .json(.init(answer: answer, version: version))
             ).ok.body.json
         }
+        if answer == .going { afterGoing() }
+        return event
     }
 
     /// Home: events to answer, join requests, and what's coming up for you

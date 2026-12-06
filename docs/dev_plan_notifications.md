@@ -3,8 +3,10 @@
 Status: **Cycle 9 is being built.** Done: the server side (9.3), the bell
 on the website and in the app (9.4), and email on your Mac through Mailpit
 (9.5), SES for threeden.com (9.6), and real email from the testing server
-(9.7, version 0.9.2, Dec 6). Next is your Apple push key (9.8). The design note was approved Dec 5, with all four
-defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
+(9.7, version 0.9.2, Dec 6). Push (9.8, 9.9) is built in 0.9.3, with a
+push key that works on both of Apple's servers; next is trying it from
+TestFlight. The
+design note was approved Dec 5, with all four defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
 of [dev_plan_2.md](dev_plan_2.md), moved into their own document because
 they need more background than the other cycles: email, Apple's push
 service, and how the website hears about new things. Step numbers stay 9.x
@@ -40,8 +42,8 @@ otherwise. Progress: change ⬜ to ✅.
 | ✅ | **9.5** Email on your Mac, through Mailpit | 🤖 Claude | The email shows at `localhost:8025` (0.9.1) |
 | ✅ | **9.6** SES for threeden.com: the domain, its DNS records, and a user that can only send. Changes AWS, so Claude asks first. Made Dec 6 with `infra/aws/ses_setup.sh testing` (its `--check` changes nothing); verified within minutes | 🤖 Claude + 🧑 You (OK) | SES shows threeden.com as verified |
 | ✅ | **9.7** Email from the testing server (0.9.2, Dec 6: the test email reached the inbox) | 🤖 Claude | An email reaches your inbox, not spam |
-| ⬜ | **9.8** Apple: turn on push for the app ID, and make a push key | 🧑 You | The key's file is downloaded and its Key ID noted |
-| ⬜ | **9.9** Push: the app asks permission and sends its device token; the worker sends through Apple | 🤖 Claude | A push reaches your phone from TestFlight |
+| ✅ | **9.8** Apple: turn on push for the app ID, and make a push key (Dec 6: key NNNP8XU5B5, Sandbox & Production, is in Parameter Store as `APNS_KEY`, one line. The first key, 2JV375AJK2, was Sandbox only) | 🧑 You | The key's file is downloaded and its Key ID noted |
+| ⬜ | **9.9** Push: the app asks permission and sends its device token; the worker sends through Apple. Built in 0.9.3: `server/app/notifications/push.py` and `ios/ThreeDen/Notifications/Push.swift` | 🤖 Claude | A push reaches your phone from TestFlight |
 | ⬜ | **9.10** Try it, review and commit | 🧑 You | Committed |
 
 **How 9.3 was built (Dec 5):**

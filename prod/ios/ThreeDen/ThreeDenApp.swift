@@ -1,7 +1,10 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct ThreeDenApp: App {
+    /// Apple's push callbacks (Notifications/Push.swift).
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var session: SessionModel
     @State private var hello: HelloModel
     private let events: EventsAPI
@@ -19,7 +22,9 @@ struct ThreeDenApp: App {
         let api = APIClient(baseURL: AppConfig.apiBaseURL, tokens: tokens)
         _session = State(initialValue: SessionModel(api: api))
         _hello = State(initialValue: HelloModel(api: api))
-        events = EventsAPI(api: api)
+        events = EventsAPI(api: api) {
+            Task { @MainActor in await Push.shared.askAfterGoing() }
+        }
     }
 
     var body: some Scene {
@@ -71,6 +76,7 @@ struct MainTabs: View {
     let session: SessionModel
     let account: Account
     let hello: HelloModel
+    let events: EventsAPI
     @State private var groups: GroupsModel
     @State private var home: HomeModel
     @State private var upcoming: UpcomingModel
@@ -83,6 +89,7 @@ struct MainTabs: View {
         self.session = session
         self.account = account
         self.hello = hello
+        self.events = events
         let meID = account.id.uuidString
         _groups = State(initialValue: GroupsModel(api: events, meID: meID) { error in session.handle(error) })
         _home = State(initialValue: HomeModel(api: events, meID: meID) { error in session.handle(error) })
@@ -114,6 +121,17 @@ struct MainTabs: View {
             guard phase == .active else { return }
             if tab == .home && home.loaded { Task { await home.load() } }
             Task { await notifications.refreshCount() }  // back in front: the bell's number
+        }
+        .task { await Push.shared.signedIn(events) }
+        .onChange(of: Push.shared.tapped) { _, target in
+            if target != nil { tab = .home }  // Home opens it
+        }
+        .onChange(of: Push.shared.arrivals) { _, _ in
+            Task { await notifications.refreshCount() }
+        }
+        .onChange(of: notifications.unread) { _, count in
+            // The number on the app's icon follows the bell's.
+            UNUserNotificationCenter.current().setBadgeCount(count)
         }
         .onOpenURL { url in
             guard let code = InviteLink.code(from: url.absoluteString) else { return }

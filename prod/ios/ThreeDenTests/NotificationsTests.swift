@@ -66,6 +66,8 @@ private final class FakeBellServer: @unchecked Sendable {
         case ("POST", "/api/v1/me/notifications/read"), ("POST", "/api/v1/me/notifications/read-all"):
             unread = 0
             return (200, #"{"count":0}"#)
+        case ("PUT", "/api/v1/me/devices"):
+            return (204, "")
         case ("GET", "/api/v1/me/notification-settings"):
             return (200, #"{"email":"\#(email)","push":"\#(push)"}"#)
         case ("PATCH", "/api/v1/me/notification-settings"):
@@ -158,5 +160,25 @@ struct NotificationsTests {
         #expect(model.settings?.push == .all)
         #expect(model.settings?.email == .off)
         #expect(model.error == nil)
+    }
+
+    @Test func aPhonesTokenGoesToTheServer() async throws {
+        let server = FakeBellServer()
+        try await server.client().registerDevice(token: "ab12", environment: "production", appVersion: "0.9.3")
+        #expect(server.requests.last?.httpMethod == "PUT")
+        #expect(server.requests.last?.url?.path() == "/api/v1/me/devices")
+        #expect(server.lastBody as? [String: String] == [
+            "token": "ab12", "environment": "production", "app_version": "0.9.3",
+        ])
+    }
+
+    @Test func aTappedPushOpensWhatItsAbout() {
+        #expect(NotificationTarget(eventID: "e1", spaceID: "s1", kind: "event_added") == .event("e1"))
+        #expect(NotificationTarget(eventID: nil, spaceID: "s1", kind: "join_requested") == .members("s1"))
+        #expect(NotificationTarget(eventID: nil, spaceID: "s1", kind: "join_accepted") == nil)
+    }
+
+    @Test func theSimulatorUsesApplesSandbox() {
+        #expect(Push.environment == "sandbox")
     }
 }

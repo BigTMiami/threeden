@@ -3,8 +3,11 @@ settings, muting, iPhones, and the worker. The same world as test_events.py:
 Leo owns 14 Juniper Lane (private), where Maya is an admin; Grace runs
 Eastside Mutual Aid (public), where Leo is a member; Olive is in neither."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
+import httpx
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
@@ -627,3 +630,147 @@ def test_with_a_password_the_email_signs_in_first(
     create(client, world, "maya", world.juniper)
     delivery.run_due(db)
     assert smtp.logins == ["AKIAEXAMPLE"] and len(smtp.sent) == 1
+
+
+# ─── Pushes, through a pretend Apple (push.py) ───────────────────────────────
+
+
+class FakeApple:
+    """Answers like Apple's push service: 200, or what `answers` says for a
+    token. Keeps what it was sent."""
+
+    def __init__(self) -> None:
+        self.sent: list[httpx.Request] = []
+        self.answers: dict[str, tuple[int, str]] = {}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append(request)
+        token = request.url.path.rsplit("/", 1)[-1]
+        status, reason = self.answers.get(token, (200, ""))
+        return httpx.Response(status, json={"reason": reason} if reason else None)
+
+
+@pytest.fixture
+def apple(monkeypatch: pytest.MonkeyPatch):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from app.core.settings import get_settings
+    from app.notifications import push
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+    one_line = "".join(line for line in pem.splitlines() if "-----" not in line)
+    settings = get_settings()
+    for name, value in {
+        "apns_key": one_line,  # as Parameter Store has it
+        "apns_key_id": "ABC123DEFG",
+        "apns_team_id": "TEAM123456",
+        "smtp_host": "",  # emails skipped: only pushes here
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    fake = FakeApple()
+    monkeypatch.setattr(push, "_client", httpx.Client(transport=httpx.MockTransport(fake)))
+    push.forget_pass()
+    fake.public_key = key.public_key()
+    return fake
+
+
+def test_a_push_goes_to_apple_signed_with_the_key(
+    client: TestClient, world: World, db: Session, apple
+) -> None:
+    add_phone(client, world, "leo")
+    event = create(client, world, "maya", world.juniper)
+    delivery.run_due(db)
+    [request] = apple.sent
+    assert str(request.url) == f"https://api.push.apple.com/3/device/{TOKEN}"
+    assert request.headers["apns-topic"] == "com.threeden.Threeden"
+    assert request.headers["apns-push-type"] == "alert"
+    signed = request.headers["authorization"].removeprefix("bearer ")
+    claims = jwt.decode(signed, apple.public_key, algorithms=["ES256"])
+    assert claims["iss"] == "TEAM123456"
+    assert jwt.get_unverified_header(signed)["kid"] == "ABC123DEFG"
+    body = json.loads(request.content)
+    assert body["aps"]["alert"]["body"].startswith("Maya added “Game night” to 14 Juniper Lane")
+    assert body["aps"]["badge"] == 1
+    assert body["aps"]["thread-id"] == str(world.juniper.id)
+    assert body["event_id"] == event["id"] and body["kind"] == "event_added"
+    [line] = bell(client, world, "leo")
+    assert body["id"] == line["id"]
+    push_jobs = [j for j in jobs_for(db, world, "leo") if j.kind == "push"]
+    assert [j.outcome for j in push_jobs] == ["sent"]
+
+
+def test_a_phone_run_from_xcode_uses_apples_sandbox(
+    client: TestClient, world: World, db: Session, apple
+) -> None:
+    client.put(
+        "/api/v1/me/devices",
+        json={"token": TOKEN, "environment": "sandbox"},
+        headers=world.auth("leo"),
+    )
+    create(client, world, "maya", world.juniper)
+    delivery.run_due(db)
+    assert apple.sent[0].url.host == "api.sandbox.push.apple.com"
+
+
+def test_the_signed_pass_is_reused(client: TestClient, world: World, db: Session, apple) -> None:
+    add_phone(client, world, "leo")
+    create(client, world, "maya", world.juniper)
+    create(client, world, "maya", world.juniper, title="Movie night")
+    delivery.run_due(db)
+    first, second = apple.sent
+    assert first.headers["authorization"] == second.headers["authorization"]
+
+
+def test_a_deleted_apps_phone_is_forgotten(
+    client: TestClient, world: World, db: Session, apple
+) -> None:
+    add_phone(client, world, "leo")
+    apple.answers[TOKEN] = (410, "Unregistered")
+    create(client, world, "maya", world.juniper)
+    delivery.run_due(db)
+    db.expire_all()
+    assert db.scalars(select(Device)).all() == []
+    push_jobs = [j for j in jobs_for(db, world, "leo") if j.kind == "push"]
+    assert [j.outcome for j in push_jobs] == ["skipped"]
+
+
+def test_when_apple_is_down_the_push_tries_again(
+    client: TestClient, world: World, db: Session, apple
+) -> None:
+    add_phone(client, world, "leo")
+    apple.answers[TOKEN] = (503, "ServiceUnavailable")
+    create(client, world, "maya", world.juniper)
+    delivery.run_due(db)
+    [job] = [j for j in jobs_for(db, world, "leo") if j.kind == "push"]
+    assert job.done_at is None and job.tries == 1
+    assert "503 ServiceUnavailable" in job.last_error
+
+
+def test_no_push_key_means_no_push(
+    client: TestClient, world: World, db: Session, apple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "apns_key", "")
+    add_phone(client, world, "leo")
+    create(client, world, "maya", world.juniper)
+    delivery.run_due(db)
+    assert apple.sent == []
+    [job] = [j for j in jobs_for(db, world, "leo") if j.kind == "push"]
+    assert job.outcome == "skipped"
+
+
+def test_the_key_works_as_one_line_or_as_the_file() -> None:
+    from app.notifications.push import key_pem
+
+    pem = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+    assert key_pem(pem) == pem
+    assert key_pem("A" * 70) == (
+        f"-----BEGIN PRIVATE KEY-----\n{'A' * 64}\n{'A' * 6}\n-----END PRIVATE KEY-----\n"
+    )

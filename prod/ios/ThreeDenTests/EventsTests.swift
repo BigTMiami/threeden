@@ -42,7 +42,7 @@ private final class FakeEventsServer: @unchecked Sendable {
     static let meeting = "7d361297-c54b-5dd0-8306-f68d029fb1fc"
     static let rent = "1f2f73e4-67da-51aa-ab3c-e2f5a24cc21a"
 
-    func client() -> EventsAPI {
+    func client(afterGoing: @escaping @Sendable () -> Void = {}) -> EventsAPI {
         let tokens = TokenStore(keychain: nil)
         tokens.set("good-token")
         let api = APIClient(baseURL: URL(string: "http://test.local:8080")!, tokens: tokens) { [self] request in
@@ -55,7 +55,7 @@ private final class FakeEventsServer: @unchecked Sendable {
                 headerFields: ["Content-Type": "application/json"])!
             return (Data(body.utf8), response)
         }
-        return EventsAPI(api: api)
+        return EventsAPI(api: api, afterGoing: afterGoing)
     }
 
     private func answer(_ request: URLRequest) -> (Int, String) {
@@ -212,6 +212,16 @@ struct EventsAPITests {
         let body = try JSONSerialization.jsonObject(with: try #require(sent.httpBody)) as! [String: Any]
         #expect(body["answer"] as? String == "maybe")
         #expect(body["version"] as? Int == 1)
+    }
+
+    @Test func onlyGoingAsksAboutPushes() async throws {
+        let server = FakeEventsServer()
+        let asked = Counter()
+        let api = server.client { asked.add() }
+        _ = try await api.answer(FakeEventsServer.meeting, .maybe, version: 1)
+        #expect(asked.value == 0)
+        _ = try await api.answer(FakeEventsServer.meeting, .going, version: 1)
+        #expect(asked.value == 1)
     }
 
     @Test func refusalsCarryTheServersWords() async throws {
@@ -536,4 +546,12 @@ struct EventEditingTests {
         #expect(model.event.myAnswer == .waitlist)
         #expect(model.event.waitlistPlace(of: "0193a1b2-0000-7000-8000-00000000000b") == 1)
     }
+}
+
+/// Counts calls from any thread.
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var value: Int { lock.withLock { count } }
+    func add() { lock.withLock { count += 1 } }
 }

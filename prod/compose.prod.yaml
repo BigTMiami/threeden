@@ -24,6 +24,8 @@
 #   RELEASE               the images' tag: <version>-<sha> from deploy.sh
 #   SMTP_HOST, SMTP_PORT, MAIL_FROM   email through SES (the worker; empty: none)
 #   SMTP_USERNAME, SMTP_PASSWORD      from Parameter Store (ses_setup.sh)
+#   APNS_KEY_ID, APNS_TEAM_ID         pushes through Apple (the worker; step 9.9)
+#   APNS_KEY                          from Parameter Store: the .p8 key, one line
 #
 # Differences from compose.yaml: the `prod` API stage (no dev packages, no
 # --reload, two workers, code baked in), a web image with the site baked in,
@@ -111,6 +113,10 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-3den <notifications@threeden.com>}
+      # Pushes through Apple (step 9.9). With no key, push jobs are "skipped".
+      APNS_KEY: ${APNS_KEY:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
     depends_on:
       db: { condition: service_healthy }
     # Alive: it touched /tmp/worker-alive in the last minute.

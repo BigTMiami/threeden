@@ -100,6 +100,13 @@ struct HomeView: View {
                 if !model.loaded { await model.load() }
                 await notifications.refreshCount()
             }
+            .onChange(of: Push.shared.tapped, initial: true) { _, target in
+                // A tapped push: open what it's about.
+                guard let target else { return }
+                Push.shared.tapped = nil
+                path = NavigationPath()
+                path.append(HomeRoute.notification(target))
+            }
             .refreshable {
                 await model.load()
                 await notifications.refreshCount()
