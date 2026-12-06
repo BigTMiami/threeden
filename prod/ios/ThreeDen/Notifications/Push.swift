@@ -25,10 +25,18 @@ final class Push {
     private(set) var arrivals = 0
 
     private var api: EventsAPI?
+    /// A tapped push's notification, to mark read once signed in. (Tapping a
+    /// push when the app was closed starts it, and the tap comes first.)
+    private var toMarkRead: String?
 
     /// Signed in: if pushes are allowed, get this phone's token again.
     func signedIn(_ api: EventsAPI) async {
         self.api = api
+        if let id = toMarkRead {
+            toMarkRead = nil
+            _ = try? await api.markRead([id])
+            arrivals += 1
+        }
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         if status == .authorized || status == .provisional {
             UIApplication.shared.registerForRemoteNotifications()
@@ -58,9 +66,12 @@ final class Push {
     /// A push was tapped: mark it read, and open what it's about.
     func open(id: String?, eventID: String?, spaceID: String?, kind: String?) async {
         tapped = NotificationTarget(eventID: eventID, spaceID: spaceID, kind: kind)
-        if let id, let api {
-            _ = try? await api.markRead([id])
+        guard let id else { return }
+        guard let api else {
+            toMarkRead = id  // not signed in yet: signedIn() does it
+            return
         }
+        _ = try? await api.markRead([id])
         arrivals += 1
     }
 

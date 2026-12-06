@@ -178,6 +178,19 @@ struct NotificationsTests {
         #expect(NotificationTarget(eventID: nil, spaceID: "s1", kind: "join_accepted") == nil)
     }
 
+    @Test func aPushTappedBeforeSignInIsMarkedReadAfter() async throws {
+        let server = FakeBellServer()
+        let push = Push()
+        await push.open(id: FakeBellServer.line, eventID: FakeBellServer.event, spaceID: nil, kind: "event_added")
+        #expect(push.tapped == .event(FakeBellServer.event))
+        #expect(server.requests.isEmpty)
+
+        await push.signedIn(server.client())
+        let read = try #require(server.requests.first { $0.url?.path() == "/api/v1/me/notifications/read" })
+        let body = try JSONSerialization.jsonObject(with: try #require(read.httpBody)) as? [String: [String]]
+        #expect(body?["ids"] == [FakeBellServer.line])
+    }
+
     @Test func theSimulatorUsesApplesSandbox() {
         #expect(Push.environment == "sandbox")
     }
