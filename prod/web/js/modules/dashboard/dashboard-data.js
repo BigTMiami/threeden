@@ -19,6 +19,8 @@ import { normalizeTask } from '../todo/todo-data.js';
 import { can } from '../../state/permissions.js';
 import { getInvitesFor } from '../../state/groups.js';
 import { unreadCount as unreadNotifications } from '../../state/notifications.js';
+import { isServerMode } from '../../api/server-mode.js';
+import { serverUnread } from '../../api/notifications-api.js';
 import { totalUnread, getConversationsFor, unreadCount as unreadInConversation } from '../../state/messages.js';
 import { getFriendIds } from '../../state/friends.js';
 import { followedPeopleIds } from '../../state/follows.js';
@@ -66,7 +68,8 @@ export function needsYou(me) {
     rsvps: unansweredEvents(me, groups),
     joinRequests,
     unreadMessages: totalUnread(me.id),
-    unreadNotifications: unreadNotifications(me.id),
+    // Server mode: the server's count (js/api/notifications-api.js).
+    unreadNotifications: isServerMode() && me.server ? serverUnread() : unreadNotifications(me.id),
   };
 }
 

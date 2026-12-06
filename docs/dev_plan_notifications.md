@@ -1,8 +1,10 @@
 # 3den: notifications and live updates (Cycles 9 and 10)
 
-Status: **Cycle 9 is being built.** The server side (step 9.3) is done
-(version 0.9.0); next is the bell on the website and in the app (9.4). The
-design note was approved Dec 5, with all four defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
+Status: **Cycle 9 is being built.** Done: the server side (9.3), the bell
+on the website and in the app (9.4), and email on your Mac through Mailpit
+(9.5), in version 0.9.1. Next is SES (9.6), which waits for your OK because
+it changes AWS. The design note was approved Dec 5, with all four
+defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
 of [dev_plan_2.md](dev_plan_2.md), moved into their own document because
 they need more background than the other cycles: email, Apple's push
 service, and how the website hears about new things. Step numbers stay 9.x
@@ -34,9 +36,9 @@ otherwise. Progress: change ⬜ to ✅.
 | ✅ | **9.1** Design note, starting from the background below and the decisions at its end | 🤖 Claude | Note written |
 | ✅ | **9.2** Approve or adjust | 🧑 You | Approved Dec 5: all four defaults |
 | ✅ | **9.3** The worker container, the `notifications` table, change events from the services, and the bell's API (list, unread count, mark read) | 🤖 Claude | `make test` passes (190 tests, 0.9.0) |
-| ⬜ | **9.4** Web: the bell in server mode, checking every minute. iOS: a notifications list and the badge | 🤖 Claude | Browser check and iOS tests pass |
-| ⬜ | **9.5** Email on your Mac, through Mailpit | 🤖 Claude | The email shows at `localhost:8025` |
-| ⬜ | **9.6** SES for threeden.com: the domain, its DNS records, and a user that can only send. Changes AWS, so Claude asks first | 🤖 Claude + 🧑 You (OK) | SES shows threeden.com as verified |
+| ✅ | **9.4** Web: the bell in server mode, checking every minute. iOS: a notifications list and the badge | 🤖 Claude | Browser check and iOS tests pass (0.9.1) |
+| ✅ | **9.5** Email on your Mac, through Mailpit | 🤖 Claude | The email shows at `localhost:8025` (0.9.1) |
+| ⬜ | **9.6** SES for threeden.com: the domain, its DNS records, and a user that can only send. Changes AWS, so Claude asks first. The script is ready: `infra/aws/ses_setup.sh testing` (its `--check` changes nothing) | 🤖 Claude + 🧑 You (OK) | SES shows threeden.com as verified |
 | ⬜ | **9.7** Email from the testing server | 🤖 Claude | An email reaches your inbox, not spam |
 | ⬜ | **9.8** Apple: turn on push for the app ID, and make a push key | 🧑 You | The key's file is downloaded and its Key ID noted |
 | ⬜ | **9.9** Push: the app asks permission and sends its device token; the worker sends through Apple | 🤖 Claude | A push reaches your phone from TestFlight |
@@ -62,6 +64,35 @@ otherwise. Progress: change ⬜ to ✅.
 - **The worker on the server** uses the API's image, with its own health
   check (a file it touches every few seconds). `deploy.sh` needs no change.
 - **Until 9.5 and 9.9,** the worker marks every job "skipped".
+
+**How 9.4 was built (Dec 5):**
+
+- **Website:** `web/js/api/notifications-api.js` talks to the bell's API.
+  - In server mode, the bell, Home's count, the mute button, and Account
+    settings → Notifications all use the server.
+  - When the unread count goes up, the page also reloads your groups, so a
+    new event shows on the calendar without a reload.
+  - Account settings shows the two server choices: email "As it happens"
+    or "No emails", and which pushes the iPhone app gets.
+- **iPhone app:**
+  - A bell at the top right of Home, with the unread number beside it.
+  - The list opens from the bell. Tapping a line opens the event, or for
+    a join request, the group's members.
+  - Me → Notifications has the same two settings as the website.
+  - The number on the app's icon comes with pushes, in 9.9.
+- **Checks:** a browser check (`e2e/web_notifications.py`) and 6 new iOS
+  tests (85 in all).
+
+**How 9.5 was built (Dec 5):**
+
+- **Mailpit** runs in `compose.yaml` (version 1.34.0). Its page is at
+  `http://localhost:8025`, on this Mac only.
+- **The worker sends there** with `server/app/notifications/mail.py`. On the
+  server, the same code sends to SES.
+- **Each email** has the notification as its subject, an "Open the event"
+  button, why you got it, how to stop, and "please don't reply".
+- **Checks:** 5 server tests with a pretend mail server, and the browser
+  check finds Leo's email in Mailpit.
 
 ### How a notification travels
 

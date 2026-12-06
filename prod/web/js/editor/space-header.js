@@ -58,6 +58,7 @@ import { friendStatus, sendFriendRequest, acceptFriendRequest, removeFriendship,
 import { onlineMemberIds } from '../state/presence.js';
 import { can, canManageRoles } from '../state/permissions.js';
 import { isGroupMuted, setGroupMuted } from '../state/notifications.js';
+import { muteServerGroup } from '../api/notifications-api.js';
 import { requireAccount } from '../onboarding/guest.js';
 import { isFollowing, toggleFollow, followersLabel, followerCount } from '../state/follows.js';
 import { normalizeAppearance, coverStyle } from '../groups/appearance.js';
@@ -359,7 +360,12 @@ function renderMuteButton(space, me) {
     title: muted
       ? 'Muted: you won’t be notified about announcements, new events, or new threads. Mentions still reach you.'
       : 'Notified about announcements, new events, and new threads. Click to mute.',
-    onClick: () => {
+    onClick: async () => {
+      // A server group: the server keeps it (new events then don't notify you).
+      if (space.server && !(await muteServerGroup(space.id, !muted))) {
+        showToast('That didn’t save: the 3den server didn’t answer.');
+        return;
+      }
       setGroupMuted(me.id, space.id, !muted);
       showToast(muted ? `You’ll hear about news in ${space.name} again.` : `Muted ${space.name}. Mentions and things assigned to you still come through.`);
       renderSpaceHeader();

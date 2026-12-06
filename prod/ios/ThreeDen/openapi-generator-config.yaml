@@ -1,5 +1,5 @@
 # Apple's swift-openapi-generator: what to make from openapi.json at build time.
-# Only the groups and events endpoints for now; sign-in and Hello still use
+# The groups, events, and notifications endpoints; sign-in and Hello still use
 # the hand-written APIClient.
 generate:
   - types
@@ -10,3 +10,4 @@ filter:
   tags:
     - spaces
     - events
+    - notifications

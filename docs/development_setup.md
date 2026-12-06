@@ -172,6 +172,9 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  mailpit:                         # catches the worker's emails: read them at http://localhost:8025
+    image: axllent/mailpit:v1.34.0
+
   worker:                          # sends notification emails and pushes (Cycle 9)
     build: ./server                # the API's code, started another way
     command: watchfiles --filter python "python -m app.worker" app   # restarts when the code changes

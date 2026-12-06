@@ -1,4 +1,4 @@
 {
   "about": "3den's version, shown by the web app (page footer), the API (/api/health), and the iOS app (Me tab). Bump it with every change you hand over, so you can tell which one is running. 0.9.x is Cycle 9.",
-  "version": "0.9.0"
+  "version": "0.9.1"
 }

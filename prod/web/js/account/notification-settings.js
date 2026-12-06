@@ -22,8 +22,11 @@ import {
   GROUP_PUSH_CHOICES, installHelp, canOfferInstall, offerInstall,
 } from '../state/delivery.js';
 import { getSpaces } from '../state/store.js';
+import { isServerMode } from '../api/server-mode.js';
+import { serverNotificationSettings, saveServerNotificationSettings } from '../api/notifications-api.js';
 
 export function renderNotificationSection(user, redraw) {
+  if (isServerMode() && user.server) return renderServerSection(user, redraw);
   const prefs = prefsOf(user);
   const support = deviceSupport();
   const on = prefs.push && support === 'granted';
@@ -86,6 +89,47 @@ export function renderNotificationSection(user, redraw) {
     h('h3', { class: 'settings-subtitle' }, 'On this device'), device,
     h('h3', { class: 'settings-subtitle' }, `By email${user.email ? ` (${user.email})` : ''}`), email,
     h('p', { class: 'settings-field__hint' }, 'Prototype: device notifications arrive while 3den is open in a window; emails aren’t really sent.'));
+}
+
+/**
+ * Server mode (Cycle 9): the server's settings. Email as it happens or not
+ * at all (weekly and daily emails come later), and which pushes the iPhone
+ * app gets. Notifications on this device (Web Push) come in a later plan.
+ *
+ *   By email (rosa@example.com)   (•) As it happens  ( ) No emails
+ *   On your iPhone                (•) Only things that need me  ( ) Everything
+ */
+function renderServerSection(user, redraw) {
+  const settings = serverNotificationSettings(redraw);
+  const save = async (changes, said) => {
+    if (await saveServerNotificationSettings(changes)) showToast(said);
+    else showToast('That didn’t save: the 3den server didn’t answer.');
+    redraw();
+  };
+  const choices = (name, label, current, options) => h('div', { class: 'settings-choices', role: 'radiogroup', 'aria-label': label },
+    options.map(([id, text, hint, said]) => h('label', { class: 'settings-choice' },
+      h('input', { type: 'radio', name, value: id, checked: current === id, onChange: () => save({ [name]: id }, said) }),
+      h('span', {}, text, hint ? h('span', { class: 'settings-field__hint' }, ` ${hint}`) : null))));
+
+  const body = settings
+    ? [
+      h('h3', { class: 'settings-subtitle' }, `By email${user.email ? ` (${user.email})` : ''}`),
+      choices('email', 'Emails', settings.email, [
+        ['on', 'As it happens', 'One email for each thing that needs you: a new event in your group, an invitation, a change to an event you’re going to', 'You’ll get emails as things happen.'],
+        ['off', 'No emails', '', 'No more emails. The bell still shows everything.'],
+      ]),
+      h('h3', { class: 'settings-subtitle' }, 'On your iPhone (the 3den app)'),
+      choices('push', 'What the app notifies you about', settings.push, [
+        ['needs', 'Only things that need me', 'Answers to your events wait in the bell', 'The app will notify you about things that need you.'],
+        ['all', 'Everything', 'Answers to your events too', 'The app will notify you about everything.'],
+      ]),
+    ]
+    : h('p', { class: 'settings-field__hint' }, 'Loading…');
+
+  return h('section', { class: 'settings-section', id: 'notification-settings' },
+    h('h2', { class: 'settings-section__title' }, 'Notifications'),
+    h('p', { class: 'settings-section__description' }, '3den only interrupts you for things that need you. Everything else waits in the bell.'),
+    body);
 }
 
 /** ☐ Quiet hours from [22:00] to [08:00]: held notifications wait in the bell (reminders still come). */

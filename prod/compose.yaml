@@ -59,11 +59,18 @@ services:
       target: dev
     command: watchfiles --filter python "python -m app.worker" app
     env_file: .env
+    environment:
+      # Emails go to Mailpit (below), whatever .env says: nothing leaves this Mac.
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_USERNAME: ""
+      PUBLIC_URL: http://localhost:8080
     volumes:
       - ./server:/srv/server
       - ./shared:/srv/shared:ro
     depends_on:
       db: { condition: service_healthy }
+      mailpit: { condition: service_started }
     healthcheck:
       test:
         - CMD
@@ -72,6 +79,15 @@ services:
         - "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker-alive') > 60)"
       interval: 5s
       retries: 30
+
+  # Catches the worker's emails instead of sending them: see them at
+  # http://localhost:8025 (docs/dev_plan_notifications.md, "Email on your Mac").
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025" # its web page, for this Mac only; SMTP (1025) stays inside Docker
+    environment:
+      MP_MAX_MESSAGES: "500" # keeps the newest 500
 
   web:
     image: caddy:2

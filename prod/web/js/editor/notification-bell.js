@@ -24,12 +24,16 @@ import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { avatar } from '../ui/avatar.js';
 import { timeAgo } from '../utils/dates.js';
-import { getModule, getSpaceOfModule } from '../state/store.js';
+import { getMember, getModule, getSpaceOfModule } from '../state/store.js';
 import { getModuleType } from '../modules/registry.js';
 import { getNotifications, unreadCount, markRead, markAllRead, actorOf, canAnswerAssignment, answerAssignment } from '../state/notifications.js';
 import { showToast } from '../ui/toast.js';
 import { requestModuleFocus } from './module-context.js';
 import { goTo, openModulePage, spaceHref } from '../router.js';
+import { isServerMode } from '../api/server-mode.js';
+import { serverUnread, serverLines, serverBellLoaded, loadServerNotifications, markServerLineRead, markAllServerRead } from '../api/notifications-api.js';
+import { memberIdOf } from '../api/sync.js';
+import { initialsFor, AVATAR_COLORS } from '../state/accounts.js';
 
 const SHOWN = 30;
 
@@ -55,8 +59,11 @@ export function areNotificationsOpen() {
 }
 
 export function renderNotificationBell(user) {
-  const unread = unreadCount(user.id);
-  const notifications = getNotifications(user.id).slice(0, SHOWN);
+  // Server mode: the server's notifications (js/api/notifications-api.js).
+  const fromServer = isServerMode() && Boolean(user.server);
+  const unread = fromServer ? serverUnread() : unreadCount(user.id);
+  const notifications = fromServer ? [] : getNotifications(user.id).slice(0, SHOWN);
+  const groups = fromServer ? serverLines().map(toGroup) : groupNotifications(notifications);
 
   const trigger = h('button', {
     type: 'button',
@@ -70,16 +77,21 @@ export function renderNotificationBell(user) {
   const panel = h('div', { class: 'groups-menu notifications-menu', role: 'region', 'aria-label': 'Notifications' },
     h('div', { class: 'notifications-menu__header' },
       h('span', { class: 'notifications-menu__title' }, 'Notifications'),
-      unread ? h('button', { type: 'button', class: 'link-button', onClick: () => markAllRead(user.id) }, 'Mark all as read') : null),
-    notifications.length === 0
-      ? h('p', { class: 'notifications-menu__empty' }, 'Nothing yet. You’ll hear here when someone mentions you, assigns you something, or invites you to an event.')
-      : h('ul', { class: 'notifications-menu__list' }, groupNotifications(notifications).map((group) => renderNotification(group, setOpen))),
+      unread ? h('button', { type: 'button', class: 'link-button', onClick: () => (fromServer ? markAllServerRead() : markAllRead(user.id)) }, 'Mark all as read') : null),
+    groups.length === 0
+      ? h('p', { class: 'notifications-menu__empty' }, fromServer && !serverBellLoaded()
+        ? 'Loading…'
+        : fromServer
+          ? 'Nothing yet. You’ll hear here about new events in your groups, invitations, and changes to events you’re going to.'
+          : 'Nothing yet. You’ll hear here when someone mentions you, assigns you something, or invites you to an event.')
+      : h('ul', { class: 'notifications-menu__list' }, groups.map((group) => renderNotification(group, setOpen))),
   );
 
   const wrapper = h('div', { class: `app-bar__menu app-bar__menu--account${isOpen ? ' is-open' : ''}` }, trigger, panel);
 
   function setOpen(open) {
     isOpen = open;
+    if (open && fromServer) loadServerNotifications(); // fresh each time it opens
     // The phone tab bar dims its lit tab while the sheet is open.
     window.dispatchEvent(new CustomEvent('3den:notifications-toggled'));
     wrapper.classList.toggle('is-open', open);
@@ -122,8 +134,33 @@ export function groupNotifications(list) {
   return groups;
 }
 
+/**
+ * A server line (already grouped by the server) in the shape renderNotification
+ * draws. Its text is the server's, so groupText leaves it alone.
+ */
+function toGroup(line) {
+  const first = {
+    id: line.id,
+    text: line.text,
+    createdAt: Date.parse(line.created_at),
+    read: line.read,
+    href: line.event_id ? `#event-${line.event_id}` : null,
+    spaceId: line.space?.id ?? null,
+  };
+  return { kind: line.kind, first, all: [first], actors: line.actors.map(personOf), serverLine: line };
+}
+
+/** Someone from the server, for their face: the local copy if there is one. */
+function personOf(person) {
+  const known = getMember(memberIdOf(person.id));
+  if (known) return known;
+  const color = AVATAR_COLORS[[...person.id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATAR_COLORS.length];
+  return { id: memberIdOf(person.id), name: person.name, username: person.username, initials: initialsFor(person.name), color };
+}
+
 /** "Maya liked your post" + 3 more people → "Maya and 3 others liked your post". */
 function groupText(group) {
+  if (group.serverLine) return group.first.text;
   const { first, actors } = group;
   if (actors.length < 2) return first.text;
   const lead = actors[0];
@@ -145,7 +182,8 @@ function renderNotification(group, setOpen) {
       class: `notifications-menu__item${unread ? ' is-unread' : ''}`,
       onClick: () => {
         setOpen(false);
-        for (const n of group.all) if (!n.read) markRead(n.id);
+        if (group.serverLine) markServerLineRead(group.serverLine);
+        else for (const n of group.all) if (!n.read) markRead(n.id);
         openNotification(notification);
       },
     },

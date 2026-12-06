@@ -16,6 +16,8 @@ import SwiftUI
 struct HomeView: View {
     let model: HomeModel
     let upcoming: UpcomingModel
+    /// The bell (top right) and its list.
+    let notifications: NotificationsModel
     /// "See your groups", when there's nothing coming up.
     let onShowGroups: () -> Void
 
@@ -47,6 +49,9 @@ struct HomeView: View {
             .overlay { if !model.loaded && model.error == nil { ProgressView() } }
             .navigationTitle("Home")
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BellButton(unread: notifications.unread) { path.append(HomeRoute.notifications) }
+                }
                 if !model.creatable.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -77,6 +82,13 @@ struct HomeView: View {
                     }
                     // Back from accepting or declining: the counts change.
                     .onDisappear { Task { await model.load() } }
+                case .notifications:
+                    NotificationsList(model: notifications) { path.append(HomeRoute.notification($0)) }
+                case .notification(let target):
+                    NotificationDestination(
+                        target: target, meID: model.meID, api: model.api, onError: model.onError,
+                        onChange: { Task { await model.load() } },
+                        onDone: { path = NavigationPath() })
                 }
             }
             .sheet(item: $making) { place in
@@ -84,8 +96,14 @@ struct HomeView: View {
                     await model.create(draft, in: place.space.id)
                 }
             }
-            .task { if !model.loaded { await model.load() } }
-            .refreshable { await model.load() }
+            .task {
+                if !model.loaded { await model.load() }
+                await notifications.refreshCount()
+            }
+            .refreshable {
+                await model.load()
+                await notifications.refreshCount()
+            }
         }
     }
 
@@ -209,6 +227,8 @@ struct HomeView: View {
 enum HomeRoute: Hashable {
     case allEvents
     case members(Space)
+    case notifications
+    case notification(NotificationTarget)
 }
 
 /// The sheet for "New event in…".

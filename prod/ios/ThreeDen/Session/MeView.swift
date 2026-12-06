@@ -5,6 +5,7 @@ struct MeView: View {
     let session: SessionModel
     let account: Account
     var hello: HelloModel?
+    var notificationSettings: NotificationSettingsModel?
     @State private var serverVersion: String?
     @State private var showOtherDevices = false
 
@@ -48,6 +49,12 @@ struct MeView: View {
             } footer: {
                 if !others.isEmpty {
                     Text(showOtherDevices ? "Swipe left on a device to sign it out." : "Tap to see your other signed-in devices.")
+                }
+            }
+
+            if let notificationSettings {
+                Section {
+                    NavigationLink("Notifications") { NotificationSettingsView(model: notificationSettings) }
                 }
             }
 

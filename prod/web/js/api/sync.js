@@ -242,6 +242,9 @@ async function copyFromServer() {
       // Your own local items in the calendar stay; the server's are replaced.
       calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []).filter((e) => !e.server), ...events.map(toLocalEvent)] };
     }
+    // Which groups you muted (the bell button in a group's header) is the server's.
+    const me = state.members.find((m) => m.id === meId);
+    if (me) me.mutedSpaceIds = [...(me.mutedSpaceIds ?? []).filter((id) => !mine.has(id)), ...spaces.filter((s) => s.muted).map((s) => s.id)];
   }, 'account', 'space', 'layout');
 }
 

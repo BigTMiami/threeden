@@ -74,6 +74,8 @@ struct MainTabs: View {
     @State private var groups: GroupsModel
     @State private var home: HomeModel
     @State private var upcoming: UpcomingModel
+    @State private var notifications: NotificationsModel
+    @State private var notificationSettings: NotificationSettingsModel
     @State private var tab = AppTab.home
     @Environment(\.scenePhase) private var scenePhase
 
@@ -85,18 +87,22 @@ struct MainTabs: View {
         _groups = State(initialValue: GroupsModel(api: events, meID: meID) { error in session.handle(error) })
         _home = State(initialValue: HomeModel(api: events, meID: meID) { error in session.handle(error) })
         _upcoming = State(initialValue: UpcomingModel(api: events) { error in session.handle(error) })
+        _notifications = State(initialValue: NotificationsModel(api: events) { error in session.handle(error) })
+        _notificationSettings = State(initialValue: NotificationSettingsModel(api: events))
     }
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house", value: AppTab.home) {
-                HomeView(model: home, upcoming: upcoming) { tab = .groups }
+                HomeView(model: home, upcoming: upcoming, notifications: notifications) { tab = .groups }
             }
             Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
                 GroupsView(model: groups)
             }
             Tab("Me", systemImage: "person.crop.circle", value: AppTab.me) {
-                NavigationStack { MeView(session: session, account: account, hello: hello) }
+                NavigationStack {
+                    MeView(session: session, account: account, hello: hello, notificationSettings: notificationSettings)
+                }
             }
         }
         .onChange(of: tab) { old, new in
@@ -105,7 +111,9 @@ struct MainTabs: View {
             if new == .home { Task { await home.load() } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && tab == .home && home.loaded { Task { await home.load() } }
+            guard phase == .active else { return }
+            if tab == .home && home.loaded { Task { await home.load() } }
+            Task { await notifications.refreshCount() }  // back in front: the bell's number
         }
         .onOpenURL { url in
             guard let code = InviteLink.code(from: url.absoluteString) else { return }

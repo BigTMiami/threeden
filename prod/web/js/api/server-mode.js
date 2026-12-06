@@ -23,6 +23,7 @@ import { adoptServerAccount, signOut } from '../state/accounts.js';
 import { getState } from '../state/store.js';
 import { syncFromServer, forgetServerData } from './sync.js';
 import { watchEventChanges } from './events-api.js';
+import { startNotificationChecks, forgetServerNotifications } from './notifications-api.js';
 import versionFile from '../../../shared/version.json' with { type: 'json' };
 
 /** This web app's version (prod/shared/version.json; read like permissions.json). */
@@ -71,6 +72,7 @@ export async function startServerMode() {
 
   try {
     adoptServerAccount(await api('/v1/me'));
+    startNotificationChecks();
   } catch (error) {
     // Not signed in on the server: not signed in here either (a demo account
     // from before, or a session revoked from another device).
@@ -113,6 +115,7 @@ export async function switchMode(next) {
   try { window.localStorage.setItem(MODE_KEY, next); } catch { /* private window: this visit only */ }
   const wasServer = isServerMode();
   forgetServerData();
+  forgetServerNotifications();
   signOut();
   if (wasServer) await api('/v1/auth/signout', { method: 'POST' }).catch(() => {});
   window.location.hash = '#signin';
@@ -127,8 +130,10 @@ export async function switchMode(next) {
 export async function serverSignIn(login, password) {
   const { account } = await api('/v1/auth/signin', { method: 'POST', body: { login, password, client: 'web' } });
   forgetServerData(); // someone else's groups, if they used this browser last
+  forgetServerNotifications();
   const id = adoptServerAccount(account);
   await syncQuietly();
+  startNotificationChecks();
   return id;
 }
 
@@ -143,8 +148,10 @@ export async function serverSignUp({ name, username, email, password, inviteCode
   const body = { name, username, email, password, client: 'web', ...(inviteCode ? { invite_code: inviteCode } : {}) };
   const { account, joined } = await api('/v1/auth/signup', { method: 'POST', body });
   forgetServerData();
+  forgetServerNotifications();
   const memberId = adoptServerAccount(account);
   if (joined) await syncQuietly();
+  startNotificationChecks();
   return { memberId, joinedId: joined?.id ?? null };
 }
 
@@ -156,6 +163,7 @@ export function signOutHere() {
   signOut();
   if (isServerMode()) {
     forgetServerData();
+    forgetServerNotifications();
     api('/v1/auth/signout', { method: 'POST' }).catch(() => {});
   }
 }

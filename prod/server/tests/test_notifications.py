@@ -514,3 +514,116 @@ def test_times_are_in_the_events_own_time_zone() -> None:
     assert when(event, now=datetime(2025, 12, 1, tzinfo=UTC)) == "Sat, Dec 12, 2026, 6:30 pm"
     event.all_day = True
     assert when(event, now=datetime(2026, 12, 1, tzinfo=UTC)) == "Sat, Dec 12"
+
+
+# ─── Email ───────────────────────────────────────────────────────────────────
+
+
+class FakeSMTP:
+    """Stands in for smtplib.SMTP: keeps what would have been sent."""
+
+    sent: list = []
+    logins: list = []
+
+    def __init__(self, host: str, port: int, timeout: float) -> None:
+        self.address = (host, port)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_) -> None:
+        pass
+
+    def starttls(self, context) -> None:
+        pass
+
+    def login(self, username: str, password: str) -> None:
+        FakeSMTP.logins.append(username)
+
+    def send_message(self, message) -> None:
+        FakeSMTP.sent.append(message)
+
+
+@pytest.fixture
+def smtp(monkeypatch: pytest.MonkeyPatch):
+    from app.core.settings import get_settings
+    from app.notifications import mail
+
+    FakeSMTP.sent, FakeSMTP.logins = [], []
+    monkeypatch.setattr(mail.smtplib, "SMTP", FakeSMTP)
+    settings = get_settings()
+    for name, value in {
+        "smtp_host": "mailpit",
+        "smtp_port": 1025,
+        "smtp_username": "",
+        "public_url": "https://testing.threeden.com",
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    return FakeSMTP
+
+
+def test_an_email_says_what_happened_and_links_to_it(
+    client: TestClient, world: World, db: Session, smtp
+) -> None:
+    event = create(client, world, "maya", world.juniper)
+    assert delivery.run_due(db) == 1
+    [message] = smtp.sent
+    assert message["To"] == "Leo <leo@example.com>"
+    assert message["Subject"].startswith("Maya added “Game night” to 14 Juniper Lane · ")
+    assert message["Auto-Submitted"] == "auto-generated"
+    text = message.get_body(("plain",)).get_content()
+    page = message.get_body(("html",)).get_content()
+    url = f"https://testing.threeden.com/#event-{event['id']}"
+    assert f"Open the event: {url}" in text
+    assert f'href="{url}"' in page
+    assert "you’re in 14 Juniper Lane on 3den" in text
+    assert "https://testing.threeden.com/#account-notifications" in text
+    assert "don’t reply" in text and "don’t reply" in page
+    [job] = jobs_for(db, world, "leo")
+    assert job.outcome == "sent"
+
+
+def test_an_emails_html_shows_odd_titles_safely(
+    client: TestClient, world: World, db: Session, smtp
+) -> None:
+    create(client, world, "maya", world.juniper, title="<b>Cake</b> & co")
+    delivery.run_due(db)
+    page = smtp.sent[0].get_body(("html",)).get_content()
+    assert "&lt;b&gt;Cake&lt;/b&gt; &amp; co" in page
+    assert "<b>Cake</b>" not in page
+
+
+def test_a_join_request_email_leads_to_the_members(
+    client: TestClient, world: World, db: Session, smtp
+) -> None:
+    world.aid.joining = "request"
+    db.commit()
+    client.post(f"/api/v1/spaces/{world.aid.id}/join", headers=world.auth("olive"))
+    delivery.run_due(db)
+    [message] = smtp.sent
+    text = message.get_body(("plain",)).get_content()
+    assert f"#settings-{world.aid.id}--members" in text
+    assert "you help run Eastside Mutual Aid" in text
+
+
+def test_no_email_once_you_turn_them_off(
+    client: TestClient, world: World, db: Session, smtp
+) -> None:
+    create(client, world, "maya", world.juniper)
+    client.patch(
+        "/api/v1/me/notification-settings", json={"email": "off"}, headers=world.auth("leo")
+    )
+    delivery.run_due(db)  # made before he turned them off, sent after
+    assert smtp.sent == []
+    assert jobs_for(db, world, "leo")[0].outcome == "skipped"
+
+
+def test_with_a_password_the_email_signs_in_first(
+    client: TestClient, world: World, db: Session, smtp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "smtp_username", "AKIAEXAMPLE")
+    create(client, world, "maya", world.juniper)
+    delivery.run_due(db)
+    assert smtp.logins == ["AKIAEXAMPLE"] and len(smtp.sent) == 1

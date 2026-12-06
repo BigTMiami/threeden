@@ -1,0 +1,131 @@
+"""Notification emails, sent by the worker over SMTP.
+
+On your Mac they go to Mailpit (it keeps them; see them at
+http://localhost:8025). On the testing server they go to Amazon SES.
+
+Each email has:
+- a subject: the notification's text;
+- a plain version and a simple HTML version;
+- a button (link) that opens the thing in 3den;
+- why you got it, and how to stop;
+- a note not to reply, since the address has no inbox.
+"""
+
+import html
+import smtplib
+import ssl
+from email.headerregistry import Address
+from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
+
+from sqlalchemy.orm import Session
+
+from app.accounts.models import Account
+from app.core.settings import Settings, get_settings
+from app.notifications.models import Notification
+from app.notifications.preferences import settings_of
+
+SETTINGS_PAGE = "/#account-notifications"
+
+# The HTML version's look: plain, in the prototype's colors.
+FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif"
+PAGE = f"margin:0;padding:24px;background:#f4f5f7;font-family:{FONT};color:#1f2328"
+CARD = "max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:24px"
+BRAND = "margin:0 0 4px;font-size:13px;color:#3366cc;font-weight:600"
+TEXT = "margin:0 0 20px;font-size:17px;line-height:1.4"
+BUTTON = (
+    "display:inline-block;background:#3366cc;color:#ffffff;text-decoration:none;"
+    "padding:10px 18px;border-radius:8px;font-weight:600"
+)
+SMALL = "margin:0;font-size:12px;line-height:1.5;color:#656d76"
+
+
+def link(notification: Notification, base: str) -> tuple[str, str]:
+    """Where the email's button goes, and what it says."""
+    base = base.rstrip("/")
+    if notification.event_id:
+        return f"{base}/#event-{notification.event_id}", "Open the event"
+    if notification.kind == "join_requested" and notification.space_id:
+        return f"{base}/#settings-{notification.space_id}--members", "See who’s asking"
+    if notification.space_id:
+        return f"{base}/#space-{notification.space_id}", "Open the group"
+    return f"{base}/", "Open 3den"
+
+
+def why(notification: Notification) -> str:
+    """Why this person got it."""
+    group = notification.data.get("space_name")
+    if notification.kind in ("event_invited", "cohost_added"):
+        return "You got this because someone added you to an event on 3den."
+    if notification.kind == "join_requested" and group:
+        return f"You got this because you help run {group} on 3den."
+    if notification.kind == "join_accepted":
+        return "You got this because you asked to join a group on 3den."
+    if group:
+        return f"You got this because you’re in {group} on 3den."
+    return "You got this because of your 3den account."
+
+
+def build(notification: Notification, account: Account, settings: Settings) -> EmailMessage:
+    url, button = link(notification, settings.public_url)
+    stop_url = settings.public_url.rstrip("/") + SETTINGS_PAGE
+    reason = why(notification)
+    text = notification.text
+
+    message = EmailMessage()
+    message["Subject"] = text
+    message["From"] = settings.mail_from
+    message["To"] = Address(display_name=account.name, addr_spec=account.email)
+    message["Date"] = formatdate(localtime=False)
+    message["Message-ID"] = make_msgid(domain=settings.mail_from.rsplit("@", 1)[-1].strip("> "))
+    # An automatic email: out-of-office replies should leave it alone.
+    message["Auto-Submitted"] = "auto-generated"
+    message["X-Auto-Response-Suppress"] = "All"
+
+    message.set_content(
+        f"{text}\n\n"
+        f"{button}: {url}\n\n"
+        f"--\n"
+        f"{reason}\n"
+        f"To stop these emails: Account settings → Notifications, at {stop_url}\n"
+        f"Please don’t reply: this address has no inbox.\n"
+    )
+    e = html.escape
+    message.add_alternative(
+        f"""<!doctype html>
+<html><body style="{PAGE}">
+<div style="{CARD}">
+<p style="{BRAND}">3den</p>
+<p style="{TEXT}">{e(text)}</p>
+<p style="margin:0 0 24px"><a href="{e(url)}" style="{BUTTON}">{e(button)}</a></p>
+<p style="{SMALL}">{e(reason)}<br>
+To stop these emails: <a href="{e(stop_url)}" style="color:#656d76">Account settings →
+Notifications</a>.<br>
+Please don’t reply: this address has no inbox.</p>
+</div></body></html>
+""",
+        subtype="html",
+    )
+    return message
+
+
+def send(db: Session, notification: Notification) -> str:
+    """The worker's email sender: "sent", or "skipped" when email isn't set up
+    or the person turned it off since. Raises if the mail server fails, so
+    the worker tries again later."""
+    settings = get_settings()
+    if not settings.smtp_host:
+        return "skipped"
+    account = db.get(Account, notification.account_id)
+    if account is None or not account.email:
+        return "skipped"
+    if settings_of(account.notification_settings).email != "on":
+        return "skipped"
+    message = build(notification, account, settings)
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+        if settings.smtp_username:
+            # SES: encrypted before signing in (Mailpit on a Mac needs neither).
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(settings.smtp_username, settings.smtp_password)
+        smtp.send_message(message)
+    return "sent"

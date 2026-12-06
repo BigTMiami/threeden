@@ -22,6 +22,8 @@
 #   PUBLISH_ADDRESS       which address Caddy's ports are published on
 #                         (0.0.0.0 on the server; 127.0.0.1 on a Mac)
 #   RELEASE               the images' tag: <version>-<sha> from deploy.sh
+#   SMTP_HOST, SMTP_PORT, MAIL_FROM   email through SES (the worker; empty: none)
+#   SMTP_USERNAME, SMTP_PASSWORD      from Parameter Store (ses_setup.sh)
 #
 # Differences from compose.yaml: the `prod` API stage (no dev packages, no
 # --reload, two workers, code baked in), a web image with the site baked in,
@@ -99,6 +101,16 @@ services:
       DATABASE_URL: postgresql+psycopg://threeden:${POSTGRES_PASSWORD}@db:5432/threeden
       SESSION_SECRET: ${SESSION_SECRET:?set in the env file}
       APP_ENV: ${APP_ENV:?set in the env file}
+      # Links in emails point here.
+      PUBLIC_URL: https://${SITE_ADDRESS:?set in the env file}
+      # Email through Amazon SES (step 9.6). With no SMTP_HOST, the worker
+      # sends no email and marks those jobs "skipped". The user name and
+      # password come from Parameter Store (ses_setup.sh makes them).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-3den <notifications@threeden.com>}
     depends_on:
       db: { condition: service_healthy }
     # Alive: it touched /tmp/worker-alive in the last minute.
