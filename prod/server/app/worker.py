@@ -64,13 +64,19 @@ def main() -> None:
             listener.execute(f"LISTEN {channel}")
             while not stopping:
                 ALIVE.touch()
-                with SessionLocal() as db:
-                    ran = delivery.run_due(db)
-                    if ran:
-                        log.info("ran %d job(s)", ran)
-                    if time.monotonic() - last_tidy > TIDY_EVERY:
-                        delivery.tidy(db)
-                        last_tidy = time.monotonic()
+                try:
+                    with SessionLocal() as db:
+                        ran = delivery.run_due(db)
+                        if ran:
+                            log.info("ran %d job(s)", ran)
+                        if time.monotonic() - last_tidy > TIDY_EVERY:
+                            delivery.tidy(db)
+                            last_tidy = time.monotonic()
+                except Exception:
+                    # For example, the tables aren't made yet (the worker can
+                    # start before the migrations), or the database is
+                    # restarting. Say so, and try again on the next pass.
+                    log.exception("this pass failed; trying again in %d seconds", LOOK_EVERY)
                 if stopping:
                     break
                 waiting = True
