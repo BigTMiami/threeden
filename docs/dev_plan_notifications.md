@@ -2,8 +2,8 @@
 
 Status: **Cycle 9 is being built.** Done: the server side (9.3), the bell
 on the website and in the app (9.4), and email on your Mac through Mailpit
-(9.5), in version 0.9.1. Next is SES (9.6), which waits for your OK because
-it changes AWS. The design note was approved Dec 5, with all four
+(9.5), in version 0.9.1, and SES for threeden.com (9.6, Dec 6). Next is
+sending real email from the testing server (9.7). The design note was approved Dec 5, with all four
 defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
 of [dev_plan_2.md](dev_plan_2.md), moved into their own document because
 they need more background than the other cycles: email, Apple's push
@@ -38,7 +38,7 @@ otherwise. Progress: change ⬜ to ✅.
 | ✅ | **9.3** The worker container, the `notifications` table, change events from the services, and the bell's API (list, unread count, mark read) | 🤖 Claude | `make test` passes (190 tests, 0.9.0) |
 | ✅ | **9.4** Web: the bell in server mode, checking every minute. iOS: a notifications list and the badge | 🤖 Claude | Browser check and iOS tests pass (0.9.1) |
 | ✅ | **9.5** Email on your Mac, through Mailpit | 🤖 Claude | The email shows at `localhost:8025` (0.9.1) |
-| ⬜ | **9.6** SES for threeden.com: the domain, its DNS records, and a user that can only send. Changes AWS, so Claude asks first. The script is ready: `infra/aws/ses_setup.sh testing` (its `--check` changes nothing) | 🤖 Claude + 🧑 You (OK) | SES shows threeden.com as verified |
+| ✅ | **9.6** SES for threeden.com: the domain, its DNS records, and a user that can only send. Changes AWS, so Claude asks first. Made Dec 6 with `infra/aws/ses_setup.sh testing` (its `--check` changes nothing); verified within minutes | 🤖 Claude + 🧑 You (OK) | SES shows threeden.com as verified |
 | ⬜ | **9.7** Email from the testing server | 🤖 Claude | An email reaches your inbox, not spam |
 | ⬜ | **9.8** Apple: turn on push for the app ID, and make a push key | 🧑 You | The key's file is downloaded and its Key ID noted |
 | ⬜ | **9.9** Push: the app asks permission and sends its device token; the worker sends through Apple | 🤖 Claude | A push reaches your phone from TestFlight |
