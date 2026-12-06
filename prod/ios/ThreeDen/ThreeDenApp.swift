@@ -123,6 +123,16 @@ struct MainTabs: View {
             Task { await notifications.refreshCount() }  // back in front: the bell's number
         }
         .task { await Push.shared.signedIn(events) }
+        .task(id: scenePhase) {
+            // While the app is open, check the bell every minute, as the
+            // website does. Stops when the app goes to the background.
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                if Task.isCancelled { break }
+                await notifications.refreshCount()
+            }
+        }
         .onChange(of: Push.shared.tapped) { _, target in
             if target != nil { tab = .home }  // Home opens it
         }
