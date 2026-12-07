@@ -2224,7 +2224,14 @@ body.is-guest .app-bar__search {
 /* Groups page: tabs and Create a group on one line, and the tiles (groups-page.js) */
 .groups-page__bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 8px 0 16px; border-bottom: 1px solid var(--color-border-strong); }
 .groups-page__bar .groups-page__tabs { margin-bottom: 0; border-bottom: 0; }
-.groups-page__create { margin-bottom: 4px; flex: none; }
+.groups-page__actions { display: flex; gap: 8px; margin-bottom: 4px; flex: none; }
+.groups-page__create, .groups-page__join-link { flex: none; }
+.join-link-modal .modal__box { width: min(440px, 100%); }
+.join-link { display: flex; flex-direction: column; gap: 10px; }
+.join-link .settings-field__hint { margin: 0; }
+.join-link__problem { margin: 0; color: var(--color-danger, #b3261e); font-size: 13px; }
+.join-link__problem:empty { display: none; }
+.join-link__actions { display: flex; justify-content: flex-end; }
 .groups-page__view { margin-bottom: 12px; }
 .groups-gallery-wrap { display: flex; flex-direction: column; align-items: flex-start; }
 .groups-gallery { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
@@ -2240,7 +2247,7 @@ body.is-guest .app-bar__search {
 .group-tile__about { color: var(--color-text-muted); font-size: var(--font-size-small); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .group-tile__meta { margin-top: auto; padding-top: 4px; color: var(--color-text-faint); font-size: 12px; }
 .group-tile__requests { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 999px; background: var(--color-surface); font-size: 12px; font-weight: 600; box-shadow: var(--shadow-raised); }
-@media (max-width: 640px) { .groups-gallery { grid-template-columns: 1fr 1fr; gap: 10px; } .group-tile__cover { height: 70px; } .group-tile__about { -webkit-line-clamp: 2; } .groups-page__create { font-size: 0; padding: 8px; } .groups-page__create svg { margin: 0; } }
+@media (max-width: 640px) { .groups-gallery { grid-template-columns: 1fr 1fr; gap: 10px; } .group-tile__cover { height: 70px; } .group-tile__about { -webkit-line-clamp: 2; } .groups-page__create, .groups-page__join-link { font-size: 0; padding: 8px; } .groups-page__create svg, .groups-page__join-link svg { margin: 0; } }
 .group-tile__link:hover, .group-tile__link:hover * { text-decoration: none; }
 .settings-tabs__more { border: 0; background: none; font: inherit; cursor: pointer; color: var(--color-link); display: inline-flex; align-items: center; gap: 2px; }
 

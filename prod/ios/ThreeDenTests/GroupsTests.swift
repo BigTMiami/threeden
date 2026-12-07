@@ -125,6 +125,12 @@ private func membersModel(_ server: FakeGroupsServer) async -> MembersModel {
     let testing = URL(string: "https://testing.threeden.com")!
     #expect(InviteLink.web("abcd2345efgh", server: testing).absoluteString == "https://testing.threeden.com/index.html#join-abcd2345efgh")
     #expect(InviteLink.app("abcd2345efgh").absoluteString == "threeden://join/abcd2345efgh")
+    // What Share (and Copy) sends: both links, and pasting all of it works.
+    let message = InviteLink.message(group: "PBallers!", code: "abcd2345efgh", server: testing)
+    #expect(message.contains("https://testing.threeden.com/index.html#join-abcd2345efgh"))
+    #expect(message.contains("threeden://join/abcd2345efgh"))
+    #expect(InviteLink.code(from: message) == "abcd2345efgh")
+    #expect(InviteLink.code(from: "Join PBallers! on 3den. With the 3den app: threeden://join/2qymqezu5s5y") == "2qymqezu5s5y")
 }
 
 // MARK: - Members

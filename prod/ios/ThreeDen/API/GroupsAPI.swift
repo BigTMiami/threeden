@@ -106,20 +106,29 @@ extension EventsAPI {
 enum InviteLink {
     static let scheme = "threeden"
 
-    /// The code in a pasted link, or nil if it isn't one.
+    /// The code in a pasted link (or a whole pasted invite message), or nil
+    /// if there isn't one.
     static func code(from text: String) -> String? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         var candidate = text
-        if let range = text.range(of: "#join-") {
-            candidate = String(text[range.upperBound...])
-        } else if let url = URL(string: text), url.scheme == scheme, url.host() == "join" {
-            candidate = url.lastPathComponent
+        for marker in ["#join-", "\(scheme)://join/"] {
+            if let range = text.range(of: marker, options: .caseInsensitive) {
+                // The letters and digits after it; whatever follows isn't the code.
+                candidate = String(text[range.upperBound...].prefix { $0.isASCII && ($0.isLetter || $0.isNumber) })
+                break
+            }
         }
         candidate = candidate.lowercased()
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789")
         guard (8...20).contains(candidate.count),
               candidate.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
         return candidate
+    }
+
+    /// What the Share button sends: one piece of text with both links, so
+    /// Copy keeps the web link too (a link shared beside its text is lost).
+    static func message(group: String, code: String, server: URL) -> String {
+        "Join \(group) on 3den: \(web(code, server: server).absoluteString)\n\nWith the 3den app: \(app(code).absoluteString)"
     }
 
     /// The web link, which works for anyone (with or without the app).

@@ -60,11 +60,9 @@ struct MembersScreen: View {
     private var inviteSection: some View {
         Section {
             if let invite = model.invite {
-                let web = InviteLink.web(invite.code, server: model.api.serverURL)
                 ShareLink(
-                    item: web,
-                    subject: Text("Join \(model.space.name) on 3den"),
-                    message: Text("Join \(model.space.name) on 3den. With the 3den app: \(InviteLink.app(invite.code).absoluteString)")
+                    item: InviteLink.message(group: model.space.name, code: invite.code, server: model.api.serverURL),
+                    subject: Text("Join \(model.space.name) on 3den")
                 ) {
                     Label("Share the invite link", systemImage: "square.and.arrow.up")
                 }

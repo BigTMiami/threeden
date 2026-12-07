@@ -3,8 +3,9 @@
 Run with `make e2e` from prod/ (the stack must be up, with `make seed` done).
 Maya makes a group on the web and copies its invite link. Someone signed
 out, told sign-up is invite-only, opens the link and makes an account,
-which joins the group (Cycle 8). Leo opens the link and joins; Maya makes
-him an admin, and the group's history says so. Then Maya asks to join Eastside Mutual Aid
+which joins the group (Cycle 8). Leo pastes the invite into Groups → Join
+with a link and joins; Maya makes him an admin, and the group's history
+says so. Then Maya asks to join Eastside Mutual Aid
 (public, ask to join) and Grace declines. Maya deletes her group at the end,
 so the seeded data is as it was.
 """
@@ -184,9 +185,19 @@ def run(browser: Browser, errors: list[str]) -> None:
         api(stranger, f"/spaces/{group_id}")["json"].get("role") == "member",
     )
 
-    # Leo opens it and joins.
+    # Leo got the invite from the iPhone app, as a message: he pastes all of
+    # it into Groups → Join with a link, and joins.
     leo = sign_in(browser, "leo", errors)
-    leo.goto(f"{BASE}/index.html#join-{code}")
+    leo.goto(f"{BASE}/index.html#groups")
+    leo.click(".groups-page__join-link", timeout=10000)
+    leo.fill(".join-link input", "Join it on 3den. With the 3den app: threeden://join/nope")
+    leo.click(".join-link__actions button")
+    check(
+        "Join with a link says when it isn't an invite",
+        "isn’t an invite" in leo.inner_text(".join-link__problem"),
+    )
+    leo.fill(".join-link input", f"Join {name} on 3den: {link}\n\nWith the 3den app: threeden://join/{code}")
+    leo.click(".join-link__actions button")
     leo.wait_for_selector(".join-page__name", timeout=10000)
     kicker = leo.text_content(".join-page__kicker") or ""
     check("Leo sees who invited him", kicker.startswith("Maya") and "invited you" in kicker, kicker)

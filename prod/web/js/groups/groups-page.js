@@ -2,7 +2,7 @@
 /**
  * groups-page.js — the Groups page (#groups; #groups-explore for Explore).
  *
- *   [ Your groups | Explore ]                        [ + Create a group ]
+ *   [ Your groups | Explore ]      [ Join with a link ] [ + Create a group ]
  *
  *   Your groups: tiles, each with the group's cover, name, a line about it,
  *   and members and last visit (Tiles · List switches to a table; the
@@ -55,6 +55,7 @@ import {
 } from '../state/groups.js';
 import { goTo, spaceHref, settingsHref } from '../router.js';
 import { coverStyle } from './appearance.js';
+import { openJoinWithLink } from './join-link.js';
 import { getPublicEvents, updateEvent, areaOf } from '../state/events.js';
 import { applyRsvp, occurrenceTimeLabel, colorValue } from '../modules/calendar/calendar-data.js';
 import { rsvpButtons, rsvpSummary } from '../events/rsvp.js';
@@ -77,7 +78,9 @@ export function renderGroupsPage(container, tab = 'yours') {
       h('nav', { class: 'settings-tabs groups-page__tabs', 'aria-label': 'Groups' },
         h('a', { href: '#groups', class: `settings-tabs__tab${isExplore ? '' : ' is-active'}`, 'aria-current': isExplore ? null : 'page' }, 'Your groups'),
         child ? null : h('a', { href: '#groups-explore', class: `settings-tabs__tab${isExplore ? ' is-active' : ''}`, 'aria-current': isExplore ? 'page' : null }, 'Explore')),
-      child ? null : h('a', { class: 'button button--primary groups-page__create', href: '#new-group' }, icon('plus', 14), ' Create a group')),
+      child ? null : h('div', { class: 'groups-page__actions' },
+        h('button', { type: 'button', class: 'button groups-page__join-link', onClick: () => openJoinWithLink() }, icon('link', 14), ' Join with a link'),
+        h('a', { class: 'button button--primary groups-page__create', href: '#new-group' }, icon('plus', 14), ' Create a group'))),
     child ? h('p', { class: 'settings-field__hint groups-page__child-note' }, icon('lock', 13), ' Your parent picks the groups you join. When someone invites you, we ask them first.') : null,
     isExplore ? null : renderInvitations(me, redraw),
     isExplore ? renderExplore(me, redraw) : renderYourGroups(me, redraw),
