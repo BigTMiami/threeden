@@ -127,9 +127,6 @@ struct TaskListScreen: View {
             }
         }
         .navigationTitle(model.name)
-        .navigationDestination(for: TaskRoute.self) { route in
-            TaskScreen(taskID: route.id, model: model)
-        }
         .safeAreaInset(edge: .bottom) {
             if let deleted = model.deleted {
                 HStack {
@@ -159,16 +156,13 @@ struct TaskListScreen: View {
         TaskRow(task: task, meID: model.meID) {
             Task { await model.toggle(task) }
         }
-        .background(NavigationLink("", value: TaskRoute(id: task.id)).opacity(0))
+        // A link to the screen itself, not a value: a value link here (inside
+        // the Groups tab's path) rebuilt the stack and showed the list again.
+        .background(NavigationLink { TaskScreen(taskID: task.id, model: model) } label: { EmptyView() }.opacity(0))
         .swipeActions {
             Button("Delete", role: .destructive) { Task { await model.delete(task) } }
         }
     }
-}
-
-/// A task to open, by id (the list model has the task itself).
-struct TaskRoute: Hashable {
-    let id: String
 }
 
 /// ◯ Fix the porch light
