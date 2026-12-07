@@ -146,9 +146,10 @@ struct ServerTransport: ClientTransport {
             urlRequest.httpBody = try await Data(collecting: body, upTo: 1_000_000)
         }
 
-        // A change that clashes with someone else's (409) brings the event as
-        // it is now: the generated client reads it (EventsAPI.update).
-        let accepting: Set<Int> = operationID == "update_event" ? [409] : []
+        // A change that clashes with someone else's (409) brings the event (or
+        // task) as it is now: the generated client reads it (EventsAPI.update,
+        // updateTask in TasksAPI.swift).
+        let accepting: Set<Int> = ["update_event", "update_task"].contains(operationID) ? [409] : []
         let (data, http) = try await api.exchangeHTTP(urlRequest, alsoAccepting: accepting)
         var fields = HTTPFields()
         for case let (name as String, value as String) in http.allHeaderFields {

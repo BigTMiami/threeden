@@ -38,8 +38,11 @@ import { prioritySelect, assigneePicker, priorityBadge } from './todo-parts.js';
 import { renderTaskPeople } from '../../ui/task-people.js';
 import { sourceTag, linkedNote } from '../../ui/source-tag.js';
 import { sourceLinkOf, openSource } from './tracking.js';
-import { reminderFor, setTaskReminder, TASK_LEADS } from '../../state/reminders.js';
+import { taskReminderLead, setTaskReminder, TASK_LEADS } from '../../state/reminders.js';
 import { choiceMenu } from '../../ui/choice-menu.js';
+import { canDeleteServerList, deleteServerList } from '../../api/tasks-api.js';
+import { goTo, spaceHref } from '../../router.js';
+import { getSpaceOfModule } from '../../state/store.js';
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'All' },
@@ -487,8 +490,8 @@ export function renderTodoPage(container, context) {
             showToast(reminder ? `We’ll remind you ${TASK_LEADS.find((l) => l.id === reminder.lead).label.toLowerCase()}.` : 'No reminder for this task.');
           },
         },
-        h('option', { value: '', selected: !reminderFor(context.currentUser.id, task.id) }, 'Off'),
-        TASK_LEADS.map((lead) => h('option', { value: lead.id, selected: reminderFor(context.currentUser.id, task.id)?.lead === lead.id }, lead.label)))) : null,
+        h('option', { value: '', selected: !taskReminderLead(context.currentUser.id, task) }, 'Off'),
+        TASK_LEADS.map((lead) => h('option', { value: lead.id, selected: taskReminderLead(context.currentUser.id, task) === lead.id }, lead.label)))) : null,
       ),
       field('Notes', notesInput),
       subtaskSection,
@@ -551,6 +554,19 @@ export function renderTodoPage(container, context) {
     drawDetails();
   }
 
-  container.append(summaryRow, addForm, toolbar, bulkBar, layout);
+  // A server group's list (js/api/tasks-api.js): Delete it, for everyone.
+  const deleteList = canDeleteServerList(context.moduleId)
+    ? h('div', { class: 'todo-page__danger' },
+      h('button', {
+        type: 'button',
+        class: 'link-button link-button--danger',
+        onClick: async () => {
+          const space = getSpaceOfModule(context.moduleId);
+          if (await deleteServerList(context.moduleId) && space) goTo(spaceHref(space.id));
+        },
+      }, 'Delete this list for everyone'))
+    : null;
+
+  container.append(summaryRow, addForm, toolbar, bulkBar, layout, ...(deleteList ? [deleteList] : []));
   drawAll();
 }

@@ -1,0 +1,548 @@
+# 3den: development plan 3
+
+Status: **in progress** (Dec 7, 2026). Cycle 11 (tasks) is committed, on
+the testing server and on TestFlight, in version 0.11.0. Outlined in step 10.6 of
+[dev_plan_notifications.md](dev_plan_notifications.md).
+
+Plan 2 ([dev_plan_2.md](dev_plan_2.md)) made groups, events, the testing
+server, notifications and live updates real. Plan 3 adds what a pilot group
+would use every day besides events: **tasks**, a **group homepage** that's
+saved on the server, **Board, Forum and Chat**, and **Files**. Each cycle
+is on the server, the website and the iPhone app.
+
+Background: [architecture.md](architecture.md) §13 for where each area
+stands, and the prototype (`prototype/js/modules/`) for how each one
+behaves today.
+
+**Who does each step:** 🧑 **You** and 🤖 **Claude**, as in plan 2. Claude
+commits only when you ask, and asks before creating, changing or deleting
+anything in AWS or your Apple account. Each cycle starts with a design note
+that waits for your OK, and ends with "try it" and "review and commit".
+File paths are relative to `prod/` unless they say otherwise. Progress:
+change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on.
+
+---
+
+## Looking back on plan 2 (step 10.6)
+
+Claude's notes, to add to or correct:
+
+- **What worked:**
+  - A design note, then your OK, then building. Every cycle's note caught
+    something before it was code (the 409 conflict flow in Cycle 7, who
+    hears about what in Cycle 10).
+  - CI on every push, and `deploy.sh` refusing to deploy anything that isn't
+    pushed and green.
+  - One browser check per feature. `web_event_editing.py` caught live
+    updates overwriting someone's half-typed edit before you ever saw it.
+  - TestFlight uploads from the command line, so each hand-over reached
+    your phone the same day.
+  - The shared permission cases (`shared/permission-cases.json`), run by
+    both the server and the website.
+- **What was slow or confusing:**
+  - Things you found only by using it: no Edit or Delete on the event page,
+    the bell not updating in the app, and Copy on the invite link dropping
+    the website link. Each was a path no test walked.
+  - Apple's setup had surprises: the first push key worked only on the
+    Sandbox server, and a tapped push wasn't marked read on a cold start.
+  - The seeded demo events have fixed dates, so `e2e/web_events.py` fails on
+    the Mac once they've passed (CI is fine, as it seeds fresh).
+  - The checks on the Mac slow down a lot when something else heavy is
+    running, which shows up as timeouts in the browser checks.
+- **What to change:**
+  - In each "try it" step, also list the share, copy and open-from-a-link
+    paths, and give the iPhone app the same steps as the website.
+  - Seed demo dates relative to today (step 11.0).
+  - Keep the design-note-first habit. For a big cycle, the note can say
+    which steps you'd like to see before the rest is built.
+
+**Still open from plan 2:** Cycle 8's steps 8.22 and 8.30, with Phase H on
+hold ([dev_plan_infrastructure.md](dev_plan_infrastructure.md)), and the
+items in [open_items.md](open_items.md).
+
+## Questions for you
+
+Each has a default; answer any you'd like to change, or say "use the
+defaults".
+
+1. **Your own task list.** In the prototype, your own homepage has "My
+   tasks", separate from any group. *Default: yes, one personal list for
+   each person, plus each group's lists.*
+2. **Saying yes to a task.** In the prototype, someone you assign is
+   "waiting" until they tick ✓ on the notification (✕ takes them off).
+   *Default: keep it. Assigning someone asks them, and they're on the task
+   once they say yes.* The simpler choice is that assigning just assigns.
+3. **Grocery lists** (the Lists view of Tasks: items, quantities, store
+   sections, "I'll get it"). *Default: next plan, with Kanban.*
+4. **Direct messages: encrypted end to end, or not yet?** End-to-end means
+   the server can't read them, which changes how they're stored, searched
+   and notified, so it's hard to add later. *Default: not yet. Messages are
+   encrypted in transit and on disk, and the server can read them (as for
+   everything else so far), and end-to-end encryption is its own later
+   plan, using Signal's library as `prototype/js/state/e2ee.js` suggests.*
+5. **Push for chat.** The prototype only shows unread counts for chat.
+   *Default: a push for each direct message and for @mentions; group chat
+   messages show as unread counts only, with no push.*
+6. **Files: storage and limits.** Files go in S3 (a new bucket for the
+   testing server, a few cents a month at pilot size). *Default: up to
+   25 MB a file and 1 GB a group, with photos from the iPhone shrunk
+   before upload.* Claude will ask before making the bucket.
+7. **Who's in the pilot, and when?** Still open from plan 2. It decides
+   whether Files or Chat should come sooner.
+
+**Answers (Dec 7):** the defaults for 1–6. 7 is still open. You also asked
+to skip waiting at 11.2: Claude builds Cycle 11 through 11.6, and you
+review the design note and the build together.
+
+---
+
+## Cycle 11: Tasks
+
+Tasks in the prototype live inside each Tasks module's data on a homepage
+(`prototype/js/modules/todo/`). As with events in plan 1, they get their
+own tables on the server now, and the website's Tasks module reads and
+writes them through the same "copy into the local state" seam as the
+calendar (`web/js/api/sync.js`). Cycle 12 then puts them on real homepages.
+
+**Done when:** Maya makes a list in 14 Juniper Lane and assigns Leo "Fix the
+porch light", due Friday. Leo gets the notification and a push, says yes on
+the phone, and ticks it off. Maya's open web page shows it done, with no
+reload.
+
+**In this cycle:**
+
+- **Lists:** several per group (a group's homepage can have several Tasks
+  modules), and your own (Question 1).
+- **Tasks:** text, done, due date, priority, notes, subtasks, repeat (daily,
+  weekly, monthly: ticking it off brings it back with the next due date),
+  and several people assigned, with saying yes (Question 2).
+- **"I'll take it"** and **Leave**, for yourself.
+- **Where they show:**
+  - Home's "Your tasks" (web and app);
+  - "For you": a group's tasks nobody has taken, due within 14 days or added
+    this week, with "Take it";
+  - live updates, as for events.
+- **Notifications:**
+  - "assigned you", with ✓ and ✕;
+  - "Remind me" on a task (the morning it's due, or the evening before),
+    sent by the worker;
+  - both follow your existing email and push settings.
+- **Who can do what:** any member adds, edits and ticks off tasks.
+  Making, renaming and deleting a group's lists needs `editHomepage`,
+  because each list is a module on the group's page. No new permission.
+
+**Next plan:**
+
+- the Board view (Kanban): the server keeps the board fields (`columnId`,
+  `color`, the list's `columns`), so boards made on the website aren't lost;
+- grocery lists (Question 3);
+- "Add to my list" from a group's task;
+- tasks in search.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **11.0** Demo seed dates relative to today, so `e2e/web_events.py` passes on the Mac again (plan 2's looking back). *The seed already moves the dates; the Mac just hadn't been reseeded. `make e2e` now runs `make seed` first* | 🤖 Claude | `make e2e` all green on the Mac |
+| ✅ | **11.1** Design note (below): tables (`task_lists`, `tasks`, `task_assignees`), endpoints, versions for conflicts (as events have), the notification and live-update keys, and the website and iPhone screens | 🤖 Claude | Note written |
+| ⬜ | **11.2** Read the note and approve or adjust it | 🧑 You | Approved |
+| ✅ | **11.3** Server: migration, models, endpoints, assignment answers, repeat, and an allowed and a denied test for each. *Migration 0007; `app/tasks/`; `tests/test_tasks.py` (26 tests; 243 in all)* | 🤖 Claude | `make test` passes |
+| ✅ | **11.4** Notifications and live updates: "assigned you", answers, reminders from the worker, and live `tasks` messages. *`app/tasks/reminders.py` (the worker checks once a minute); 2 new tests in `tests/test_live.py`* | 🤖 Claude | Tests show who hears about what |
+| ✅ | **11.5** Website: the Tasks module and its full page on the server's lists; Home's "Your tasks" and "For you". *`web/js/api/tasks-api.js`; `e2e/web_tasks.py` (11/11); all 119 browser checks pass* | 🤖 Claude | A browser check: make, assign, answer, tick off |
+| ✅ | **11.6** iPhone app: a group's lists, your own list, add, tick off, assign, answer an assignment from the notification, and "Your tasks" on Home. *`ios/ThreeDen/Tasks/`; `TasksTests.swift` (9 tests; 103 in all)* | 🤖 Claude | Builds; tests pass |
+| ✅ | **11.7** Try it: on the website and the phone (steps written at hand-over) | 🧑 You | Works |
+| ✅ | **11.8** Review and commit | 🧑 You | Committed; CI green |
+
+### Design note (step 11.1)
+
+Written Dec 7. You asked to review it together with the build, at 11.6.
+
+#### How tasks are stored
+
+Each list is a row, and each task is a row, the way events are. A list
+belongs to a group, or to one person (your own list).
+
+| Table | What's in it |
+|---|---|
+| `task_lists` | `id`, `space_id` (empty for your own list), `owner_id` (only for your own list), `name`, `board` (the Board view's columns, kept for later), `version`, who made it, when |
+| `tasks` | `id`, `list_id`, `text`, `done`, `done_at`, `done_by`, `due` (a date, no time), `priority` (high, medium, low or none), `notes`, `subtasks` (a short list of `{id, text, done}`), `repeat` (daily, weekly, monthly or none), `done_count`, `column_id` and `color` (for the Board view later), `version`, who made and last changed it, `deleted_at` (for Undo) |
+| `task_assignees` | `task_id`, `account_id`, `accepted` (yes once they say yes), `assigned_by`, when |
+| `task_reminders` | `task_id`, `account_id`, `lead` (`morning` or `evening`), `time_zone`, and the due date it was last sent for |
+
+- **Your own list** is made the first time you open it, named "My tasks".
+  Only you can see it, and its tasks can only be assigned to you.
+- **A group's lists** are seen by the group's members only. Visitors to a
+  public group don't see them yet (public tabs are next plan).
+- **Subtasks** are kept inside their task, not as rows of their own: they
+  have no people or dates, and they're always saved with the task.
+- **Kanban later:** the board fields are saved as they come from the
+  website, so a list shown as a board keeps its columns. The order of cards
+  within a column isn't kept yet.
+
+#### Who can do what
+
+- Any member of the group can add, change, tick off and delete its tasks,
+  and assign them to members of the group.
+- Making, renaming or deleting a group's list needs `editHomepage`
+  (by default, admins), since each list is a module on the group's page.
+- Your own list is yours alone.
+
+#### Assigning someone (Question 2)
+
+- Assigning someone else puts them on the task as **waiting**. They get a
+  notification: "Maya asked you to do “Fix the porch light” (14 Juniper
+  Lane) · due Fri, Dec 12".
+- **✓ (Yes)** keeps them on it, and it's theirs. **✕ (No)** takes them off,
+  and tells whoever asked: "Leo passed on “Fix the porch light”" (bell only).
+- **"I'll take it"** is the same as Yes for a task you're not on: you're on
+  it straight away, with no question. **Leave** is the same as No.
+- One endpoint does all four: `PUT /tasks/{id}/me` with `yes` or `no`.
+
+#### Ticking off, and repeats
+
+- Ticking off a task is its own request, with no version, so it never
+  clashes with someone editing the text at the same time.
+- A **repeating** task, when ticked off, comes straight back undone, with
+  its next due date (a day, a week or a month on), its subtasks unticked,
+  and `done_count` one higher. Undo puts back the date it had.
+
+#### Changing a task at the same time as someone else
+
+As for events: a change sends the `version` it started from. If someone
+else changed the task meanwhile, the answer is **409** with the task as it
+is now, and the website and app show the same "changed while you were
+editing" choice as for events.
+
+#### Endpoints
+
+| | |
+|---|---|
+| `GET /spaces/{id}/task-lists` | A group's lists, each with its tasks |
+| `POST /spaces/{id}/task-lists` | Make a list (`editHomepage`) |
+| `GET /me/task-list` | Your own list (made on first use) |
+| `PATCH`, `DELETE /task-lists/{id}` | Rename it, save its board, or delete it with its tasks |
+| `POST /task-lists/{id}/tasks` | Add a task (with people, a due date, and the rest) |
+| `PATCH /tasks/{id}` | Change a task (with `version`) |
+| `PUT /tasks/{id}/done` | Tick it off, or untick it |
+| `PUT /tasks/{id}/me` | Yes or No: take it, say yes, say no, or leave |
+| `PUT /tasks/{id}/reminder` | Remind me: `morning`, `evening`, or off |
+| `DELETE /tasks/{id}`, `POST /tasks/{id}/restore` | Delete, and Undo |
+| `GET /me/home` | Gains `my_tasks` (open tasks that are yours, from every group and your own list) and `tasks_to_take` (a group's open tasks nobody is on, due within 14 days or added in the last 7) |
+
+As with events, a new list or task can bring its own `id`, so sending the
+same thing twice (a retry) doesn't make two.
+
+#### Notifications
+
+| Kind | Who hears | Emailed and pushed? |
+|---|---|---|
+| `task_assigned` | Whoever was assigned | Yes |
+| `task_declined` | Whoever assigned them, when they say No | No, bell only |
+| `task_due` | People who asked to be reminded, at 9 am on the day it's due (`morning`) or 6 pm the evening before (`evening`), in their time zone, if it isn't done yet | Yes |
+
+- Notifications gain a `task_id`, so the bell, email and push can open the
+  task. The bell shows ✓ and ✕ on a `task_assigned` line while you're
+  still waiting to answer it.
+- They follow the email and push settings you already have. There's no
+  new setting.
+- The worker checks for reminders that are due once a minute. Moving a due
+  date means the reminder goes out again for the new date.
+
+#### Live updates
+
+A change to a list or any of its tasks sends `{"t": "tasks", "list": …,
+"space": …}` to the people who can see the list (the group's members, or
+just you). Open pages reload that list. Assigning someone also rings their
+bell, as for events.
+
+#### The website
+
+- A server group's homepage gets one Tasks module for each of its lists,
+  the way it gets the Calendar today (`web/js/api/sync.js`). Your own list
+  is the Tasks module on your own page.
+- Changes in the Tasks module and its full page go to the server
+  (`web/js/api/tasks-api.js`, after `events-api.js`): the module's tasks
+  before and after each save are compared, and each difference is sent.
+- Adding a Tasks module to a server group's page makes a new list on the
+  server. Removing one only hides it in this browser until Cycle 12, and
+  deleting a list is in the module's menu.
+- Home's "Your tasks", "For you" and the bell's ✓ and ✕ keep working as they
+  do now, on the server's lists.
+
+#### The iPhone app
+
+- **Home:** a "Your tasks" section (tick off, open), and the group tasks
+  nobody has taken, with "Take it".
+- **A group:** a Tasks button next to Members, which lists its lists. A list
+  shows its open tasks, then done ones. **+** adds a task.
+- **Me:** "My tasks", your own list.
+- **A task:** text, done, due date, priority, notes, subtasks, repeat, people
+  (from the group's members), and Remind me. Swipe to delete, with Undo.
+- **Answering:** a "Maya asked you to do this" bar with **Yes** and **No**
+  on the task. Tapping the notification (in the bell or a push) opens it.
+
+### How Cycle 11 was built (Dec 7)
+
+What changed from the design note while building it:
+
+- **Who may make a list** is now part of what the server tells apps about a
+  group (`allowed.edit_homepage`), so the app only shows **+ New list** to
+  people who may use it.
+- **The task endpoints' names** all say "task" (`create_task_list`,
+  `set_task_reminder`, …), because the iPhone app's code is made from them.
+- **Fields older servers don't send** (Home's tasks, a notification's task)
+  are optional, so an app talking to an older server still works.
+- **Step 11.0** needed no code: the seed already moves the demo's dates to
+  today. The Mac just hadn't been reseeded. `make e2e` now reseeds first.
+
+Checked: 243 server tests, 103 iPhone app tests, all 119 browser checks, and
+a look at the app's Home in the Simulator (For you showed "Take it", and
+Your tasks showed the task Maya asked Leo to do).
+
+### Trying it (step 11.7)
+
+Version 0.11.0, on the testing server and TestFlight (Dec 7). It also runs
+on the Mac: open `http://afmstudio.local:8080`, and run the app from Xcode.
+
+**On the website (as Maya):**
+
+1. Open 14 Juniper Lane. Turn on editing and add a **Tasks** module. It
+   becomes a list on the server.
+2. In the list, type "Fix the porch light". Choose **Leo** under Assign,
+   pick a due date, and press **Add**.
+3. Open the task's full page. Set **Remind me** to the morning it's due.
+
+**On the phone or in a second browser window (as Leo):**
+
+4. The bell says "Maya asked you to do “Fix the porch light”". Press ✓
+   (website) or **Yes, I'll do it** (app).
+5. On Home, the task is under **Your tasks**. Tick it off. Maya's open
+   page shows it done, with no reload.
+6. Under **Me → My tasks** (app) or the Tasks module on your own page
+   (website), add a task of your own. Only you see it.
+
+**Also worth trying:**
+
+- **Take it:** a group task nobody is on shows under **For you**.
+- **A repeating task:** ticking it off brings it back with its next date,
+  and Undo puts the old date back.
+- **Editing at the same time:** Maya and Leo both change the same task's
+  words. The second to save is asked which to keep.
+- **Delete this list for everyone:** at the bottom of a list's full page
+  (admins only).
+
+## Cycle 12: A basic group homepage
+
+Today the website builds a server group's homepage in the browser (Up next,
+Upcoming events, Calendar), and anything you change there stays in that
+browser (`web/js/api/sync.js`, `newGroupCopy`). This cycle saves the page on
+the server, so it's the same on every browser and on the phone.
+
+**Done when:** Maya adds a Tasks module and a Document to Juniper's
+homepage, and a second tab called "House", on the website. Leo sees the same
+page in another browser, and the same modules on his phone.
+
+**In this cycle (basic):**
+
+- **Tabs:** add, rename, reorder and remove. Home stays first, and removing
+  a tab moves its modules to Home.
+- **Modules:** add, remove, rename, move, and resize (the 12-column grid's
+  width and height). The types are:
+  - Up next, Upcoming events and Calendar (from the server's events);
+  - Tasks (one of the group's lists, from Cycle 11);
+  - Document (rich text, cleaned on the server).
+  - Board, Forum, Chat and Files join this list in Cycles 13–15.
+- **The cover:** none or a preset. Uploading a picture waits for Files.
+- **A new group** starts with the same modules as today (or the two picked
+  in the website's setup step).
+- **Saving:** each change saves at once, with a version for conflicts, and
+  a live update for everyone looking at the page.
+- **Who can do what:** `editHomepage` for the page, and
+  `customizeAppearance` for the cover.
+- **iPhone app:** each tab's modules in order, as cards with a summary
+  line, as in the prototype's phone layout:
+  - Up next: the next event;
+  - Tasks: how many are done;
+  - Document: its first few lines.
+  - Tapping a card opens its event, list or document. Editing the page
+    stays on the website.
+
+**Next plan (advanced):**
+
+- page layouts (spotlight, sidebar, channels, and the others) and the
+  featured module;
+- the phone's own order and widget sizes ("Edit mobile");
+- public tabs and what visitors see;
+- templates, and "Replace my page";
+- suggestions for new groups;
+- the "Removed" tab for putting modules back;
+- modules shared between groups;
+- @mention notifications in Documents;
+- the heavy modules (Budget, Sheet, Gantt, Survey, Submissions, Shifts and
+  the others).
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **12.1** Design note: tables (`tabs`, `modules` with `jsonb` settings), endpoints, versions, how the website's editor saves, cleaning Document HTML, and the iPhone cards | 🤖 Claude | Note written |
+| ⬜ | **12.2** Read the note and approve or adjust it | 🧑 You | Approved |
+| ⬜ | **12.3** Server: migration (existing groups get today's three modules), models, endpoints, permission tests | 🤖 Claude | `make test` passes |
+| ⬜ | **12.4** Website: the editor and tab bar save to the server; the "stays in this browser" note goes; live updates refresh an open page | 🤖 Claude | A browser check: two people, one page |
+| ⬜ | **12.5** iPhone app: a group's tabs and module cards, opening each | 🤖 Claude | Builds; tests pass |
+| ⬜ | **12.6** Try it | 🧑 You | Works |
+| ⬜ | **12.7** Review and commit | 🧑 You | Committed; CI green |
+
+## Cycle 13: Board and Forum
+
+**Done when:** Maya posts "Rent is due Friday" on Juniper's Board and pins
+it for a week. Leo gets a notification, comments from the phone, and Maya's
+open page shows his comment. Leo starts a Forum thread, and Maya, who
+follows it, hears about each reply.
+
+**Board, in this cycle:**
+
+- Posts, with an optional title.
+- Comments and likes.
+- Pins that end (a day, three days, a week, two weeks, or until unpinned).
+- Edit and delete.
+- Seen and unread, and the All, Unread, Pinned and Mine filters.
+- Search within the Board.
+- Notifications: a new post reaches the group (as `news`, which muting
+  the group silences). A comment reaches the post's author, then earlier
+  commenters ("also replied"). @mentions in posts and comments reach the
+  person mentioned.
+- Who can do what: `postAnnouncements`, `pinPosts`, and `moderate` for
+  removing other people's posts.
+
+**Board, next plan:** polls, RSVPs and sign-ups on posts, photos and files
+(after Cycle 15), and posts in members' feeds.
+
+**Forum, in this cycle:**
+
+- Threads with tags, and replies (nested, up to four levels).
+- Pin and lock.
+- Edit and delete (a deleted reply stays as "[deleted]" if others replied).
+- Follow a thread, and "3 new" counts.
+- Who can start threads and who can reply (everyone or admins).
+- Notifications: a reply reaches the thread's followers. @mentions reach
+  the person mentioned. New threads reach the group only if the forum says
+  so.
+
+**Forum, next plan:** votes and "hot" sorting, Q&A with a best answer,
+anonymous posts, the approval queue, reports, and polls and photos.
+
+**iPhone app:** the Board and Forum cards on a group's page, open a post or
+thread, post, comment and reply, and like.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **13.1** Design note: tables (`posts`, `post_comments`, `threads`, `thread_replies`, follows, and seen state), endpoints, notifications, live updates, and cleaning rich text | 🤖 Claude | Note written |
+| ⬜ | **13.2** Read the note and approve or adjust it | 🧑 You | Approved |
+| ⬜ | **13.3** Server: Board, with its notifications and permission tests | 🤖 Claude | `make test` passes |
+| ⬜ | **13.4** Server: Forum, likewise | 🤖 Claude | `make test` passes |
+| ⬜ | **13.5** Website: the Board and Forum modules and full pages on the server | 🤖 Claude | A browser check for each |
+| ⬜ | **13.6** iPhone app: Board and Forum | 🤖 Claude | Builds; tests pass |
+| ⬜ | **13.7** Try it | 🧑 You | Works |
+| ⬜ | **13.8** Review and commit | 🧑 You | Committed; CI green |
+
+## Cycle 14: Chat and messages
+
+One kind of conversation serves both a group's Chat module and direct
+messages. A group chat's people are the group's members, and a direct or
+small-group conversation has its own list of people. New messages reach
+open screens over the live connection from Cycle 10.
+
+**Done when:** Leo messages Maya from his phone. She gets a push, and her
+open Messages page on the website shows it at once. In Juniper's Chat, Maya
+reacts to Leo's message, and his unread count goes back to zero once he
+reads it.
+
+**In this cycle:**
+
+- **Group chat:** # general (more channels in the next plan).
+- **Direct messages,** and small conversations you start with a few people
+  (rename, leave).
+- **Messages:** text, edit, delete (leaving "Message deleted"), the four
+  quick reactions, and reply-as-a-quote.
+- **Unread counts:** per conversation, on the Messages page, the Chat
+  card, and the app's tab bar.
+- **Blocking someone** hides your direct conversation with them. Blocking
+  was wanted before the pilot (architecture.md §13).
+- **Notifications** (Question 5): a push for direct messages and
+  @mentions, and a new kind, `messages`, in the settings.
+- **End-to-end encryption:** as Question 4 decides.
+
+**Next plan:**
+
+- channels, side threads, pinned messages, and disappearing messages;
+- photos and files (after Cycle 15), voice notes, video, and event cards;
+- typing indicators;
+- searching messages.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **14.1** Design note: tables (`conversations`, `conversation_members`, `messages`, `message_reactions`), loading older messages a page at a time, unread state, live messages, push, and blocking | 🤖 Claude | Note written |
+| ⬜ | **14.2** Read the note and approve or adjust it | 🧑 You | Approved |
+| ⬜ | **14.3** Server: conversations, messages, reactions, read state, blocking, and tests | 🤖 Claude | `make test` passes |
+| ⬜ | **14.4** Push for direct messages and @mentions, and live messages | 🤖 Claude | Tests show who hears about what |
+| ⬜ | **14.5** Website: the Messages page and the Chat module on the server | 🤖 Claude | A browser check: two people talking |
+| ⬜ | **14.6** iPhone app: a Messages tab, conversations, sending, reactions, and unread counts | 🤖 Claude | Builds; tests pass |
+| ⬜ | **14.7** Try it: on the website and the phone, with pushes | 🧑 You | Works |
+| ⬜ | **14.8** Review and commit | 🧑 You | Committed; CI green |
+
+## Cycle 15: Files
+
+The prototype keeps files in the browser, up to 1 MB each. Here they go to
+S3: the browser or phone uploads straight to S3 with a short-lived link from
+the server, which checks permission and the size limits first. Downloads
+work the same way.
+
+**Done when:** Maya uploads the lease (a PDF) and a photo of the porch into
+a "House" folder in Juniper's Files. Leo opens both from his phone, and
+uploads a photo from his camera roll.
+
+**In this cycle:**
+
+- Folders: make, rename, move (never into itself), and delete (with what's
+  inside).
+- Upload, download, rename, move and delete files.
+- Previews of images; other files open in the browser or the phone's
+  viewer.
+- Search by name. List and grid views.
+- Limits (Question 6), checked on the server.
+- Who can do what: `createInVault` to add, and `moderate` to delete other
+  people's files.
+- The cover picture upload that Cycle 12 left out.
+- iPhone app: browse, open, and upload from Photos or Files.
+- Infrastructure:
+  - an S3 bucket for the testing server, private, reached only through
+    short-lived links;
+  - a stand-in for S3 on the Mac (the "S3 stand-in" from
+    development_setup.md §9);
+  - backups. Claude asks before making anything in AWS.
+
+**Next plan:** documents and notes in Files, comments on files, sharing a
+single file with chosen people, publishing, the "File from Files" module, PDF
+previews, versions, a trash, and photos in Board posts and chat.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **15.1** Design note: tables (`folders`, `files`), short-lived upload and download links, limits, the S3 stand-in on the Mac, the bucket and its permissions on the testing server, and the cost | 🤖 Claude | Note written |
+| ⬜ | **15.2** Read the note, approve or adjust it, and OK the bucket | 🧑 You | Approved |
+| ⬜ | **15.3** The S3 stand-in in `compose.yaml`; the testing server's bucket and permissions (after your OK) | 🤖 Claude | An upload works on the Mac and on testing |
+| ⬜ | **15.4** Server: folders, files, links, limits, and permission tests | 🤖 Claude | `make test` passes |
+| ⬜ | **15.5** Website: the Files module and full page; the cover picture | 🤖 Claude | A browser check: upload, open, move, delete |
+| ⬜ | **15.6** iPhone app: Files, with upload from Photos and Files | 🤖 Claude | Builds; tests pass |
+| ⬜ | **15.7** Try it | 🧑 You | Works |
+| ⬜ | **15.8** Review and commit | 🧑 You | Committed; CI green |
+
+---
+
+## After this plan
+
+Candidates for dev_plan_4.md, besides each cycle's "next plan" list:
+
+- **Kanban and grocery lists** (Cycle 11).
+- **The advanced homepage** (Cycle 12).
+- **Web Push and the calendar feed** (`/cal/<token>.ics`).
+- **Passkeys,** and emailed sign-in links for forgotten passwords.
+- **Search and Explore,** and the rest of **Safety:** reports, a moderation
+  queue, and child accounts.
+- **Android,** once the API settles.

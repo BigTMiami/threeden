@@ -304,7 +304,7 @@ async function resolveConflict(moduleId, base, mine, theirs) {
  * @param {{ title: string, text: string, rows?: { label: string, theirs: string, mine: string }[], theirsLabel?: string, choices: { id: string, label: string, primary?: boolean }[] }} options
  * @returns {Promise<string>}
  */
-function ask({ title, text, rows = [], theirsLabel = 'Theirs', choices }) {
+export function ask({ title, text, rows = [], theirsLabel = 'Theirs', choices }) {
   return new Promise((resolve) => {
     const pick = (id) => { modal.close(); resolve(id); };
     const content = h('div', { class: 'event-conflict', role: 'alertdialog', 'aria-label': title },
@@ -424,7 +424,7 @@ export function watchEventChanges(isConnected) {
  * they were made). crypto.randomUUID only exists on https and localhost
  * pages; getRandomValues works everywhere.
  */
-function newId() {
+export function newId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let ms = Date.now();
   for (let i = 5; i >= 0; i -= 1) { bytes[i] = ms % 256; ms = Math.floor(ms / 256); }

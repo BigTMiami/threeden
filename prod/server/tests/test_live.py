@@ -150,6 +150,40 @@ def test_nothing_is_sent_for_a_change_that_isnt_saved(world: World, db: Session,
     assert heard() == []
 
 
+def test_a_task_change_reaches_the_group(client: TestClient, world: World, heard) -> None:
+    made = client.post(
+        f"/api/v1/spaces/{world.juniper.id}/task-lists",
+        json={"name": "Chores"},
+        headers=world.auth("maya"),
+    ).json()
+    [(people, message)] = about(heard(), "tasks")
+    assert people == {"leo", "maya"}
+    assert message == {"t": "tasks", "list": made["id"], "space": str(world.juniper.id)}
+    task = client.post(
+        f"/api/v1/task-lists/{made['id']}/tasks",
+        json={"text": "Bins out", "assignees": [str(world.people["leo"].id)]},
+        headers=world.auth("maya"),
+    ).json()
+    found = heard()
+    assert [people for people, _ in about(found, "tasks")] == [{"leo", "maya"}]
+    assert ({"leo"}, {"t": "bell"}) in found  # asked to do it
+    client.put(f"/api/v1/tasks/{task['id']}/me", json={"answer": "yes"}, headers=world.auth("leo"))
+    assert [people for people, _ in about(heard(), "tasks")] == [{"leo", "maya"}]
+    client.delete(f"/api/v1/task-lists/{made['id']}", headers=world.auth("maya"))
+    assert [people for people, _ in about(heard(), "tasks")] == [{"leo", "maya"}]
+
+
+def test_your_own_list_reaches_only_you(client: TestClient, world: World, heard) -> None:
+    mine = client.get("/api/v1/me/task-list", headers=world.auth("leo")).json()
+    heard()
+    client.post(
+        f"/api/v1/task-lists/{mine['id']}/tasks",
+        json={"text": "Dentist"},
+        headers=world.auth("leo"),
+    )
+    assert about(heard(), "tasks") == [({"leo"}, {"t": "tasks", "list": mine["id"], "space": None})]
+
+
 # ─── The connection ──────────────────────────────────────────────────────────
 
 

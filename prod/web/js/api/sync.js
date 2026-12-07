@@ -8,7 +8,8 @@
  * work unchanged:
  *
  *   syncFromServer()        your groups (GET /v1/me/spaces), their members,
- *                           and their events, copied in as groups marked
+ *                           their events and task lists (Cycle 11, with
+ *                           your own list), copied in as groups marked
  *                           `server: true`, with Up next, Calendar, and
  *                           Upcoming events modules; with how people join,
  *                           the permission table, the invite link and join
@@ -43,6 +44,7 @@ import { AVATAR_COLORS, initialsFor } from '../state/accounts.js';
 import { upNextStarter } from '../data/starters.js';
 import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
+import { copyTaskLists, copyMyList, uploadWaitingTasks } from './tasks-api.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAST_DAYS = 60; // the calendar can look back this far
@@ -214,15 +216,16 @@ export function syncFromServer() {
 
 async function copyFromServer() {
   const meId = getCurrentUser()?.id;
-  const spaces = await api('/v1/me/spaces');
+  const [spaces, myList] = await Promise.all([api('/v1/me/spaces'), api('/v1/me/task-list')]);
   const groups = await Promise.all(spaces.map(async (space) => {
-    const [members, events, invite, requests] = await Promise.all([
+    const [members, events, invite, requests, lists] = await Promise.all([
       api(`/v1/spaces/${space.id}/members`),
       api(eventsPath(space.id)),
       space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invite`).then((r) => r.invite) : null,
       space.allowed.manage_members ? api(`/v1/spaces/${space.id}/join-requests`) : [],
+      api(`/v1/spaces/${space.id}/task-lists`),
     ]);
-    return { space, members, events, invite, requests };
+    return { space, members, events, invite, requests, lists };
   }));
   // Signed out (or in as someone else) while this was loading: it's not yours to copy.
   if (getCurrentUser()?.id !== meId) return;
@@ -231,7 +234,7 @@ async function copyFromServer() {
     const mine = new Set(spaces.map((s) => s.id));
     // Gone: groups you're no longer in (a public event you opened by link stays until sign-out).
     state.spaces = state.spaces.filter((s) => !s.server || mine.has(s.id) || s.serverVisit);
-    for (const { space, members, events, invite, requests } of groups) {
+    for (const { space, members, events, invite, requests, lists } of groups) {
       let copy = state.spaces.find((s) => s.id === space.id);
       if (!copy) { copy = newGroupCopy(space); state.spaces.push(copy); }
       copySettings(copy, space, { invite, requests });
@@ -244,11 +247,14 @@ async function copyFromServer() {
       const calendar = calendarOf(copy);
       // Your own local items in the calendar stay; the server's are replaced.
       calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []).filter((e) => !e.server), ...events.map(toLocalEvent)] };
+      copyTaskLists(state, copy, lists);
     }
+    copyMyList(state, myList);
     // Which groups you muted (the bell button in a group's header) is the server's.
     const me = state.members.find((m) => m.id === meId);
     if (me) me.mutedSpaceIds = [...(me.mutedSpaceIds ?? []).filter((id) => !mine.has(id)), ...spaces.filter((s) => s.muted).map((s) => s.id)];
   }, 'account', 'space', 'layout');
+  uploadWaitingTasks();
 }
 
 const notThere = new Set(); // events the server said you can't see, so the page doesn't ask again

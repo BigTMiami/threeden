@@ -43,6 +43,7 @@ struct HomeView: View {
                 }
                 if model.loaded {
                     forYou
+                    yourTasks
                     comingUp
                 }
             }
@@ -84,6 +85,11 @@ struct HomeView: View {
                     .onDisappear { Task { await model.load() } }
                 case .notifications:
                     NotificationsList(model: notifications) { path.append(HomeRoute.notification($0)) }
+                case .task(let place):
+                    NotificationDestination(
+                        target: .task(place), meID: model.meID, api: model.api, onError: model.onError,
+                        onChange: { Task { await model.load() } },
+                        onDone: { path = NavigationPath() })
                 case .notification(let target):
                     NotificationDestination(
                         target: target, meID: model.meID, api: model.api, onError: model.onError,
@@ -140,6 +146,19 @@ struct HomeView: View {
                     Label("\(words) to join \(waiting.space.name)", systemImage: "person.badge.plus")
                 }
             }
+            ForEach(model.tasksToTake, id: \.task.id) { item in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.task.text)
+                        Text([item.space?.name ?? "", item.task.dueText].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Take it") { Task { await model.take(item) } }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
             ForEach(model.myRequests, id: \.id) { space in
                 Label("Waiting for \(space.name) to let you in", systemImage: "hourglass")
                     .foregroundStyle(.secondary)
@@ -180,6 +199,23 @@ struct HomeView: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    // MARK: Your tasks
+
+    @ViewBuilder
+    private var yourTasks: some View {
+        if !model.myTasks.isEmpty {
+            Section("Your tasks · \(model.myTasks.count)") {
+                ForEach(model.myTasks, id: \.task.id) { item in
+                    TaskRow(task: item.task, meID: model.meID, list: item.space?.name ?? item.listName) {
+                        Task { await model.tick(item) }
+                    }
+                    .background(NavigationLink("", value: HomeRoute.task(
+                        NotificationTarget.TaskPlace(taskID: item.task.id, listID: item.listId, spaceID: item.space?.id))).opacity(0))
+                }
+            }
+        }
     }
 
     // MARK: Coming up
@@ -236,6 +272,7 @@ enum HomeRoute: Hashable {
     case members(Space)
     case notifications
     case notification(NotificationTarget)
+    case task(NotificationTarget.TaskPlace)
 }
 
 /// The sheet for "New event in…".

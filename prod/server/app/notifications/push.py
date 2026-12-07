@@ -105,6 +105,12 @@ def payload(notification: Notification, badge: int) -> dict:
         "id": str(notification.id),
         "kind": notification.kind,
         **({"event_id": str(notification.event_id)} if notification.event_id else {}),
+        **({"task_id": str(notification.task_id)} if notification.task_id else {}),
+        **(
+            {"task_list_id": notification.data["task_list_id"]}
+            if notification.data.get("task_list_id")
+            else {}
+        ),
         **({"space_id": str(notification.space_id)} if notification.space_id else {}),
     }
 

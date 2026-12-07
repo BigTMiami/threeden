@@ -2,7 +2,8 @@ import SwiftUI
 
 /// A group's upcoming events, by day, like the prototype's Upcoming events on
 /// a phone. Events open their page; calendar entries ("Rent due") are listed
-/// but have no page or RSVPs. + makes one; Members (top right) opens who's in it.
+/// but have no page or RSVPs. + makes one; Tasks opens its lists; Members
+/// (top right) opens who's in it.
 struct GroupEventsScreen: View {
     @State private var model: GroupEventsModel
     private let api: EventsAPI
@@ -53,6 +54,13 @@ struct GroupEventsScreen: View {
             if model.canCreate {
                 ToolbarItem(placement: .primaryAction) {
                     Button { making = true } label: { Label("New event", systemImage: "plus") }
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink {
+                    GroupTaskListsScreen(space: model.space, meID: meID, api: api, onError: onError)
+                } label: {
+                    Label("Tasks", systemImage: "checklist")
                 }
             }
             ToolbarItem(placement: .primaryAction) {

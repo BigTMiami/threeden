@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.10.1"
+    "version": "0.11.0"
   },
   "paths": {
     "/api/health": {
@@ -2471,6 +2471,936 @@
         }
       }
     },
+    "/api/v1/spaces/{space_id}/task-lists": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Space Task Lists",
+        "description": "A group's lists, oldest first, each with its tasks (members only).",
+        "operationId": "space_task_lists",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskListOut"
+                  },
+                  "title": "Response Space Task Lists"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Create Task List",
+        "description": "Make a list in a group (`editHomepage`: each list is a Tasks module on\nthe group's page).",
+        "operationId": "create_task_list",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskListIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/task-list": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "My Task List",
+        "description": "Your own list (\"My tasks\"), made the first time you ask. Only you see it.",
+        "operationId": "my_task_list",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-lists/{list_id}": {
+      "patch": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Update Task List",
+        "description": "Rename a list, or save its Board view. The last save wins.",
+        "operationId": "update_task_list",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "List Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskListChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Delete Task List",
+        "description": "Delete a group's list and its tasks, for everyone. There's no Undo, so\napps ask first.",
+        "operationId": "delete_task_list",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "List Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-lists/{list_id}/tasks": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Create Task",
+        "description": "Add a task. Anyone else you put on it is asked, and hears about it.",
+        "operationId": "create_task",
+        "parameters": [
+          {
+            "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "List Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}": {
+      "patch": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Update Task",
+        "description": "Change some of a task's fields: send only those, and the `version`\nyou started from. 409 if it changed (or was deleted) since then, with the\ntask as it is now. Ticking it off is `PUT …/done`, which never clashes.",
+        "operationId": "update_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskConflictOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Delete Task",
+        "description": "Delete a task: it's gone for everyone. `POST …/restore` brings it back (Undo).",
+        "operationId": "delete_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/done": {
+      "put": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Tick Task",
+        "description": "Tick a task off, or untick it.\n\nA repeating task doesn't stay done: it comes back with its next due date\n(a day, a week or a month on), its subtasks unticked. Unticking it then\n(Undo) puts back the date it had.",
+        "operationId": "tick_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoneIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/me": {
+      "put": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Answer Task",
+        "description": "You and this task. `yes`: take it (\"I'll take it\"), or say yes to being\nasked. `no`: leave it, or say no to being asked (whoever asked hears).",
+        "operationId": "answer_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/reminder": {
+      "put": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Set Task Reminder",
+        "description": "Remind me: at 9 am on the day it's due (`morning`), or 6 pm the evening\nbefore (`evening`), in your time zone, unless it's done by then. `null`\nturns it off. A task with no due date has nothing to remind you of yet:\nthe reminder waits until it has one.",
+        "operationId": "set_task_reminder",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{task_id}/restore": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Restore Task",
+        "description": "Undo a delete. Returns the task.",
+        "operationId": "restore_task",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/notifications": {
       "get": {
         "tags": [
@@ -2973,6 +3903,12 @@
             "title": "Create Events",
             "description": "Add events and entries to the calendar"
           },
+          "edit_homepage": {
+            "type": "boolean",
+            "title": "Edit Homepage",
+            "description": "Change the group's page: make, rename and delete task lists",
+            "default": false
+          },
           "delete": {
             "type": "boolean",
             "title": "Delete",
@@ -3001,6 +3937,29 @@
         ],
         "title": "Answer",
         "description": "`waitlist`: it's full, and you're in line; the first in line moves up to\nGoing when a spot opens."
+      },
+      "AssigneeOut": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted",
+            "description": "False: asked, and hasn't said yes yet"
+          },
+          "assigned_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Assigned By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account",
+          "accepted"
+        ],
+        "title": "AssigneeOut"
       },
       "AuditOut": {
         "properties": {
@@ -3074,6 +4033,26 @@
           "environment"
         ],
         "title": "DeviceIn"
+      },
+      "DoneIn": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today",
+            "description": "Your date, for a repeating task with no due date (its next one is from today)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "title": "DoneIn",
+        "description": "Tick it off (`true`) or untick it. A repeating task, ticked off, comes\nback with its next due date; unticking it right after is Undo."
       },
       "ErrorOut": {
         "properties": {
@@ -3586,6 +4565,22 @@
             },
             "type": "array",
             "title": "Coming Up"
+          },
+          "my_tasks": {
+            "items": {
+              "$ref": "#/components/schemas/HomeTask"
+            },
+            "type": "array",
+            "title": "My Tasks",
+            "default": []
+          },
+          "tasks_to_take": {
+            "items": {
+              "$ref": "#/components/schemas/HomeTask"
+            },
+            "type": "array",
+            "title": "Tasks To Take",
+            "default": []
           }
         },
         "type": "object",
@@ -3596,6 +4591,32 @@
           "coming_up"
         ],
         "title": "HomeOut"
+      },
+      "HomeTask": {
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/TaskOut"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "List Id"
+          },
+          "list_name": {
+            "type": "string",
+            "title": "List Name"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief"
+          }
+        },
+        "type": "object",
+        "required": [
+          "task",
+          "list_id",
+          "list_name"
+        ],
+        "title": "HomeTask"
       },
       "InviteExpiry": {
         "type": "string",
@@ -3728,6 +4749,15 @@
         "title": "Joining",
         "description": "How people join (the prototype's JOINING_OPTIONS)."
       },
+      "Lead": {
+        "type": "string",
+        "enum": [
+          "morning",
+          "evening"
+        ],
+        "title": "Lead",
+        "description": "When \"Remind me\" goes off: 9 am on the day it's due, or 6 pm the evening before."
+      },
       "MarkRead": {
         "properties": {
           "ids": {
@@ -3746,6 +4776,24 @@
           "ids"
         ],
         "title": "MarkRead"
+      },
+      "MeIn": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "MeIn",
+        "description": "`yes`: take it, or say yes to being asked. `no`: leave it, or say no\n(whoever asked you hears)."
       },
       "MemberOut": {
         "properties": {
@@ -3806,7 +4854,10 @@
           "waitlist_promoted",
           "join_requested",
           "join_accepted",
-          "rsvp"
+          "rsvp",
+          "task_assigned",
+          "task_declined",
+          "task_due"
         ],
         "title": "NotificationKind"
       },
@@ -3856,6 +4907,24 @@
             "format": "uuid",
             "title": "Event Id",
             "description": "Open the event's page (#event-<id>)"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task Id",
+            "description": "Open the task"
+          },
+          "task_list_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Task List Id",
+            "description": "The task's list"
+          },
+          "waiting": {
+            "type": "boolean",
+            "title": "Waiting",
+            "description": "task_assigned: you haven't said yes or no yet (show ✓ and ✕)",
+            "default": false
           },
           "created_at": {
             "type": "string",
@@ -3974,6 +5043,42 @@
         ],
         "title": "Person",
         "description": "Someone, as others see them."
+      },
+      "Priority": {
+        "type": "string",
+        "enum": [
+          "",
+          "high",
+          "medium",
+          "low"
+        ],
+        "title": "Priority"
+      },
+      "ReminderIn": {
+        "properties": {
+          "lead": {
+            "$ref": "#/components/schemas/Lead",
+            "description": "null turns it off"
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone",
+            "description": "Yours, e.g. America/Chicago",
+            "default": "UTC"
+          }
+        },
+        "type": "object",
+        "title": "ReminderIn"
+      },
+      "Repeat": {
+        "type": "string",
+        "enum": [
+          "",
+          "daily",
+          "weekly",
+          "monthly"
+        ],
+        "title": "Repeat"
       },
       "Role": {
         "type": "string",
@@ -4451,6 +5556,462 @@
           "public"
         ],
         "title": "SpaceVisibility"
+      },
+      "Subtask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Text"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "Subtask"
+      },
+      "TaskAllowed": {
+        "properties": {
+          "edit": {
+            "type": "boolean",
+            "title": "Edit",
+            "description": "Change it, tick it off, assign people, delete it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edit"
+        ],
+        "title": "TaskAllowed"
+      },
+      "TaskChanges": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Text"
+          },
+          "due": {
+            "type": "string",
+            "format": "date",
+            "title": "Due"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Notes"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/Subtask"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Subtasks"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/Repeat"
+          },
+          "column_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Column Id"
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Color"
+          },
+          "assignees": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Assignees"
+          },
+          "clear": {
+            "items": {
+              "type": "string",
+              "const": "due"
+            },
+            "type": "array",
+            "title": "Clear",
+            "description": "Fields to empty (no due date), for apps that can't send null",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "TaskChanges",
+        "description": "Only what you changed, and the `version` you started from (409 with\nthe task as it is now, if it changed since). `assignees`, when sent,\nreplaces the list: new people are asked, and those left out come off."
+      },
+      "TaskConflictOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "task"
+        ],
+        "title": "TaskConflictOut",
+        "description": "409 from a change: the task as it is now (`deleted_at` set if it was deleted)."
+      },
+      "TaskIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Made by the app, so it can show the task before the server answers (sending the same one again doesn't make a second task)"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Text"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done",
+            "default": false
+          },
+          "due": {
+            "type": "string",
+            "format": "date",
+            "title": "Due"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Notes",
+            "default": ""
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/Subtask"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Subtasks",
+            "default": []
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/Repeat",
+            "default": ""
+          },
+          "column_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Column Id",
+            "default": ""
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Color",
+            "default": ""
+          },
+          "assignees": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Assignees",
+            "description": "Group members; anyone but you is asked first",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "TaskIn"
+      },
+      "TaskListAllowed": {
+        "properties": {
+          "add": {
+            "type": "boolean",
+            "title": "Add",
+            "description": "Add tasks to it"
+          },
+          "manage": {
+            "type": "boolean",
+            "title": "Manage",
+            "description": "Rename or delete the list"
+          }
+        },
+        "type": "object",
+        "required": [
+          "add",
+          "manage"
+        ],
+        "title": "TaskListAllowed"
+      },
+      "TaskListChanges": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          },
+          "board": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Board"
+          }
+        },
+        "type": "object",
+        "title": "TaskListChanges",
+        "description": "Only what changes. Lists have no conflicts: the last name saved wins."
+      },
+      "TaskListIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Made by the app (sending it again doesn't make a second list)"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          },
+          "board": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Board",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TaskListIn"
+      },
+      "TaskListOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief",
+            "description": "Empty for your own list"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "board": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Board"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskOut"
+            },
+            "type": "array",
+            "title": "Tasks",
+            "description": "Oldest first; done ones included"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/TaskListAllowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "board",
+          "version",
+          "created_at",
+          "tasks",
+          "allowed"
+        ],
+        "title": "TaskListOut"
+      },
+      "TaskOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "List Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "done_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Done At"
+          },
+          "done_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Done By"
+          },
+          "due": {
+            "type": "string",
+            "format": "date",
+            "title": "Due"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/Subtask"
+            },
+            "type": "array",
+            "title": "Subtasks"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/Repeat"
+          },
+          "done_count": {
+            "type": "integer",
+            "title": "Done Count"
+          },
+          "last_done_due": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Done Due",
+            "description": "A repeating task: the due date it had before it was last ticked off (unticking it puts that back)"
+          },
+          "column_id": {
+            "type": "string",
+            "title": "Column Id",
+            "description": "The Board view's column (website)"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          },
+          "assignees": {
+            "items": {
+              "$ref": "#/components/schemas/AssigneeOut"
+            },
+            "type": "array",
+            "title": "Assignees"
+          },
+          "my_reminder": {
+            "$ref": "#/components/schemas/Lead",
+            "description": "Your Remind me, if you set one"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At",
+            "description": "Only set in a 409: it was deleted"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Send it back with a change; 409 if it changed since"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/TaskAllowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "list_id",
+          "text",
+          "done",
+          "priority",
+          "notes",
+          "subtasks",
+          "repeat",
+          "done_count",
+          "column_id",
+          "color",
+          "assignees",
+          "created_at",
+          "updated_at",
+          "version",
+          "allowed"
+        ],
+        "title": "TaskOut"
       },
       "UnreadCount": {
         "properties": {

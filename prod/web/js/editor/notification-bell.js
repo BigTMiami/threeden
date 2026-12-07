@@ -24,7 +24,7 @@ import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { avatar } from '../ui/avatar.js';
 import { timeAgo } from '../utils/dates.js';
-import { getMember, getModule, getSpaceOfModule } from '../state/store.js';
+import { changeState, getMember, getModule, getSpaceOfModule } from '../state/store.js';
 import { getModuleType } from '../modules/registry.js';
 import { getNotifications, unreadCount, markRead, markAllRead, actorOf, canAnswerAssignment, answerAssignment } from '../state/notifications.js';
 import { showToast } from '../ui/toast.js';
@@ -32,6 +32,7 @@ import { requestModuleFocus } from './module-context.js';
 import { goTo, openModulePage, spaceHref } from '../router.js';
 import { isServerMode } from '../api/server-mode.js';
 import { serverUnread, serverLines, serverBellLoaded, loadServerNotifications, markServerLineRead, markAllServerRead } from '../api/notifications-api.js';
+import { answerServerTask, listModuleId } from '../api/tasks-api.js';
 import { memberIdOf } from '../api/sync.js';
 import { initialsFor, AVATAR_COLORS } from '../state/accounts.js';
 
@@ -146,6 +147,11 @@ function toGroup(line) {
     read: line.read,
     href: line.event_id ? `#event-${line.event_id}` : null,
     spaceId: line.space?.id ?? null,
+    // A task: its list's full page, open at the task (js/api/tasks-api.js).
+    ...(line.task_id && line.task_list_id ? { moduleId: listModuleId(line.task_list_id), itemId: line.task_id } : {}),
+    // "Maya asked you to do …", not answered yet: ✓ and ✕.
+    ...(line.waiting ? { serverTask: { taskId: line.task_id, listId: line.task_list_id } } : {}),
+    ...(line.kind === 'task_assigned' && !line.waiting && line.answer ? { answer: line.answer } : {}),
   };
   return { kind: line.kind, first, all: [first], actors: line.actors.map(personOf), serverLine: line };
 }
@@ -174,8 +180,20 @@ function renderNotification(group, setOpen) {
   const unread = group.all.some((n) => !n.read);
   const faces = group.actors.slice(0, 3);
   // "Assigned you": ✓ to accept (you stay on it), ✕ to pass (you come off it, and whoever assigned you hears).
-  const answerable = group.all.length === 1 && canAnswerAssignment(notification);
-  const answer = (value) => { answerAssignment(notification.id, value); showToast(value === 'accept' ? 'You’re on it.' : 'Passed. They’ll hear you’re off it.'); };
+  const answerable = group.all.length === 1 && (notification.serverTask ? true : canAnswerAssignment(notification));
+  const answer = (value) => {
+    if (notification.serverTask) {
+      // A server task: answered there; the line remembers it until the bell reloads.
+      const { taskId, listId } = notification.serverTask;
+      answerServerTask(taskId, listId, value === 'accept' ? 'yes' : 'no');
+      Object.assign(group.serverLine, { waiting: false, answer: value === 'accept' ? 'accepted' : 'declined' });
+      if (group.serverLine && !group.serverLine.read) markServerLineRead(group.serverLine);
+      changeState(() => {}, 'notifications');
+    } else {
+      answerAssignment(notification.id, value);
+    }
+    showToast(value === 'accept' ? 'You’re on it.' : 'Passed. They’ll hear you’re off it.');
+  };
   return h('li', { class: answerable || notification.answer ? 'notifications-menu__answerable' : '' },
     h('button', {
       type: 'button',

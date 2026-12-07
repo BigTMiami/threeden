@@ -11,6 +11,7 @@ The phone's Home tab, after the web Dashboard's "For you" and "Coming up"
     coming_up      events and entries in the next `days` that are yours:
                    hosting, co-hosting, going, maybe, on the waitlist, or
                    invited (and not "can't go"); soonest first
+    my_tasks, tasks_to_take   tasks (Cycle 11; app/tasks/home.py)
 
 Everything goes through `visible_to`, so Home never lists an event you
 couldn't open.
@@ -33,6 +34,7 @@ from app.events.visibility import visible_to
 from app.spaces.access import can
 from app.spaces.models import JoinRequest, Membership, Space
 from app.spaces.schemas import SpaceBrief, errors
+from app.tasks.home import HomeTask, my_tasks, tasks_to_take
 
 router = APIRouter(prefix="/api/v1/me", tags=["events"])
 
@@ -51,6 +53,9 @@ class HomeOut(BaseModel):
     join_requests: list[JoinRequestsWaiting]
     my_requests: list[SpaceBrief]
     coming_up: list[EventOut]
+    # Cycle 11; empty from older servers.
+    my_tasks: list[HomeTask] = []
+    tasks_to_take: list[HomeTask] = []
 
 
 @router.get("/home", responses=errors(401))
@@ -137,4 +142,6 @@ def read_home(
         join_requests=join_requests,
         my_requests=my_requests,
         coming_up=coming_up,
+        my_tasks=my_tasks(db, me),
+        tasks_to_take=tasks_to_take(db, me),
     )

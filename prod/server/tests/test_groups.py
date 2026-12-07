@@ -122,6 +122,7 @@ def test_anyone_signed_in_makes_a_group_and_owns_it(client: TestClient, world: W
         "manage_roles": True,
         "share_invite": True,
         "create_events": True,
+        "edit_homepage": True,
         "delete": True,
     }
     # It comes with an invite link, which lasts 30 days.
@@ -151,6 +152,7 @@ def test_reading_a_group(client: TestClient, world: World) -> None:
         "manage_roles": False,
         "share_invite": True,  # invite only: every member shares the link
         "create_events": True,
+        "edit_homepage": False,  # a member: making task lists is for admins
         "delete": False,
     }
     # A public group, to someone not in it (even signed out); a private one is 404.

@@ -577,7 +577,8 @@ website's bell hears about new things.
 
 ## After this plan
 
-Candidates for dev_plan_3.md, depending on the pilot:
+*Dec 7: drafted in [dev_plan_3.md](dev_plan_3.md): Tasks, a basic group
+homepage, Board and Forum, Chat, and Files.* The candidates were:
 
 - **Server-built Home:** `GET /me/home` (Cycle 7.5) grows tasks and new
   posts, and the web Dashboard switches to it.

@@ -74,6 +74,21 @@ final class NotificationsModel {
         }
     }
 
+    /// ✓ or ✕ on "Maya asked you to do …": answered on the server, and the
+    /// line is marked read and stops asking.
+    func answer(_ line: NotificationLine, yes: Bool) async {
+        guard let taskID = line.taskId, let index = lines.firstIndex(where: { $0.id == line.id }) else { return }
+        lines[index].waiting = false
+        do {
+            _ = try await api.answerTask(taskID, yes: yes)
+        } catch {
+            lines[index].waiting = true
+            onError(error)
+            return
+        }
+        await open(lines[index])
+    }
+
     func markAllRead() async {
         for index in lines.indices { lines[index].read = true }
         unread = 0

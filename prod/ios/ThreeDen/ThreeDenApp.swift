@@ -111,7 +111,7 @@ struct MainTabs: View {
             }
             Tab("Me", systemImage: "person.crop.circle", value: AppTab.me) {
                 NavigationStack {
-                    MeView(session: session, account: account, hello: hello, notificationSettings: notificationSettings)
+                    MeView(session: session, account: account, hello: hello, notificationSettings: notificationSettings, events: events)
                 }
             }
         }
@@ -191,6 +191,10 @@ extension MainTabs {
         case .space(let space):
             NotificationCenter.default.post(name: .liveSpaceChanged, object: space)
             reloadSoon()
+        case .tasks(let list, let space):
+            NotificationCenter.default.post(name: .liveTaskListChanged, object: list)
+            if let space { NotificationCenter.default.post(name: .liveTasksChanged, object: space) }
+            reloadSoon()  // Home's Your tasks
         case .reconnected:
             reloadSoon()
             Task { await notifications.refreshCount() }

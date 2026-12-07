@@ -28,9 +28,10 @@ from app.events.visibility import visible_to
 from app.live.changes import note_bell
 from app.notifications.models import Device, Job, Notification
 from app.notifications.preferences import settings_of
-from app.notifications.text import ANSWER_WORDS, quoted, when, when_day
+from app.notifications.text import ANSWER_WORDS, due_day, quoted, when, when_day
 from app.spaces.access import can
 from app.spaces.models import Membership, Space
+from app.tasks.models import Task
 
 # A deleted event's emails and pushes wait this long, so an Undo right
 # after deleting (restore_event) can take them back before anyone hears.
@@ -200,6 +201,67 @@ def join_accepted(db: Session, space: Space, actor: Account, account_id: uuid.UU
     )
 
 
+# ─── Tasks ───────────────────────────────────────────────────────────────────
+
+
+def _where(task: Task) -> str:
+    """ " (14 Juniper Lane)" after a group's task; nothing for your own list."""
+    return f" ({task.task_list.space.name})" if task.task_list.space else ""
+
+
+def _can_see_task(db: Session, task: Task, people: set[uuid.UUID]) -> set[uuid.UUID]:
+    """Those of `people` who can see the task's list: the group's members (or
+    the list's owner)."""
+    if task.task_list.space_id is None:
+        return people & {task.task_list.owner_id}  # type: ignore[arg-type]
+    return set(
+        db.scalars(
+            select(Membership.account_id).where(
+                Membership.space_id == task.task_list.space_id, Membership.account_id.in_(people)
+            )
+        )
+    )
+
+
+def task_assigned(db: Session, task: Task, actor: Account, asked: Iterable[uuid.UUID]) -> None:
+    """Someone asked you to do a task. You answer with ✓ or ✕."""
+    due = f" · due {due_day(task.due)}" if task.due else ""
+    _make(
+        db,
+        _can_see_task(db, task, set(asked)),
+        kind="task_assigned",
+        actor=actor,
+        task=task,
+        text=f"{actor.name} asked you to do {quoted(task.text)}{_where(task)}{due}",
+    )
+
+
+def task_declined(db: Session, task: Task, actor: Account, asked_by: uuid.UUID) -> None:
+    """Someone said no to a task you asked them to do: you, in the bell."""
+    _make(
+        db,
+        _can_see_task(db, task, {asked_by}),
+        kind="task_declined",
+        actor=actor,
+        task=task,
+        text=f"{actor.name} passed on {quoted(task.text)}{_where(task)} and is off it now",
+        needs_you=False,
+    )
+
+
+def task_due(db: Session, task: Task, account_id: uuid.UUID, lead: str) -> None:
+    """Remind me: the morning it's due, or the evening before."""
+    when_due = "today" if lead == "morning" else "tomorrow"
+    _make(
+        db,
+        _can_see_task(db, task, {account_id}),
+        kind="task_due",
+        actor=None,
+        task=task,
+        text=f"Reminder: {quoted(task.text)} is due {when_due}{_where(task)}",
+    )
+
+
 # ─── Making the rows ─────────────────────────────────────────────────────────
 
 
@@ -232,6 +294,7 @@ def _make(
     actor: Account | None,
     text: str,
     event: Event | None = None,
+    task: Task | None = None,
     space: Space | None = None,
     data: dict[str, Any] | None = None,
     group_key: str | None = None,
@@ -243,10 +306,11 @@ def _make(
         recipients.discard(left_out)  # type: ignore[arg-type]
     if not recipients:
         return
-    space = space or (event.space if event else None)
+    space = space or (event.space if event else None) or (task.task_list.space if task else None)
     snapshot = {
         **({"space_name": space.name} if space else {}),
         **({"event_title": event.title} if event else {}),
+        **({"task_text": task.text, "task_list_id": str(task.list_id)} if task else {}),
         **(data or {}),
     }
     settings = dict(
@@ -274,6 +338,7 @@ def _make(
             actor_id=actor.id if actor else None,
             space_id=space.id if space else None,
             event_id=event.id if event else None,
+            task_id=task.id if task else None,
             text=text[:500],
             data=snapshot,
             group_key=group_key,

@@ -37,7 +37,7 @@ openapi: ## write the API description to shared/openapi.json (the iOS app's type
 test: ## pytest in the container, against a separate test database
 	$(RUN_API) pytest
 
-e2e: ## browser checks of the web app against the running stack (Chromium, in Docker)
+e2e: seed ## browser checks of the web app against the running stack (Chromium, in Docker); seeds first, so the demo's dates are current
 	$(COMPOSE) run --rm e2e
 
 make-account: ## make an account from the terminal (asks for each field; works when sign-up is invite-only)
@@ -49,7 +49,7 @@ psql: ## a database prompt
 # Your Mac's time zone (the demo's dates are relative to today, at local times).
 TIME_ZONE := $(shell readlink /etc/localtime 2>/dev/null | sed 's|.*zoneinfo/||')
 
-seed: ## load two demo groups and their people (running it again changes nothing new)
+seed: ## load two demo groups and their people (running it again moves the demo's dates to today and keeps answers given since)
 	set -o pipefail; $(COMPOSE) run --rm -T -e TZ=$(or $(TIME_ZONE),UTC) seedexport \
 		| $(COMPOSE) run --rm -T api python -m seed.load
 

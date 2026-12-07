@@ -1,7 +1,8 @@
 # 3den: notifications and live updates (Cycles 9 and 10)
 
-Status: **Cycle 10 is built and waits for your review (10.5), in version
-0.10.0.** Cycle 9 is done: the bell, email and pushes all work from the
+Status: **Cycles 9 and 10 are done** (Dec 7: 0.10.0 tried and
+committed; 0.10.1 fixed sharing invite links from the phone). The next plan
+is drafted in [dev_plan_3.md](dev_plan_3.md). The bell, email and pushes all work from the
 testing server and TestFlight (Dec 6). Cycle 9's design note was approved Dec 5, with all four defaults. Moved here Dec 4, 2026. These are Cycles 9 and 10
 of [dev_plan_2.md](dev_plan_2.md), moved into their own document because
 they need more background than the other cycles: email, Apple's push
@@ -547,8 +548,8 @@ within a second, with no reload.
 | ✅ | **10.2** Approve or adjust (Dec 6: you asked to go straight on to 10.5, and review it all there) | 🧑 You | Approved |
 | ✅ | **10.3** The endpoint, through Caddy, with tests for who receives what (never something you can't see) | 🤖 Claude | `make test` passes |
 | ✅ | **10.4** Web: `sync.js` applies changes as they arrive (replacing the prototype's between-windows sync for server groups), and the bell stops polling every minute; iOS: listens while the app is open and refreshes when it comes back | 🤖 Claude | A browser check with two people; iOS tests |
-| ⬜ | **10.5** Try it, review and commit | 🧑 You | Committed |
-| ⬜ | **10.6** Look back together, and outline dev_plan_3.md | 🧑 You + 🤖 Claude | Outlined |
+| ✅ | **10.5** Try it, review and commit. *e6b4cd8 (0.10.0); then ae43812 (0.10.1): the website's Join with a link, and the app's shared invite now has the website link* | 🧑 You | Committed |
+| ⬜ | **10.6** Look back together, and outline dev_plan_3.md. *Dec 7: you picked the areas and their order; the draft, with Claude's look back, is in [dev_plan_3.md](dev_plan_3.md)* | 🧑 You + 🤖 Claude | Outlined |
 
 ### Design note (step 10.1)
 

@@ -21,6 +21,9 @@ class NotificationKind(StrEnum):
     join_requested = "join_requested"
     join_accepted = "join_accepted"
     rsvp = "rsvp"
+    task_assigned = "task_assigned"
+    task_declined = "task_declined"
+    task_due = "task_due"
 
 
 class NotificationOut(BaseModel):
@@ -35,6 +38,12 @@ class NotificationOut(BaseModel):
     actor_count: int
     space: SpaceBrief | None
     event_id: uuid.UUID | None = Field(description="Open the event's page (#event-<id>)")
+    task_id: uuid.UUID | None = Field(default=None, description="Open the task")
+    task_list_id: uuid.UUID | None = Field(default=None, description="The task's list")
+    waiting: bool = Field(
+        default=False,
+        description="task_assigned: you haven't said yes or no yet (show ✓ and ✕)",
+    )
     created_at: datetime = Field(description="When the newest row happened")
     read: bool
     needs_you: bool = Field(description="Emailed and pushed; the rest are bell only")
@@ -78,7 +87,8 @@ class DeviceIn(BaseModel):
     app_version: str = Field(default="", max_length=40)
 
 
-def line_out(line: Line) -> NotificationOut:
+def line_out(line: Line, waiting: set[uuid.UUID] | None = None) -> NotificationOut:
+    """`waiting`: the tasks you've been asked to do and haven't answered yet."""
     first = line.first
     return NotificationOut(
         id=first.id,
@@ -89,6 +99,9 @@ def line_out(line: Line) -> NotificationOut:
         actor_count=len(line.actors),
         space=SpaceBrief.model_validate(first.space) if first.space else None,
         event_id=first.event_id,
+        task_id=first.task_id,
+        task_list_id=first.data.get("task_list_id"),
+        waiting=first.kind == "task_assigned" and first.task_id in (waiting or set()),
         created_at=first.created_at,
         read=not line.unread,
         needs_you=first.needs_you,

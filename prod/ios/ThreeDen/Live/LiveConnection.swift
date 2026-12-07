@@ -8,6 +8,7 @@ import Foundation
 ///     {"t":"event","event":…,"space":…}   an event, its answers, hosts or guests
 ///     {"t":"space","space":…}             a group, its members or join requests
 ///     {"t":"bell"}                        your notifications
+///     {"t":"tasks","list":…,"space":…}    a task list (space: null for your own)
 ///     {"t":"bye"}                         this sign-in was signed out
 ///
 /// It closes when the app goes to the background and opens again when it
@@ -19,6 +20,8 @@ final class LiveConnection {
     enum Change: Equatable {
         case event(id: String, space: String)
         case space(String)
+        /// A task list changed: its id, and its group (nil for your own list).
+        case tasks(list: String, space: String?)
         case bell
         /// Connected again after a drop: load everything once.
         case reconnected
@@ -38,6 +41,9 @@ final class LiveConnection {
             case "hello": self = .hello
             case "bye": self = .bye
             case "bell": self = .change(.bell)
+            case "tasks":
+                guard let list = object["list"] as? String else { return nil }
+                self = .change(.tasks(list: list, space: object["space"] as? String))
             case "space":
                 guard let space = object["space"] as? String else { return nil }
                 self = .change(.space(space))

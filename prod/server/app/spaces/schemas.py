@@ -72,6 +72,9 @@ class Allowed(BaseModel):
     manage_roles: bool = Field(description="Make people admins or members; the permission table")
     share_invite: bool = Field(description="See and share the invite link")
     create_events: bool = Field(description="Add events and entries to the calendar")
+    edit_homepage: bool = Field(
+        default=False, description="Change the group's page: make, rename and delete task lists"
+    )
     delete: bool = Field(description="Delete the group, or hand it to someone else")
 
 

@@ -30,6 +30,9 @@ KINDS = (
     "join_requested",  # someone asks to join a group you run
     "join_accepted",  # your request to join was accepted
     "rsvp",  # someone answered your event (bell only)
+    "task_assigned",  # someone asked you to do a task
+    "task_declined",  # someone said no to a task you asked them to do (bell only)
+    "task_due",  # Remind me: a task of yours is due
 )
 
 
@@ -50,6 +53,7 @@ class Notification(Base):
     )
     space_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("spaces.id", ondelete="CASCADE"))
     event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"))
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
     # Written when it's made, so it keeps saying what happened then.
     text: Mapped[str] = mapped_column(String(500))
     # What the text was made from (the event's title, the group's name, an

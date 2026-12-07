@@ -58,6 +58,17 @@ struct NotificationsList: View {
                     NotificationRow(line: line)
                 }
                 .buttonStyle(.plain)
+                if line.waiting == true {
+                    // "Maya asked you to do …": yes or no, right here.
+                    HStack {
+                        Button("Yes, I’ll do it") { Task { await model.answer(line, yes: true) } }
+                            .buttonStyle(.borderedProminent)
+                        Button("No") { Task { await model.answer(line, yes: false) } }
+                            .buttonStyle(.bordered)
+                    }
+                    .controlSize(.small)
+                    .padding(.leading, 44)
+                }
             }
             if model.next != nil {
                 Button("Show older") { Task { await model.loadMore() } }
@@ -145,10 +156,20 @@ private struct Faces: View {
 enum NotificationTarget: Hashable {
     case event(String)
     case members(String)
+    case task(TaskPlace)
+
+    /// A task, and where to find it: its list (in a group, or your own).
+    struct TaskPlace: Hashable {
+        let taskID: String
+        let listID: String
+        let spaceID: String?
+    }
 
     init?(_ line: NotificationLine) {
         if let eventID = line.eventId {
             self = .event(eventID)
+        } else if let taskID = line.taskId, let listID = line.taskListId {
+            self = .task(TaskPlace(taskID: taskID, listID: listID, spaceID: line.space?.id))
         } else if line.kind == .joinRequested, let space = line.space {
             self = .members(space.id)
         } else {
@@ -169,11 +190,15 @@ struct NotificationDestination: View {
 
     @State private var event: Event?
     @State private var space: Space?
+    @State private var list: TaskList?
     @State private var problem: String?
 
     var body: some View {
         Group {
-            if let event {
+            if let list, case .task(let place) = target {
+                TaskOpener(list: list, taskID: place.taskID, meID: meID, api: api, onError: onError)
+                    .onDisappear { onChange() }
+            } else if let event {
                 EventScreen(
                     event: event, meID: meID, api: api, onError: onError,
                     onChange: { _ in onChange() }, onRemove: { _ in onChange() })
@@ -191,6 +216,16 @@ struct NotificationDestination: View {
                 switch target {
                 case .event(let id): event = try await api.event(id)
                 case .members(let id): space = try await api.space(id)
+                case .task(let place):
+                    if let spaceID = place.spaceID {
+                        list = try await api.taskLists(in: spaceID).first { $0.id == place.listID }
+                    } else {
+                        list = try await api.myTaskList()
+                    }
+                    if list?.tasks.contains(where: { $0.id == place.taskID }) != true {
+                        list = nil
+                        problem = "It may have been done and deleted, or you can’t see it any more."
+                    }
                 }
             } catch {
                 onError(error)
@@ -201,5 +236,21 @@ struct NotificationDestination: View {
                 }
             }
         }
+    }
+}
+
+/// A task opened from a notification (or Home): its screen, with its list
+/// behind it, so changes save as they do from the list.
+struct TaskOpener: View {
+    @State private var model: TaskListModel
+    let taskID: String
+
+    init(list: TaskList, taskID: String, meID: String, api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void) {
+        _model = State(initialValue: TaskListModel(list: list, api: api, meID: meID, onError: onError))
+        self.taskID = taskID
+    }
+
+    var body: some View {
+        TaskScreen(taskID: taskID, model: model)
     }
 }

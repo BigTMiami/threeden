@@ -12,6 +12,10 @@ final class HomeModel {
     private(set) var joinRequests: [Components.Schemas.JoinRequestsWaiting] = []
     private(set) var myRequests: [SpaceBrief] = []
     private(set) var spaces: [Space] = []
+    /// Open tasks that are yours, from every group and your own list (Cycle 11).
+    private(set) var myTasks: [HomeTask] = []
+    /// Group tasks nobody is on, due soon or just added: "Take it".
+    private(set) var tasksToTake: [HomeTask] = []
     private(set) var error: String?
     private(set) var loaded = false
     /// Why the last answer didn't go through, and for which event.
@@ -44,6 +48,8 @@ final class HomeModel {
             comingUp = now.comingUp
             joinRequests = now.joinRequests
             myRequests = now.myRequests
+            myTasks = now.myTasks ?? []
+            tasksToTake = now.tasksToTake ?? []
             self.spaces = groups
             if keepingAnswers {
                 for event in kept where !toAnswer.contains(where: { $0.id == event.id }) {
@@ -70,7 +76,39 @@ final class HomeModel {
     }
 
     /// For you's rows: events, join requests, and your requests.
-    var forYouCount: Int { toAnswer.count + joinRequests.count + myRequests.count }
+    var forYouCount: Int { toAnswer.count + joinRequests.count + myRequests.count + tasksToTake.count }
+
+    // MARK: Tasks
+
+    /// Tick off one of your tasks. It leaves the list (a repeating one stays,
+    /// with its next due date).
+    func tick(_ item: HomeTask) async {
+        do {
+            let saved = try await api.tick(item.task.id, done: true)
+            myTasks.removeAll { $0.task.id == saved.id }
+            if !saved.done {
+                var kept = item
+                kept.task = saved
+                myTasks.append(kept)
+            }
+        } catch {
+            onError(error)
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// "Take it": the task moves from For you to Your tasks.
+    func take(_ item: HomeTask) async {
+        do {
+            var mine = item
+            mine.task = try await api.answerTask(item.task.id, yes: true)
+            tasksToTake.removeAll { $0.task.id == item.task.id }
+            myTasks.append(mine)
+        } catch {
+            onError(error)
+            self.error = error.localizedDescription
+        }
+    }
 
     /// Groups where you may add events, for "New event in…".
     var creatable: [Space] { spaces.filter(\.allowed.createEvents) }

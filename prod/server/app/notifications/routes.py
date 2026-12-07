@@ -28,6 +28,7 @@ from app.notifications.schemas import (
 from app.spaces.access import refuse, space_for
 from app.spaces.models import Membership
 from app.spaces.schemas import errors
+from app.tasks.models import TaskAssignee
 
 router = APIRouter(prefix="/api/v1", tags=["notifications"])
 
@@ -45,7 +46,21 @@ def read_notifications(
     within three days of each other are one line ("Maya and 3 others are
     going"). For more, ask again with `until` set to `next`."""
     lines, after = bell.page(db, auth.account.id, until)
-    return NotificationPage(lines=[line_out(line) for line in lines], next=after)
+    asked = [line.first.task_id for line in lines if line.first.kind == "task_assigned"]
+    waiting = (
+        set(
+            db.scalars(
+                select(TaskAssignee.task_id).where(
+                    TaskAssignee.account_id == auth.account.id,
+                    TaskAssignee.accepted.is_(False),
+                    TaskAssignee.task_id.in_([t for t in asked if t]),
+                )
+            )
+        )
+        if asked
+        else set()
+    )
+    return NotificationPage(lines=[line_out(line, waiting) for line in lines], next=after)
 
 
 @router.get("/me/notifications/unread-count", responses=errors(401))

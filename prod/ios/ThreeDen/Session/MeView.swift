@@ -6,6 +6,8 @@ struct MeView: View {
     let account: Account
     var hello: HelloModel?
     var notificationSettings: NotificationSettingsModel?
+    /// For "My tasks", your own list (Cycle 11).
+    var events: EventsAPI?
     @State private var serverVersion: String?
     @State private var showOtherDevices = false
 
@@ -49,6 +51,18 @@ struct MeView: View {
             } footer: {
                 if !others.isEmpty {
                     Text(showOtherDevices ? "Swipe left on a device to sign it out." : "Tap to see your other signed-in devices.")
+                }
+            }
+
+            if let events {
+                Section {
+                    NavigationLink {
+                        MyTasksScreen(meID: account.id.uuidString, api: events, onError: { session.handle($0) })
+                    } label: {
+                        Label("My tasks", systemImage: "checklist")
+                    }
+                } footer: {
+                    Text("Your own list. Only you see it.")
                 }
             }
 

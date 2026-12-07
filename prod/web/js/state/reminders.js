@@ -5,6 +5,9 @@
  *   setEventReminder(memberId, event, lead)   lead: 'day' | '2h' | '1h' | null (off)
  *   setTaskReminder(memberId, task, moduleId, lead)  lead: 'morning' | 'day' | null
  *   reminderFor(memberId, refId)              → the reminder, or null
+ *   taskReminderLead(memberId, task)          → 'morning' | 'day' | null (a server task's is the server's)
+ *   useServerTaskReminders(set)               server mode: a server task's reminder is sent by
+ *                                             the server (js/api/tasks-api.js), not kept here
  *   startReminders()                          checks every 30 seconds; due ones become
  *                                             notifications (and so reach the device and
  *                                             email, following js/state/delivery.js)
@@ -73,7 +76,18 @@ export function setEventReminder(memberId, event, lead) {
   return reminder;
 }
 
+/** Server mode's Remind me for server tasks (js/api/tasks-api.js), or null. */
+let serverTaskReminder = null;
+export function useServerTaskReminders(set) { serverTaskReminder = set; }
+
+/** The Remind me choice for this task: 'morning', 'day', or null. */
+export function taskReminderLead(memberId, task) {
+  if (task.server && serverTaskReminder) return task.myReminder ?? null;
+  return reminderFor(memberId, task.id)?.lead ?? null;
+}
+
 export function setTaskReminder(memberId, task, moduleId, lead) {
+  if (task.server && serverTaskReminder) return serverTaskReminder(task, lead);
   if (!lead) { changeState((state) => { const m = state.members.find((x) => x.id === memberId); m.reminders = (m.reminders ?? []).filter((r) => r.refId !== task.id); }, 'person'); return null; }
   const when = taskTime(task, lead);
   if (when == null) return null;

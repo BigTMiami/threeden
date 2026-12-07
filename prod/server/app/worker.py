@@ -1,4 +1,5 @@
-"""The worker: sends notification emails and pushes. `python -m app.worker`.
+"""The worker: sends notification emails and pushes, and task reminders
+(once a minute). `python -m app.worker`.
 
 It runs in its own container, with the API's code. The API adds jobs to the
 `jobs` table and sends a Postgres NOTIFY when it does, so the worker wakes
@@ -21,8 +22,10 @@ from app.core.db import SessionLocal
 from app.core.settings import get_settings
 from app.notifications import delivery
 from app.notifications.notify import WAKE_WORKER
+from app.tasks import reminders
 
 LOOK_EVERY = 10  # seconds
+REMIND_EVERY = 60  # task reminders (Remind me)
 TIDY_EVERY = 60 * 60
 # Touched on every pass, so the container's health check can tell it's alive.
 ALIVE = Path("/tmp/worker-alive")
@@ -59,6 +62,7 @@ def main() -> None:
     channel = WAKE_WORKER.split()[-1]
     log.info("worker started; listening on %r", channel)
     last_tidy = 0.0
+    last_remind = 0.0
     try:
         with psycopg.connect(_listen_url(), autocommit=True) as listener:
             listener.execute(f"LISTEN {channel}")
@@ -66,6 +70,11 @@ def main() -> None:
                 ALIVE.touch()
                 try:
                     with SessionLocal() as db:
+                        if time.monotonic() - last_remind > REMIND_EVERY:
+                            sent = reminders.send_due(db)
+                            if sent:
+                                log.info("sent %d task reminder(s)", sent)
+                            last_remind = time.monotonic()
                         ran = delivery.run_due(db)
                         if ran:
                             log.info("ran %d job(s)", ran)

@@ -88,7 +88,14 @@ def test_only_what_you_could_open(client: TestClient, world: World, db: Session)
 
 def test_public_events_in_other_groups_dont_need_you(client: TestClient, world: World) -> None:
     olive = home(client, world, "olive")
-    assert olive == {"to_answer": [], "join_requests": [], "my_requests": [], "coming_up": []}
+    assert olive == {
+        "to_answer": [],
+        "join_requests": [],
+        "my_requests": [],
+        "coming_up": [],
+        "my_tasks": [],
+        "tasks_to_take": [],
+    }
 
 
 def test_past_and_far_off(client: TestClient, world: World, db: Session) -> None:

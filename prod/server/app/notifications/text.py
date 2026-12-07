@@ -1,7 +1,7 @@
 """The words in notifications: "Maya Okafor added “Potluck” to Juniper ·
 Sat, Dec 12, 6 pm". Times are in the event's own time zone."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from app.events.models import Event
@@ -57,3 +57,10 @@ def several(names: list[str]) -> str:
     if len(names) == 2:
         return f"{lead} and {first_name(names[1])}"
     return f"{lead} and {len(names) - 1} others"
+
+
+def due_day(due: date, today: date | None = None) -> str:
+    """Fri, Dec 12 (with the year when it isn't this year), for a task's due date."""
+    today = today or datetime.now(UTC).date()
+    text = f"{due:%a}, {due:%b} {due.day}"
+    return text if due.year == today.year else f"{text}, {due.year}"
