@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// A group's upcoming events, by day, like the prototype's Upcoming events on
-/// a phone. Events open their page; calendar entries ("Rent due") are listed
-/// but have no page or RSVPs. + makes one; Tasks opens its lists; Members
-/// (top right) opens who's in it.
+/// A group's screen: its page (Cycle 12), each tab's modules as cards, like
+/// the prototype's phone layout. Up next opens the next event; Upcoming
+/// events and Calendar open the events by day; Tasks opens its list; a
+/// Document opens to read. + makes an event; Tasks opens all the lists;
+/// Members (top right) opens who's in it.
+///
+/// On a server from before pages, it shows the events by day, as before.
 struct GroupEventsScreen: View {
     @State private var model: GroupEventsModel
+    @State private var page: GroupPageModel
     private let api: EventsAPI
     private let meID: String
     private let onError: @MainActor (APIError) -> Void
@@ -17,6 +21,7 @@ struct GroupEventsScreen: View {
         onGone: @escaping () -> Void = {}
     ) {
         _model = State(initialValue: GroupEventsModel(space: space, api: api, onError: onError))
+        _page = State(initialValue: GroupPageModel(spaceID: space.id, api: api))
         self.api = api
         self.meID = meID
         self.onError = onError
@@ -24,29 +29,11 @@ struct GroupEventsScreen: View {
     }
 
     var body: some View {
-        List {
-            if let error = model.error {
-                Text(error).foregroundStyle(.red)
-            }
-            ForEach(model.days) { day in
-                Section {
-                    ForEach(day.events, id: \.id) { event in
-                        if event.isEvent {
-                            NavigationLink(value: event) { EventRow(event: event) }
-                        } else {
-                            EventRow(event: event)
-                        }
-                    }
-                } header: {
-                    Text(day.date.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: day.zone)))
-                }
-            }
-        }
-        .overlay {
-            if model.loaded && model.events.isEmpty && model.error == nil {
-                ContentUnavailableView(
-                    "Nothing coming up", systemImage: "calendar",
-                    description: Text("Events in \(model.space.name) for the next two months show up here."))
+        Group {
+            if page.page != nil {
+                pageList
+            } else {
+                GroupEventsList(model: model)
             }
         }
         .navigationTitle(model.space.name)
@@ -71,6 +58,24 @@ struct GroupEventsScreen: View {
                 }
             }
         }
+        .navigationDestination(for: GroupRoute.self) { route in
+            switch route {
+            case .events:
+                GroupEventsList(model: model).navigationTitle("Events")
+            case .taskList(let id):
+                if let list = page.list(id) {
+                    TaskListScreen(list: list, meID: meID, api: api, onError: onError)
+                } else {
+                    ContentUnavailableView("This list is gone", systemImage: "checklist")
+                }
+            case .document(let id):
+                if let module = page.module(id) {
+                    DocumentScreen(module: module)
+                } else {
+                    ContentUnavailableView("This Document is gone", systemImage: "doc.text")
+                }
+            }
+        }
         .navigationDestination(for: Event.self) { event in
             EventScreen(
                 event: event, meID: meID, api: api, onError: onError,
@@ -79,16 +84,54 @@ struct GroupEventsScreen: View {
         .sheet(isPresented: $making) {
             EventFormView(heading: "New event", draft: EventDraft()) { draft in await model.create(draft) }
         }
-        .task { if !model.loaded { await model.load() } }
-        .refreshable { await model.load() }
+        .task { if !model.loaded { await load() } }
+        .refreshable { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .liveSpaceChanged)) { note in
-            // This group, or one of its events, changed just now (a live update).
-            if note.object as? String == model.space.id { Task { await model.load() } }
+            // This group, its page, or one of its events changed just now (a live update).
+            if note.object as? String == model.space.id { Task { await load() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .liveTasksChanged)) { note in
+            if note.object as? String == model.space.id { Task { await page.load() } }
+        }
+    }
+
+    private func load() async {
+        async let events: Void = model.load()
+        async let cards: Void = page.load()
+        _ = await (events, cards)
+    }
+
+    /// The tab picker (with more than one tab), then the shown tab's cards.
+    private var pageList: some View {
+        List {
+            if let error = model.error {
+                Text(error).foregroundStyle(.red)
+            }
+            if page.tabs.count > 1 {
+                Picker("Tab", selection: $page.tabID) {
+                    ForEach(page.tabs, id: \.id) { tab in Text(tab.name).tag(tab.id) }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+            ForEach(page.modules, id: \.id) { module in
+                Section {
+                    PageCard(module: module, events: model.events, list: page.list(module.listId))
+                }
+            }
+        }
+        .overlay {
+            if page.modules.isEmpty {
+                ContentUnavailableView(
+                    "Nothing on this tab", systemImage: "square.grid.2x2",
+                    description: Text("Modules added on the 3den website show up here."))
+            }
         }
     }
 }
 
-private struct EventRow: View {
+struct EventRow: View {
     let event: Event
 
     var body: some View {

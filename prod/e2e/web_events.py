@@ -112,8 +112,8 @@ with sync_playwright() as p:
     check("Leo's groups come from the server", "14 Juniper Lane" in page_text and "Eastside Mutual Aid" in page_text)
 
     leo.goto(f"{BASE}/index.html#space-{juniper['id']}")
-    leo.wait_for_selector(".space-header__server-note")
-    check("the group says what's saved where", "saved on the 3den server" in leo.inner_text(".space-header__server-note"))
+    leo.wait_for_selector(".module-frame[data-module-id$='--calendar']")
+    check("the group's page shows, without the old note", leo.locator("text=stays in this browser").count() == 0)
 
     # Leo answers Maybe on the event page.
     open_event(leo, meeting["id"])

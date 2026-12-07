@@ -41,6 +41,7 @@ import { normalizeTask } from '../modules/todo/todo-data.js';
 import { useServerTaskReminders } from '../state/reminders.js';
 import { todayKey, formatShortDate } from '../utils/dates.js';
 import { showToast } from '../ui/toast.js';
+import { refreshPage } from './page-api.js';
 
 export const listModuleId = (listId) => `tasks-${listId}`;
 
@@ -107,31 +108,25 @@ function newListModule(list) {
 }
 
 /**
- * A group's lists into its local copy (in a changeState): each list's module
- * is added or brought up to date; lists gone from the server go here too.
- * Lists hidden in this browser stay hidden.
+ * A group's lists into its local copy (in a changeState). The group's page
+ * (js/api/page-api.js, Cycle 12) decides which lists have a module; this
+ * fills those modules with their tasks.
  * @param {any} state
  * @param {any} copy  the group's local copy
  * @param {any[]} lists  GET /v1/spaces/{id}/task-lists
  */
 export function copyTaskLists(state, copy, lists) {
-  const ids = new Set(lists.map((l) => l.id));
-  copy.hiddenTaskLists = (copy.hiddenTaskLists ?? []).filter((id) => ids.has(id));
-  const hidden = new Set(copy.hiddenTaskLists);
-  copy.modules = copy.modules.filter((m) => !m.serverList || ids.has(m.serverList));
   putPeople(state, peopleInTasks(lists.flatMap((l) => l.tasks)));
   for (const list of lists) {
-    if (hidden.has(list.id)) continue;
-    let module = copy.modules.find((m) => m.serverList === list.id);
-    if (!module) {
-      module = newListModule(list);
-      copy.modules.push(module);
-    }
+    const module = copy.modules.find((m) => m.serverList === list.id);
+    if (!module) continue;
     Object.assign(module, { title: list.name, serverAllowed: list.allowed });
     module.data = dataFor(module, list);
   }
-  rememberLists(copy);
 }
+
+/** Resolves once a list made on this page is on the server (at once for others). */
+export const listCreated = (listId) => listReady.get(listId) ?? Promise.resolve();
 
 /** Tasks already on your page before it was on the server: sent once it's bound. */
 let toUpload = [];
@@ -535,38 +530,23 @@ export function watchTaskChanges(isConnected) {
     }
     for (const send of changes) send();
   });
-  subscribe('layout', noticeListsAddedAndRemoved);
+  subscribe('layout', noticeNewLists);
 }
 
-// ─── Lists added and removed on a page ──────────────────────────────────────
-
-/** The lists each server group's page showed last time: space id → list ids. */
-const shownLists = new Map();
-
-function rememberLists(copy) {
-  shownLists.set(copy.id, new Set(copy.modules.filter((m) => m.serverList).map((m) => m.serverList)));
-}
+// ─── A Tasks module added to a page ─────────────────────────────────────────
 
 /**
  * After any change to a page: a new Tasks module on a server group's page
- * becomes a list on the server; a list's module taken off the page is
- * hidden here (until Cycle 12 saves pages on the server).
+ * becomes a list on the server. (Taking a module off the page keeps its
+ * list; "Delete this list for everyone" deletes it.)
  */
-function noticeListsAddedAndRemoved() {
+function noticeNewLists() {
   if (!getCurrentUser()?.server) return;
   for (const space of getState().spaces) {
     if (!space.server || space.serverVisit) continue;
     for (const module of space.modules) {
       if (module.type === 'todo' && !module.serverList && !module.localOnly) createList(space, module);
     }
-    const present = new Set(space.modules.filter((m) => m.serverList).map((m) => m.serverList));
-    const before = shownLists.get(space.id) ?? new Set();
-    const hidden = new Set(space.hiddenTaskLists ?? []);
-    let changed = false;
-    for (const id of before) if (!present.has(id) && !hidden.has(id)) { hidden.add(id); changed = true; }
-    for (const id of present) if (hidden.delete(id)) changed = true;
-    if (changed) changeState(() => { space.hiddenTaskLists = [...hidden]; });
-    shownLists.set(space.id, present);
   }
 }
 
@@ -579,7 +559,8 @@ function createList(space, module) {
   }, 'layout');
   const made = api(`/v1/spaces/${space.id}/task-lists`, {
     method: 'POST',
-    body: { id: listId, name: module.title || 'Tasks', board: { ...(module.data.view ? { view: module.data.view } : {}), ...(module.data.columns ? { columns: module.data.columns } : {}) } },
+    // The page already has its module (saved by js/api/page-api.js).
+    body: { id: listId, name: module.title || 'Tasks', add_to_page: false, board: { ...(module.data.view ? { view: module.data.view } : {}), ...(module.data.columns ? { columns: module.data.columns } : {}) } },
   }).then((list) => {
     changeState(() => { module.serverAllowed = list.allowed; });
   }).catch((error) => {
@@ -698,7 +679,8 @@ export async function deleteServerList(moduleId) {
     failed(error, 'Not deleted');
     return false;
   }
-  changeState(() => { space.modules = space.modules.filter((m) => m.id !== moduleId); }, 'account', 'layout');
+  // The server took its module off the page too: show the page as it is now.
+  await refreshPage(space.id).catch(() => {});
   showToast(`Deleted “${module.title}”.`);
   return true;
 }

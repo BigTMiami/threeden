@@ -28,6 +28,7 @@ import { syncFromServer, refreshServerEvent, isBeingEdited } from './sync.js';
 import { checkUnread, loadServerNotifications, setLiveCheck } from './notifications-api.js';
 import { areNotificationsOpen } from '../editor/notification-bell.js';
 import { refreshTaskList } from './tasks-api.js';
+import { refreshPage } from './page-api.js';
 
 const RETRY_AFTER_MS = [1000, 2000, 5000, 10_000, 30_000];
 const SIGNED_OUT = 4401;
@@ -120,6 +121,9 @@ function handle(data) {
       break;
     case 'tasks':
       refreshTaskList(data.list, data.space ?? null).catch(() => {});
+      break;
+    case 'page':
+      refreshPage(data.space).catch(() => {});
       break;
     case 'bye': {
       // Signed out (here, or from another device). The close (4401) follows.

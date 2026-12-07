@@ -9,6 +9,7 @@ import Foundation
 ///     {"t":"space","space":…}             a group, its members or join requests
 ///     {"t":"bell"}                        your notifications
 ///     {"t":"tasks","list":…,"space":…}    a task list (space: null for your own)
+///     {"t":"page","space":…}              a group's page: its tabs, modules or Documents
 ///     {"t":"bye"}                         this sign-in was signed out
 ///
 /// It closes when the app goes to the background and opens again when it
@@ -22,6 +23,8 @@ final class LiveConnection {
         case space(String)
         /// A task list changed: its id, and its group (nil for your own list).
         case tasks(list: String, space: String?)
+        /// A group's page changed (Cycle 12).
+        case page(String)
         case bell
         /// Connected again after a drop: load everything once.
         case reconnected
@@ -47,6 +50,9 @@ final class LiveConnection {
             case "space":
                 guard let space = object["space"] as? String else { return nil }
                 self = .change(.space(space))
+            case "page":
+                guard let space = object["space"] as? String else { return nil }
+                self = .change(.page(space))
             case "event":
                 guard let id = object["event"] as? String, let space = object["space"] as? String else { return nil }
                 self = .change(.event(id: id, space: space))

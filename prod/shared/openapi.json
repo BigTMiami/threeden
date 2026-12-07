@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.11.1"
+    "version": "0.12.0"
   },
   "paths": {
     "/api/health": {
@@ -3401,6 +3401,295 @@
         }
       }
     },
+    "/api/v1/spaces/{space_id}/page": {
+      "get": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Group Page",
+        "description": "The group's page: its tabs, cover and modules (members only).",
+        "operationId": "group_page",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Save Page",
+        "description": "Save the whole page. If someone else saved since `version`, nothing\nchanges: 409, with the page as it is now.",
+        "operationId": "save_page",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageConflictOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spaces/{space_id}/page/modules/{module_id}/document": {
+      "put": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Save Document",
+        "description": "Save a Document's title and words (cleaned first). If someone else\nsaved since `version`: 409, with theirs.",
+        "operationId": "save_document",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          },
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentConflictOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/notifications": {
       "get": {
         "tags": [
@@ -4005,6 +4294,43 @@
         "title": "AuditOut",
         "description": "One change in the group's history."
       },
+      "Cover": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CoverKind",
+            "default": "none"
+          },
+          "preset": {
+            "type": "string",
+            "pattern": "^([a-z0-9-]{1,40})?$",
+            "title": "Preset",
+            "default": ""
+          },
+          "height": {
+            "$ref": "#/components/schemas/CoverHeight",
+            "default": "short"
+          }
+        },
+        "type": "object",
+        "title": "Cover",
+        "description": "The banner at the top of the page: none, or one of the website's\npreset pictures (web/js/groups/appearance.js, COVER_PRESETS). Uploaded\nphotos wait for Files."
+      },
+      "CoverHeight": {
+        "type": "string",
+        "enum": [
+          "short",
+          "tall"
+        ],
+        "title": "CoverHeight"
+      },
+      "CoverKind": {
+        "type": "string",
+        "enum": [
+          "none",
+          "preset"
+        ],
+        "title": "CoverKind"
+      },
       "DeviceIn": {
         "properties": {
           "token": {
@@ -4033,6 +4359,86 @@
           "environment"
         ],
         "title": "DeviceIn"
+      },
+      "DocumentConflictOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocumentOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "document"
+        ],
+        "title": "DocumentConflictOut"
+      },
+      "DocumentIn": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Title",
+            "default": ""
+          },
+          "html": {
+            "type": "string",
+            "maxLength": 200000,
+            "title": "Html"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "html"
+        ],
+        "title": "DocumentIn",
+        "description": "A Document's words. `version` is the document's own, as you got it."
+      },
+      "DocumentOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "html": {
+            "type": "string",
+            "title": "Html"
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Its first words as plain text, for summaries"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "edited_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Edited At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "html",
+          "preview",
+          "version"
+        ],
+        "title": "DocumentOut"
       },
       "DoneIn": {
         "properties": {
@@ -4817,6 +5223,111 @@
         ],
         "title": "MemberOut"
       },
+      "ModuleIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,80}$",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ModuleType"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Title",
+            "default": ""
+          },
+          "span": {
+            "type": "integer",
+            "title": "Span",
+            "description": "Width in columns, 3–12",
+            "default": 6
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows",
+            "description": "Height in grid rows, 5–40",
+            "default": 10
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "title": "Tab",
+            "default": "home"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "List Id",
+            "description": "A Tasks module's list"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "ModuleIn"
+      },
+      "ModuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ModuleType"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "span": {
+            "type": "integer",
+            "title": "Span"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "tab": {
+            "type": "string",
+            "title": "Tab"
+          },
+          "list_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "List Id"
+          },
+          "document": {
+            "$ref": "#/components/schemas/DocumentOut",
+            "description": "A Document's words; empty for other types"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "title",
+          "span",
+          "rows",
+          "tab"
+        ],
+        "title": "ModuleOut"
+      },
+      "ModuleType": {
+        "type": "string",
+        "enum": [
+          "upnext",
+          "events",
+          "calendar",
+          "todo",
+          "note"
+        ],
+        "title": "ModuleType"
+      },
       "MuteIn": {
         "properties": {
           "muted": {
@@ -5018,6 +5529,132 @@
           "account_id"
         ],
         "title": "OwnerIn"
+      },
+      "PageAllowed": {
+        "properties": {
+          "edit": {
+            "type": "boolean",
+            "title": "Edit",
+            "description": "Change tabs, modules and Documents (editHomepage)"
+          },
+          "customize": {
+            "type": "boolean",
+            "title": "Customize",
+            "description": "Change the cover (customizeAppearance)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edit",
+          "customize"
+        ],
+        "title": "PageAllowed"
+      },
+      "PageConflictOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "page"
+        ],
+        "title": "PageConflictOut"
+      },
+      "PageIn": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Tabs"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/Cover"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleIn"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Modules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "tabs",
+          "modules"
+        ],
+        "title": "PageIn",
+        "description": "The whole page: its tabs, cover and modules, in order. `version` is\nthe one you started from."
+      },
+      "PageOut": {
+        "properties": {
+          "space_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Space Id"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/Tab"
+            },
+            "type": "array",
+            "title": "Tabs"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/Cover"
+          },
+          "modules": {
+            "items": {
+              "$ref": "#/components/schemas/ModuleOut"
+            },
+            "type": "array",
+            "title": "Modules",
+            "description": "Every tab's modules, each tab's in order"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/PageAllowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "space_id",
+          "tabs",
+          "cover",
+          "modules",
+          "version",
+          "updated_at",
+          "allowed"
+        ],
+        "title": "PageOut"
       },
       "Person": {
         "properties": {
@@ -5583,6 +6220,27 @@
         ],
         "title": "Subtask"
       },
+      "Tab": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,40}$",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Tab"
+      },
       "TaskAllowed": {
         "properties": {
           "edit": {
@@ -5818,6 +6476,12 @@
             "type": "object",
             "title": "Board",
             "default": {}
+          },
+          "add_to_page": {
+            "type": "boolean",
+            "title": "Add To Page",
+            "description": "Put a Tasks module for it at the end of the group's Home tab. The website, which makes the module itself, says no.",
+            "default": true
           }
         },
         "type": "object",

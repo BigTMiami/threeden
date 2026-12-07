@@ -29,6 +29,7 @@ import { icon } from '../ui/icons.js';
 import { showToast } from '../ui/toast.js';
 import { moduleTypesFor, getModuleType } from '../modules/registry.js';
 import { BASICS, LESS_COMMON, offeredOn } from '../modules/module-lists.js';
+import { isServerPage, OFFERED_TYPES } from '../api/page-api.js';
 import { addModule, getCurrentSpace, getMember, getCurrentUser, subscribe, getTabs, getCurrentTabId } from '../state/store.js';
 import { removedFor, putBack } from '../state/module-backups.js';
 import { timeAgo } from '../utils/dates.js';
@@ -151,6 +152,11 @@ let showRare = false;
 function renderModuleList(kind, { publicTab = false } = {}) {
   // A group's private tabs don't offer the public-page modules (Nov 20).
   let all = moduleTypesFor(kind).filter((t) => !t.hiddenFromLibrary && offeredOn(t, kind, { publicTab }));
+  // A group the 3den server keeps: only the modules it can save so far (js/api/page-api.js).
+  if (isServerPage(getCurrentSpace())) {
+    const types = moduleTypesFor(kind);
+    return [h('ul', { class: 'library__list' }, OFFERED_TYPES.map((type) => types.find((t) => t.type === type)).filter(Boolean).map(renderLibraryItem))];
+  }
   let publicSection = null;
   if (publicTab) {
     const picks = PUBLIC_PAGE.map((type) => all.find((t) => t.type === type)).filter(Boolean);

@@ -59,6 +59,7 @@ import { onlineMemberIds } from '../state/presence.js';
 import { can, canManageRoles } from '../state/permissions.js';
 import { isGroupMuted, setGroupMuted } from '../state/notifications.js';
 import { muteServerGroup } from '../api/notifications-api.js';
+import { isServerPage } from '../api/page-api.js';
 import { requireAccount } from '../onboarding/guest.js';
 import { isFollowing, toggleFollow, followersLabel, followerCount } from '../state/follows.js';
 import { normalizeAppearance, coverStyle } from '../groups/appearance.js';
@@ -145,8 +146,6 @@ export function renderSpaceHeader() {
           blogAbout ? [' · ', blogAbout.toggle] : null),
         // A blog keeps its header to the name and one line; the rest opens under "About".
         blogEditing ? aboutInPlace(space) : blogAbout ? blogAbout.panel : space.description ? h('p', { class: 'space-header__description' }, space.description) : null,
-        // A group from the 3den server (js/api/sync.js): its members, settings, events, and RSVPs are saved there so far.
-        space.server && isMine ? h('p', { class: 'space-header__server-note' }, icon('info', 13), ' Members, settings, events, and RSVPs are saved on the 3den server. Anything else you change here (modules, the look) stays in this browser for now.') : null,
         // Organizers: one quiet line when something needs a nudge (health-tab.js).
         space.kind === 'group' && !editMode && canManageRoles(space, me.id) && !isPreviewing(space.id) ? healthNudge(space, me) : null,
       ),
@@ -505,7 +504,8 @@ function renderTabs(space, canEditTabs) {
   // A private group shows nothing to outsiders, so the button is off there.
   const groupIsPublic = isPublicGroup(space);
   const isPublic = groupIsPublic && current?.visibility === 'public';
-  const visibilityToggle = canEditTabs && space.kind === 'group' && current ? h('button', {
+  // Public tabs on a group the 3den server keeps come later (js/api/page-api.js).
+  const visibilityToggle = canEditTabs && space.kind === 'group' && !isServerPage(space) && current ? h('button', {
     type: 'button',
     class: 'button button--small space-tabs__visibility',
     disabled: !groupIsPublic,

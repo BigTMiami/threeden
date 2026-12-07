@@ -156,7 +156,7 @@ with sync_playwright() as p:
 
         # 2. Leo mutes the group: Maya's next event doesn't reach him.
         leo.goto(f"{BASE}/index.html#space-{juniper['id']}")
-        leo.wait_for_selector(".space-header__server-note", timeout=10000)
+        leo.wait_for_selector(".module-frame[data-module-id$='--calendar']", timeout=10000)
         leo.click(f".space-header__mute{VISIBLE}")
         leo.wait_for_selector(f".space-header__mute.is-muted{VISIBLE}", timeout=8000)
         mine = next(s for s in api(leo, "/me/spaces")["json"] if s["id"] == juniper["id"])

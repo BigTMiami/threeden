@@ -1,7 +1,7 @@
 # 3den: development plan 3
 
-Status: **in progress** (Dec 7, 2026). Cycle 11 (tasks) is committed, on
-the testing server and on TestFlight, in version 0.11.0. Outlined in step 10.6 of
+Status: **in progress** (Dec 7, 2026). Cycles 11 (tasks) and 12 (the
+group's page) are on the testing server and TestFlight, in version 0.12.0. Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
 Plan 2 ([dev_plan_2.md](dev_plan_2.md)) made groups, events, the testing
@@ -381,13 +381,164 @@ page in another browser, and the same modules on his phone.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **12.1** Design note: tables (`tabs`, `modules` with `jsonb` settings), endpoints, versions, how the website's editor saves, cleaning Document HTML, and the iPhone cards | 🤖 Claude | Note written |
+| ✅ | **12.1** Design note: tables (`tabs`, `modules` with `jsonb` settings), endpoints, versions, how the website's editor saves, cleaning Document HTML, and the iPhone cards | 🤖 Claude | Note written |
 | ⬜ | **12.2** Read the note and approve or adjust it | 🧑 You | Approved |
-| ⬜ | **12.3** Server: migration (existing groups get today's three modules), models, endpoints, permission tests | 🤖 Claude | `make test` passes |
-| ⬜ | **12.4** Website: the editor and tab bar save to the server; the "stays in this browser" note goes; live updates refresh an open page | 🤖 Claude | A browser check: two people, one page |
-| ⬜ | **12.5** iPhone app: a group's tabs and module cards, opening each | 🤖 Claude | Builds; tests pass |
+| ✅ | **12.3** Server: migration (existing groups get today's three modules), models, endpoints, permission tests | 🤖 Claude | `make test` passes |
+| ✅ | **12.4** Website: the editor and tab bar save to the server; the "stays in this browser" note goes; live updates refresh an open page | 🤖 Claude | A browser check: two people, one page |
+| ✅ | **12.5** iPhone app: a group's tabs and module cards, opening each | 🤖 Claude | Builds; tests pass |
 | ⬜ | **12.6** Try it | 🧑 You | Works |
-| ⬜ | **12.7** Review and commit | 🧑 You | Committed; CI green |
+| ✅ | **12.7** Review and commit | 🧑 You | Committed; CI green |
+
+### Design note (step 12.1)
+
+Written Dec 7. You asked to skip waiting at 12.2: Claude builds through
+12.5, and you review the note and the build together at 12.6.
+
+#### How a page is stored
+
+| Table | What's in it |
+|---|---|
+| `pages` | one row for each group: `space_id`, `tabs` (a list of `{id, name}`, Home first), `cover` (`none`, or a preset's name), `version`, who changed it last, and when |
+| `page_modules` | one row for each module: `space_id`, `id` (made by the app, like `mod-x1y2`), `tab`, `position`, `type`, `title`, `span` (width, 3–12 columns), `rows` (height, 5–40), `settings` (for Tasks: which list), and for a Document its `doc_title`, `doc_html` and `doc_version`; `deleted_at` (so Undo can bring it back, words and all) |
+
+- **The types this cycle:** Up next, Upcoming events, Calendar, Tasks and
+  Document. Others are refused until their cycle.
+- **The Calendar stays.** It holds the group's events on the website, so
+  the server keeps one on every page, and the website hides its remove
+  button on these groups.
+- **A page is made the first time it's asked for.** It gets today's
+  three modules (Up next, Upcoming events, Calendar), plus a Tasks module
+  for each list the group already has. So the groups already on the
+  testing server need no special step.
+- **A new group** starts the same way. Any modules picked in the website's
+  setup step are then added like any other change.
+
+#### Saving
+
+- **The layout** (tabs, the modules and their order, sizes and names, and
+  the cover) is sent as one whole, with the version it started from:
+  `PUT /spaces/{id}/page`. If someone else saved first, the answer is
+  409 with their page. The website then shows their page and says
+  "Someone else changed this page at the same time; make your change
+  again."
+- **A Document's words** are saved on their own, so typing doesn't fight
+  with layout changes: `PUT /spaces/{id}/page/modules/{module}/document`,
+  with the Document's own version. A clash asks which to keep, as events
+  and tasks do.
+- **Cleaning Document HTML:** the server keeps only the tags and
+  attributes the website's own cleaner keeps (`web/js/utils/sanitize.js`):
+  headings, bold and the like, lists, checklists, links (http, https and
+  mailto only), tables, and @mention chips. Pictures and videos wait for
+  Files (Cycle 15). It uses Python's own HTML reader, so nothing new is
+  installed. Up to 200 KB of text.
+- **Lists made on the phone** ("+ New list") are added to the end of the
+  Home tab by the server. The website makes the module first and then
+  the list, so it asks the server not to add another one.
+- **Deleting a list for everyone** also takes its module off the page.
+- **Live updates:** any change sends `{"t": "page", "space": …}` to the
+  group's members. An open page on the website or phone reloads it. On
+  the website, a module someone else added shows a note, "Maya added
+  “Chores” to this page", so it isn't missed below the fold (your
+  feedback in `docs/Feedback.md`).
+
+#### Who can do what
+
+- Any member can see the page.
+- Changing tabs and modules, and a Document's words, needs `editHomepage`
+  (admins, by default). The cover needs `customizeAppearance`.
+- Anything else in the website's editor on these groups (page layouts,
+  "Edit mobile", public tabs, other module types) isn't offered yet.
+
+#### The iPhone app
+
+The group's screen becomes its page. If there's more than one tab, a
+switch at the top picks one. Then each module is a card, in order:
+
+| Card | Shows | Tapping it opens |
+|---|---|---|
+| Up next | the next event, and when | the event |
+| Upcoming events | the next three events | all the group's events (today's list) |
+| Calendar | how many events this month | all the group's events |
+| Tasks | the list's name, "2 of 5 done" | the list |
+| Document | its title and first few lines | the Document, to read |
+
++ (new event), Tasks and Members stay in the toolbar. Editing the page,
+and writing in Documents, stay on the website for now.
+
+### How Cycle 12 was built (Dec 7)
+
+What changed from the design note while building it:
+
+- **No migration step for existing groups.** A page is made the first time
+  anyone opens it, with today's three modules and a Tasks module for each
+  list the group already has. So the groups on the testing server get
+  their page the first time someone opens them, with nothing to run by hand.
+- **Renaming a Tasks module renames its list**, since the list's name is
+  what the phone shows.
+- **Lists a browser had hidden are gone.** Before, taking a Tasks module off
+  a page hid its list in that browser only. Now the page decides: a list
+  without a module isn't on the page, for anyone. It's still on the phone's
+  Tasks screen.
+- **Modules the server doesn't keep yet** (a Board or Chat someone added in
+  their own browser before this cycle) are dropped from these groups'
+  pages. They only ever lived in that one browser.
+- **What the website hides on these groups for now:** page layouts, "Edit
+  mobile", public tabs, and the Calendar's remove button. The module list
+  offers only Up next, Upcoming events, Tasks and Document.
+- **A cover photo** you upload stays in your browser only; preset covers
+  are saved. The app doesn't show covers yet.
+
+Checked: 257 server tests (14 new), 108 iPhone app tests (5 new), and 129
+browser checks (10 new, in `web_pages.py`: Maya adds a Document, writes in
+it, adds a Tasks module and a House tab, and Leo's open page shows each
+one, with "Maya added …"). The older browser checks waited for the "stays
+in this browser" note, so they now wait for the group's Calendar. While
+the Mac was very busy, `web_events.py` timed out at a different step each
+run; it passed all 15 on a rerun. The app's new screens
+weren't looked at in the Simulator: that's the first thing to try below.
+
+### Trying it (step 12.6)
+
+Version 0.12.0, on the testing server and TestFlight (Dec 7). It also
+runs on the Mac: open `http://afmstudio.local:8080`, and run the app from
+Xcode.
+
+**On the website (as Maya, an admin of 14 Juniper Lane):**
+
+1. Open 14 Juniper Lane. The note under the group's name saying changes
+   "stay in this browser" is gone.
+2. Click **Edit**, then **Edit this page**. The module list on the side
+   offers Up next, Upcoming events, Tasks and Document.
+3. Click **Document**. Write a few lines in it.
+4. Click **Tasks**. Add a task to the new list.
+5. Click **+ Add tab** and name it "House". With House showing, click a
+   module in the list to add it there.
+6. Click **Done editing**.
+
+**In a second browser window (as Leo):**
+
+7. Open 14 Juniper Lane. The page is the same as Maya's, with the House
+   tab.
+8. With Leo's page open, have Maya add another Document. Leo's page shows
+   it with no reload, with a note: "Maya added “Document” to this page".
+
+**On the phone (as Leo):**
+
+9. Open **Groups**, then 14 Juniper Lane. The screen is now the page: Up
+   next, Upcoming events, Calendar, the Tasks list and the Document, as
+   cards. A switch at the top picks Home or House.
+10. Tap each card: Up next opens the event; Upcoming events and Calendar
+    open the events by day; Tasks opens the list; the Document opens to
+    read.
+
+**Also worth trying:**
+
+- **Editing at the same time:** Maya and Leo both write in the same
+  Document. The second to save is asked which to keep.
+- **Remove a module, then Undo:** a removed Document comes back with its
+  words.
+- **A plain member** (Leo in Eastside Mutual Aid) sees the page but has no
+  Edit button for it.
 
 ## Cycle 13: Board and Forum
 

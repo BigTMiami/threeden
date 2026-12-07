@@ -125,7 +125,7 @@ def run(browser: Browser, errors: list[str]) -> None:
     group_id = maya.url.split("#space-")[1]
     made = api(maya, f"/spaces/{group_id}")["json"]
     check("a new group is made on the server", made.get("name") == name and made.get("role") == "owner", str(made))
-    maya.wait_for_selector(".space-header__server-note")
+    maya.wait_for_selector(".module-frame[data-module-id$='--calendar']")
     check("and opens, saying it's on the server", name in maya.inner_text(".space-header"))
 
     # Her invite link: the directory (the group's member count) leads to
@@ -251,7 +251,7 @@ def run(browser: Browser, errors: list[str]) -> None:
     check("signing in after signing out on a group's page loads your groups", bool(synced))
     leo.goto(f"{BASE}/index.html#space-{group_id}")
     try:
-        leo.wait_for_selector(".space-header__server-note", timeout=10000)
+        leo.wait_for_selector(".module-frame[data-module-id$='--calendar']", timeout=10000)
         shown = name in leo.inner_text(".space-header") and "Join" not in leo.inner_text(".space-header")
     except Exception:
         shown = False

@@ -11,6 +11,7 @@ import app.auth.models  # noqa: F401
 import app.events.models  # noqa: F401
 import app.hello.models  # noqa: F401
 import app.notifications.models  # noqa: F401
+import app.pages.models  # noqa: F401
 import app.spaces.models  # noqa: F401
 import app.tasks.models  # noqa: F401
 from app.core.db import Base

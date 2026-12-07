@@ -29,6 +29,7 @@
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { getCurrentSpace, getVisibleModules, isEditMode, isMemberView, setEditMode, setMemberView, subscribe, getPageLayout, setPageLayout, setFeaturedModule, setFeaturedRows } from '../state/store.js';
+import { isServerPage } from '../api/page-api.js';
 import { LAYOUTS, layoutById } from './page-layouts.js';
 import { openCopyLayout } from './copy-layout.js';
 import { mobileEditToggle, setMobileEditing } from './mobile-editor.js';
@@ -74,9 +75,11 @@ function backToEditing() {
 }
 
 export function editingControls() {
+  // A group the 3den server keeps: page layouts and the phone's own order come later (js/api/page-api.js).
+  const serverPage = isServerPage(getCurrentSpace());
   return [
-    layoutsControl(),
-    mobileEditToggle(), // groups and your homepage: arrange the phone's widgets (mobile-editor.js)
+    serverPage ? null : layoutsControl(),
+    serverPage ? null : mobileEditToggle(), // groups and your homepage: arrange the phone's widgets (mobile-editor.js)
     h('button', { type: 'button', class: 'button space-header__preview', onClick: startPreview }, icon('eye', 16), ' Preview'),
     h('button', {
       type: 'button',

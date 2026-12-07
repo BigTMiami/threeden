@@ -38,6 +38,7 @@ import { attachResizeHandle } from './resize.js';
 import { createModuleContext, expandTargetOf, requestModuleFocus } from './module-context.js';
 import { sharingOf, setSharing } from '../state/shared-modules.js';
 import { openShareModuleDialog } from './share-module.js';
+import { isServerPage } from '../api/page-api.js';
 
 /**
  * Build the frame for one module.
@@ -188,7 +189,8 @@ function renderEditControls(module) {
   return h('div', { class: 'module-frame__controls' },
     // Share with other groups (only from the module's home, not from a link).
     !module.linkedFrom && getSpaceOfModuleKind(module.id) === 'group' ? iconButton('share', 'Share with other groups', () => openShareModuleDialog(module.id)) : null,
-    iconButton('trash', 'Remove module', () => handleRemove(module.id)),
+    // On a group the 3den server keeps, the Calendar holds the group's events, so it stays (js/api/page-api.js).
+    module.type === 'calendar' && isServerPage(getSpaceOfModule(module.id)) ? null : iconButton('trash', 'Remove module', () => handleRemove(module.id)),
   );
 }
 

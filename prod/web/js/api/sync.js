@@ -10,8 +10,9 @@
  *   syncFromServer()        your groups (GET /v1/me/spaces), their members,
  *                           their events and task lists (Cycle 11, with
  *                           your own list), copied in as groups marked
- *                           `server: true`, with Up next, Calendar, and
- *                           Upcoming events modules; with how people join,
+ *                           `server: true`, each with its page (tabs,
+ *                           modules and cover: js/api/page-api.js, Cycle
+ *                           12); with how people join,
  *                           the permission table, the invite link and join
  *                           requests (for those who may see them). Called
  *                           after sign-in, on each load, and after every
@@ -33,15 +34,15 @@
  * copied in for their names are marked `serverPerson`.
  *
  * Settings, members, roles, invite links and joining go to the server
- * through js/api/groups-api.js (Cycle 6). Anything else changed in a server
- * group (adding a module, its look) stays in this browser for now; the
- * group's header says so (js/editor/space-header.js).
+ * through js/api/groups-api.js (Cycle 6). Its page (tabs, modules, the
+ * cover, Documents) goes through js/api/page-api.js (Cycle 12).
  */
 
 import { api, ApiError } from './client.js';
 import { changeState, getState, getCurrentUser, getModule } from '../state/store.js';
 import { AVATAR_COLORS, initialsFor } from '../state/accounts.js';
 import { upNextStarter } from '../data/starters.js';
+import { applyPage, pageBusy } from './page-api.js';
 import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
 import { copyTaskLists, copyMyList, uploadWaitingTasks } from './tasks-api.js';
@@ -218,14 +219,15 @@ async function copyFromServer() {
   const meId = getCurrentUser()?.id;
   const [spaces, myList] = await Promise.all([api('/v1/me/spaces'), api('/v1/me/task-list')]);
   const groups = await Promise.all(spaces.map(async (space) => {
-    const [members, events, invite, requests, lists] = await Promise.all([
+    const [members, events, invite, requests, lists, page] = await Promise.all([
       api(`/v1/spaces/${space.id}/members`),
       api(eventsPath(space.id)),
       space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invite`).then((r) => r.invite) : null,
       space.allowed.manage_members ? api(`/v1/spaces/${space.id}/join-requests`) : [],
       api(`/v1/spaces/${space.id}/task-lists`),
+      api(`/v1/spaces/${space.id}/page`),
     ]);
-    return { space, members, events, invite, requests, lists };
+    return { space, members, events, invite, requests, lists, page };
   }));
   // Signed out (or in as someone else) while this was loading: it's not yours to copy.
   if (getCurrentUser()?.id !== meId) return;
@@ -234,7 +236,7 @@ async function copyFromServer() {
     const mine = new Set(spaces.map((s) => s.id));
     // Gone: groups you're no longer in (a public event you opened by link stays until sign-out).
     state.spaces = state.spaces.filter((s) => !s.server || mine.has(s.id) || s.serverVisit);
-    for (const { space, members, events, invite, requests, lists } of groups) {
+    for (const { space, members, events, invite, requests, lists, page } of groups) {
       let copy = state.spaces.find((s) => s.id === space.id);
       if (!copy) { copy = newGroupCopy(space); state.spaces.push(copy); }
       copySettings(copy, space, { invite, requests });
@@ -244,6 +246,8 @@ async function copyFromServer() {
         memberIds: members.map((m) => memberIdOf(m.account.id)),
         roles: Object.fromEntries(members.map((m) => [memberIdOf(m.account.id), m.role])),
       });
+      // The page everyone sees (Cycle 12), unless a change of yours to it is still being saved.
+      if (!pageBusy(space.id)) applyPage(state, copy, page);
       const calendar = calendarOf(copy);
       // Your own local items in the calendar stay; the server's are replaced.
       calendar.data = { ...calendar.data, events: [...(calendar.data.events ?? []).filter((e) => !e.server), ...events.map(toLocalEvent)] };

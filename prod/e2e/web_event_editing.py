@@ -122,7 +122,7 @@ with sync_playwright() as p:
         # 1. Maya adds an event on the Calendar.
         # The group first (once it's copied from the server, its calendar opens).
         maya.goto(f"{BASE}/index.html#space-{juniper['id']}")
-        maya.wait_for_selector(".space-header__server-note", timeout=10000)
+        maya.wait_for_selector(".module-frame[data-module-id$='--calendar']", timeout=10000)
         maya.goto(f"{BASE}/index.html#module-{juniper['id']}--calendar")
         maya.click(f"button[title^='New event']{VISIBLE}", timeout=10000)
         maya.fill(f".event-editor__title{VISIBLE}", TITLE)

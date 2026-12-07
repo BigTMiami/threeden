@@ -19,6 +19,7 @@ Cycle 10's design note):
     {"t": "space", "space": "<id>"}
     {"t": "bell"}
     {"t": "tasks", "list": "<id>", "space": "<id>" or null}   (Cycle 11)
+    {"t": "page", "space": "<id>"}      (Cycle 12: its tabs, modules, cover or a Document)
     {"t": "bye", "session": "<id>"}     (only to the hub: it closes those connections)
 """
 
@@ -33,6 +34,7 @@ from app.auth.models import AuthSession
 from app.events.models import Event, EventCohost, EventInvitee, EventRsvp
 from app.events.visibility import visible_to
 from app.notifications.models import Notification
+from app.pages.models import Page, PageModule
 from app.spaces.models import JoinRequest, Membership, Space
 from app.tasks.models import Task, TaskAssignee, TaskList
 
@@ -65,6 +67,8 @@ def _keys(obj: object) -> list[Key]:
             return [("tasks", str(obj.list_id), "", "")]
         case TaskAssignee():
             return [("task", str(obj.task_id))]
+        case Page() | PageModule():
+            return [("page", str(obj.space_id))]
     return []
 
 
@@ -125,6 +129,8 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
                 affected.add(key[2])
         elif kind == "bye":
             out.append(([key[1]], {"t": "bye", "session": key[2]}))
+        elif kind == "page":
+            out.append((sorted(members(db, key[1])), {"t": "page", "space": key[1]}))
     for space_id, affected in spaces.items():
         out.append((sorted(members(db, space_id) | affected), {"t": "space", "space": space_id}))
     for list_id, (space_id, owner_id) in lists.items():

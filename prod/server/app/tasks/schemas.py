@@ -126,6 +126,11 @@ class TaskListIn(BaseModel):
     )
     name: str = Field(max_length=100)
     board: dict[str, Any] = Field(default={})
+    add_to_page: bool = Field(
+        default=True,
+        description="Put a Tasks module for it at the end of the group's Home tab. "
+        "The website, which makes the module itself, says no.",
+    )
 
     _check_name = field_validator("name")(_name)
 

@@ -19,6 +19,7 @@ from app.auth.sessions import CurrentAuth
 from app.core.db import get_db
 from app.core.ids import uuid7
 from app.notifications import notify
+from app.pages import routes as pages
 from app.spaces.access import require, space_for
 from app.spaces.models import Membership
 from app.spaces.schemas import errors
@@ -203,6 +204,9 @@ def create_task_list(
             raise HTTPException(status.HTTP_409_CONFLICT, detail=TAKEN)
         return _list_out(db, existing, rules.Access(existing, me, role))  # sent twice
     db.add(task_list)
+    if body.add_to_page:
+        db.flush()
+        pages.add_list_to_page(db, space, task_list)
     db.commit()
     return _list_out(db, task_list, rules.Access(task_list, me, role))
 
@@ -256,6 +260,7 @@ def delete_task_list(list_id: uuid.UUID, auth: CurrentAuth, db: DB) -> Response:
     if task_list.space_id is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=OWN_LIST)
     require(found.manage, CANT_MANAGE)
+    pages.list_removed(db, task_list.space_id)
     db.delete(task_list)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -71,6 +71,7 @@
  * Other files call `subscribe(event, listener)` to react to changes:
  *
  *   'layout' — modules were added, removed, moved, resized, or renamed
+ *   'title'  — a module was renamed (no redraw; js/api/page-api.js saves it)
  *   'mode'   — edit mode was switched on or off
  *   'space'  — the current space changed, or its name, members or look did
  *   'account'— someone signed in or out, or changed their profile
@@ -255,7 +256,7 @@ export const isStrangerView = () => Boolean(ui.stranger);
 // 'person': small changes to someone's own settings that don't change what's on the page (reminders, who they follow).
 // Unlike 'account', nothing redraws the whole app for it, so answering an RSVP (which sets a reminder and may follow
 // the host) doesn't move the view or close what's open.
-const listeners = { layout: new Set(), mode: new Set(), space: new Set(), account: new Set(), person: new Set(), messages: new Set(), notifications: new Set() };
+const listeners = { title: new Set(), layout: new Set(), mode: new Set(), space: new Set(), account: new Set(), person: new Set(), messages: new Set(), notifications: new Set() };
 
 /** Called after any module's data is saved: (module, dataBefore, dataAfter). See onModuleDataChange(). */
 const dataListeners = new Set();
@@ -785,7 +786,9 @@ export function renameModule(moduleId, title) {
   if (!module) return;
   module.title = title.trim() || getModuleType(module.type).label;
   persist();
-  // No 'layout' event: the title input already shows the new name.
+  // No 'layout' event: the title input already shows the new name. 'title'
+  // tells js/api/page-api.js, which saves a server group's page.
+  emit('title');
 }
 
 /**
