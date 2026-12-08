@@ -149,6 +149,8 @@ function toGroup(line) {
     spaceId: line.space?.id ?? null,
     // A task: its list's full page, open at the task (js/api/tasks-api.js).
     ...(line.task_id && line.task_list_id ? { moduleId: listModuleId(line.task_list_id), itemId: line.task_id } : {}),
+    // A Board post or Forum thread (Cycle 13): open it on its module's page.
+    ...(line.module_id ? { moduleId: line.module_id, itemId: line.post_id ?? line.thread_id ?? null } : {}),
     // "Maya asked you to do …", not answered yet: ✓ and ✕.
     ...(line.waiting ? { serverTask: { taskId: line.task_id, listId: line.task_list_id } } : {}),
     ...(line.kind === 'task_assigned' && !line.waiting && line.answer ? { answer: line.answer } : {}),

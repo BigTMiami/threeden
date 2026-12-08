@@ -48,6 +48,10 @@ def link(notification: Notification, base: str) -> tuple[str, str]:
     if notification.task_id and notification.data.get("task_list_id"):
         # The list's Tasks module on the website (web/js/api/tasks-api.js).
         return f"{base}/#module-tasks-{notification.data['task_list_id']}", "Open the list"
+    if notification.data.get("module_id"):
+        # A Board or Forum's full page on the website (Cycle 13).
+        place = "thread" if notification.data.get("thread_id") else "post"
+        return f"{base}/#module-{notification.data['module_id']}", f"Open the {place}"
     if notification.kind == "join_requested" and notification.space_id:
         return f"{base}/#settings-{notification.space_id}--members", "See who’s asking"
     if notification.space_id:
@@ -68,6 +72,10 @@ def why(notification: Notification) -> str:
         return "You got this because you asked 3den to remind you."
     if notification.kind == "task_assigned":
         return "You got this because someone asked you to do something on 3den."
+    if notification.kind == "mentioned":
+        return "You got this because someone mentioned you on 3den."
+    if notification.kind == "board_comment":
+        return "You got this because someone commented on your post on 3den."
     if group:
         return f"You got this because you’re in {group} on 3den."
     return "You got this because of your 3den account."

@@ -24,6 +24,12 @@ class NotificationKind(StrEnum):
     task_assigned = "task_assigned"
     task_declined = "task_declined"
     task_due = "task_due"
+    board_post = "board_post"
+    board_comment = "board_comment"
+    board_also_commented = "board_also_commented"
+    forum_thread = "forum_thread"
+    forum_reply = "forum_reply"
+    mentioned = "mentioned"
 
 
 class NotificationOut(BaseModel):
@@ -40,6 +46,11 @@ class NotificationOut(BaseModel):
     event_id: uuid.UUID | None = Field(description="Open the event's page (#event-<id>)")
     task_id: uuid.UUID | None = Field(default=None, description="Open the task")
     task_list_id: uuid.UUID | None = Field(default=None, description="The task's list")
+    module_id: str | None = Field(
+        default=None, description="A Board or Forum: its module on the group's page"
+    )
+    post_id: uuid.UUID | None = Field(default=None, description="Open this Board post")
+    thread_id: uuid.UUID | None = Field(default=None, description="Open this Forum thread")
     waiting: bool = Field(
         default=False,
         description="task_assigned: you haven't said yes or no yet (show ✓ and ✕)",
@@ -101,6 +112,9 @@ def line_out(line: Line, waiting: set[uuid.UUID] | None = None) -> NotificationO
         event_id=first.event_id,
         task_id=first.task_id,
         task_list_id=first.data.get("task_list_id"),
+        module_id=first.data.get("module_id"),
+        post_id=first.data.get("post_id"),
+        thread_id=first.data.get("thread_id"),
         waiting=first.kind == "task_assigned" and first.task_id in (waiting or set()),
         created_at=first.created_at,
         read=not line.unread,

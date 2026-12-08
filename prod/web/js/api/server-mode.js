@@ -25,6 +25,7 @@ import { syncFromServer, forgetServerData } from './sync.js';
 import { watchEventChanges } from './events-api.js';
 import { watchTaskChanges } from './tasks-api.js';
 import { watchPageChanges } from './page-api.js';
+import { watchBoardChanges } from './boards-api.js';
 import { startNotificationChecks, forgetServerNotifications } from './notifications-api.js';
 import { startLive, stopLive } from './live.js';
 import versionFile from '../../../shared/version.json' with { type: 'json' };
@@ -73,6 +74,7 @@ export async function startServerMode() {
   watchEventChanges(isServerMode);
   watchTaskChanges(isServerMode);
   watchPageChanges(isServerMode);
+  watchBoardChanges();
   if (mode !== 'server') return;
 
   try {

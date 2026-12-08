@@ -43,6 +43,7 @@ import { changeState, getState, getCurrentUser, getModule } from '../state/store
 import { AVATAR_COLORS, initialsFor } from '../state/accounts.js';
 import { upNextStarter } from '../data/starters.js';
 import { applyPage, pageBusy } from './page-api.js';
+import { loadBoards } from './boards-api.js';
 import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
 import { copyTaskLists, copyMyList, uploadWaitingTasks } from './tasks-api.js';
@@ -259,6 +260,8 @@ async function copyFromServer() {
     if (me) me.mutedSpaceIds = [...(me.mutedSpaceIds ?? []).filter((id) => !mine.has(id)), ...spaces.filter((s) => s.muted).map((s) => s.id)];
   }, 'account', 'space', 'layout');
   uploadWaitingTasks();
+  // Each group's Boards and Forums (Cycle 13).
+  for (const { space } of groups) loadBoards(space.id).catch(() => {});
 }
 
 const notThere = new Set(); // events the server said you can't see, so the page doesn't ask again

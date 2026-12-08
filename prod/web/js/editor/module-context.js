@@ -15,6 +15,7 @@ import { can, roleOf } from '../state/permissions.js';
 import { getLinkedItems, updateLinkedItem } from './linked-items.js';
 import { showToast } from '../ui/toast.js';
 import { sharingOf } from '../state/shared-modules.js';
+import { isServerPage } from '../api/page-api.js';
 
 /**
  * When a card opens its full page "at" one item (a kanban card, a gantt
@@ -49,6 +50,8 @@ export function createModuleContext(moduleId) {
     moduleId,
     spaceId: space?.id ?? null,
     spaceKind: space?.kind ?? null, // 'group' | 'personal'
+    // A group the 3den server keeps (Cycle 12): features it doesn't save yet are hidden.
+    onServer: isServerPage(space),
     getData: () => getModule(dataId)?.data,
     // Visitors can look but not change things. (RSVPs, likes and poll votes
     // are saved elsewhere, so visitors can still do those where allowed.)

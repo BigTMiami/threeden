@@ -20,6 +20,8 @@ Cycle 10's design note):
     {"t": "bell"}
     {"t": "tasks", "list": "<id>", "space": "<id>" or null}   (Cycle 11)
     {"t": "page", "space": "<id>"}      (Cycle 12: its tabs, modules, cover or a Document)
+    {"t": "board", "space": "<id>", "module": "<id>"}   (Cycle 13: a post, comment or like)
+    {"t": "forum", "space": "<id>", "module": "<id>"}   (Cycle 13: a thread or reply)
     {"t": "bye", "session": "<id>"}     (only to the hub: it closes those connections)
 """
 
@@ -31,8 +33,10 @@ from sqlalchemy import exists, select, text, union
 from sqlalchemy.orm import Session
 
 from app.auth.models import AuthSession
+from app.board.models import BoardComment, BoardLike, BoardPost
 from app.events.models import Event, EventCohost, EventInvitee, EventRsvp
 from app.events.visibility import visible_to
+from app.forum.models import ForumReply, ForumThread
 from app.notifications.models import Notification
 from app.pages.models import Page, PageModule
 from app.spaces.models import JoinRequest, Membership, Space
@@ -69,6 +73,15 @@ def _keys(obj: object) -> list[Key]:
             return [("task", str(obj.task_id))]
         case Page() | PageModule():
             return [("page", str(obj.space_id))]
+        case BoardPost() | ForumThread():
+            kind = "board" if isinstance(obj, BoardPost) else "forum"
+            return [(kind, str(obj.space_id), obj.module_id)]
+        case BoardComment() | BoardLike():
+            return [("boardpost", str(obj.post_id))]
+        case ForumReply():
+            return [("forumthread", str(obj.thread_id))]
+    # Who has seen what (BoardSeen, ForumSeen) and following matter only to
+    # that person, whose app already knows: no message.
     return []
 
 
@@ -107,6 +120,7 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
     out: list[tuple[list[str], dict]] = []
     spaces: dict[str, set[str]] = {}
     lists: dict[str, tuple[str, str]] = {}  # list id: (group, owner), if known
+    boards: set[Key] = set()  # (board or forum, group, module)
     for key in sorted(noted):
         kind = key[0]
         if kind == "task":
@@ -131,6 +145,21 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
             out.append(([key[1]], {"t": "bye", "session": key[2]}))
         elif kind == "page":
             out.append((sorted(members(db, key[1])), {"t": "page", "space": key[1]}))
+        elif kind in ("boardpost", "forumthread"):
+            parent = db.get(BoardPost if kind == "boardpost" else ForumThread, uuid.UUID(key[1]))
+            if parent is not None:
+                boards.add(
+                    (
+                        "board" if kind == "boardpost" else "forum",
+                        str(parent.space_id),
+                        parent.module_id,
+                    )
+                )
+        elif kind in ("board", "forum"):
+            boards.add(key)
+    for what, space_id, module_id in sorted(boards):
+        message = {"t": what, "space": space_id, "module": module_id}
+        out.append((sorted(members(db, space_id)), message))
     for space_id, affected in spaces.items():
         out.append((sorted(members(db, space_id) | affected), {"t": "space", "space": space_id}))
     for list_id, (space_id, owner_id) in lists.items():

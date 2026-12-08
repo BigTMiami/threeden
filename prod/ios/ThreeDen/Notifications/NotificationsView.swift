@@ -157,6 +157,16 @@ enum NotificationTarget: Hashable {
     case event(String)
     case members(String)
     case task(TaskPlace)
+    case board(BoardPlace)
+
+    /// A Board post or Forum thread (Cycle 13): its group and module, and
+    /// which post or thread.
+    struct BoardPlace: Hashable {
+        let spaceID: String
+        let moduleID: String
+        let postID: String?
+        let threadID: String?
+    }
 
     /// A task, and where to find it: its list (in a group, or your own).
     struct TaskPlace: Hashable {
@@ -170,6 +180,8 @@ enum NotificationTarget: Hashable {
             self = .event(eventID)
         } else if let taskID = line.taskId, let listID = line.taskListId {
             self = .task(TaskPlace(taskID: taskID, listID: listID, spaceID: line.space?.id))
+        } else if let moduleID = line.moduleId, let space = line.space {
+            self = .board(BoardPlace(spaceID: space.id, moduleID: moduleID, postID: line.postId, threadID: line.threadId))
         } else if line.kind == .joinRequested, let space = line.space {
             self = .members(space.id)
         } else {
@@ -195,7 +207,10 @@ struct NotificationDestination: View {
 
     var body: some View {
         Group {
-            if let list, case .task(let place) = target {
+            if case .board(let place) = target {
+                BoardOpener(place: place, meID: meID, api: api, onError: onError)
+                    .onDisappear { onChange() }
+            } else if let list, case .task(let place) = target {
                 TaskOpener(list: list, taskID: place.taskID, meID: meID, api: api, onError: onError)
                     .onDisappear { onChange() }
             } else if let event {
@@ -216,6 +231,7 @@ struct NotificationDestination: View {
                 switch target {
                 case .event(let id): event = try await api.event(id)
                 case .members(let id): space = try await api.space(id)
+                case .board: break  // BoardOpener loads it
                 case .task(let place):
                     if let spaceID = place.spaceID {
                         list = try await api.taskLists(in: spaceID).first { $0.id == place.listID }
@@ -235,6 +251,35 @@ struct NotificationDestination: View {
                     problem = error.localizedDescription
                 }
             }
+        }
+    }
+}
+
+/// A Board post or Forum thread opened from a notification: it, with its
+/// Board or Forum behind it, so a comment or reply saves as it does there.
+struct BoardOpener: View {
+    let place: NotificationTarget.BoardPlace
+    @State private var board: BoardModel
+    @State private var forum: ForumModel
+
+    init(place: NotificationTarget.BoardPlace, meID: String, api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void) {
+        self.place = place
+        _board = State(initialValue: BoardModel(spaceID: place.spaceID, moduleID: place.moduleID, meID: meID, api: api, onError: onError))
+        _forum = State(initialValue: ForumModel(spaceID: place.spaceID, moduleID: place.moduleID, api: api, onError: onError))
+    }
+
+    var body: some View {
+        Group {
+            if let threadID = place.threadID {
+                if forum.forum == nil { ProgressView() } else { ThreadScreen(threadID: threadID, model: forum) }
+            } else if let postID = place.postID {
+                if board.board == nil { ProgressView() } else { PostScreen(postID: postID, model: board) }
+            } else {
+                ContentUnavailableView("Can’t open this", systemImage: "questionmark.circle")
+            }
+        }
+        .task {
+            if place.threadID != nil { await forum.load() } else { await board.load() }
         }
     }
 }

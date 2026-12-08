@@ -21,6 +21,8 @@ class ModuleType(StrEnum):
     calendar = "calendar"
     todo = "todo"
     note = "note"
+    announcements = "announcements"  # the Board (Cycle 13)
+    forum = "forum"
 
 
 class CoverKind(StrEnum):

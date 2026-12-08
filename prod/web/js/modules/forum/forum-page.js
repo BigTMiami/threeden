@@ -54,6 +54,9 @@ import { voteControls, byline, threadFlags } from './forum-parts.js';
 
 const SEARCH_DELAY_MS = 200;
 
+/** Each Forum's view (open thread, filters, open forms), across redraws: module id → view. */
+const openViews = new Map();
+
 export function renderForumPage(container, context) {
   const me = context.currentUser;
   const canPin = context.can('pinPosts');
@@ -63,14 +66,16 @@ export function renderForumPage(container, context) {
   const canAnswer = () => canReply(settings(), context.role);
   const canEditOwn = (authorId) => authorId === me.id && settings().allowEditing;
 
-  // View settings (not saved).
-  const view = {
+  // View settings (not saved). Kept per Forum while the page is open, so a
+  // redraw (a live update, the server's answer) doesn't close the open thread.
+  const focus = context.takeFocusRequest();
+  const view = openViews.get(context.moduleId) ?? {
     tag: '',
     search: '',
     sortId: settingsOf(context.getData()).defaultSort,
     show: '',              // '' | 'following' | 'unanswered' | 'reported' | 'pending'
     settingsOpen: false,   // the Forum settings form
-    threadId: context.takeFocusRequest(), // opened from a thread on the card
+    threadId: focus, // opened from a thread on the card
     replySort: 'best',
     composing: false,      // the New thread form
     editingId: null,       // a thread or reply being edited
@@ -78,6 +83,8 @@ export function renderForumPage(container, context) {
     managingTags: false,
     collapsed: new Set(),  // reply ids whose branches are folded away
   };
+  if (focus) Object.assign(view, { threadId: focus, composing: false });
+  openViews.set(context.moduleId, view);
 
   // Threads waiting for approval are only shown to their author and the moderators.
   const threads = () => visibleThreads(context);
@@ -254,7 +261,7 @@ export function renderForumPage(container, context) {
             const fresh = newReplyCount(thread, me.id);
             const unseen = isUnseen(thread, me.id);
             return h('article', { class: `forum-thread${thread.pinned ? ' forum-thread--pinned' : ''}${unseen || fresh ? ' is-unread' : ''}` },
-              voteControls(thread, me.id, (direction) => update((data) => toggleVote(findThread(data, thread.id), me.id, direction)), { downvotes }),
+              voteControls(thread, me.id, (direction) => update((data) => toggleVote(findThread(data, thread.id), me.id, direction)), { downvotes, hidden: context.onServer }),
               h('div', { class: 'forum-thread__main' },
                 h('button', { type: 'button', class: 'forum-thread__title', onClick: () => openThread(thread.id) }, thread.title),
                 h('div', { class: 'forum-thread__meta' },
@@ -328,7 +335,8 @@ export function renderForumPage(container, context) {
       media.slot,
       pollField.slot,
       body,
-      h('div', { class: 'form-row' }, media.button, pollField.button, anonymous?.label),
+      // On a group the 3den server keeps, photos and polls come later.
+      h('div', { class: 'form-row' }, context.onServer ? null : media.button, context.onServer ? null : pollField.button, anonymous?.label),
       needsApproval ? h('p', { class: 'forum-page__hint' }, 'New threads here are checked by a moderator before others can see them.') : null,
       error,
       h('div', { class: 'form-row' },
@@ -369,7 +377,7 @@ export function renderForumPage(container, context) {
     return [
       h('button', { type: 'button', class: 'link-button forum__back', onClick: () => openThread(null) }, icon('arrowLeft', 14), view.tag ? ` ${view.tag}` : ' All threads'),
       h('article', { class: 'forum-post forum-page__post' },
-        voteControls(thread, me.id, (direction) => update((data) => toggleVote(findThread(data, thread.id), me.id, direction)), { downvotes }),
+        voteControls(thread, me.id, (direction) => update((data) => toggleVote(findThread(data, thread.id), me.id, direction)), { downvotes, hidden: context.onServer }),
         h('div', { class: 'forum-post__main' },
           isEditing ? renderThreadEditor(thread) : [
             h('h2', { class: 'forum-page__title' }, thread.title),
@@ -462,6 +470,7 @@ export function renderForumPage(container, context) {
   }
 
   function reportButton(item, findInData) {
+    if (context.onServer) return null; // reports come later on a group the 3den server keeps
     if (item.reports.some((r) => r.memberId === me.id)) {
       return h('span', { class: 'forum__reported-mine' }, icon('flag', 11), ' Reported');
     }
@@ -553,7 +562,7 @@ export function renderForumPage(container, context) {
         notifyMentions({ moduleId: context.moduleId, itemId: threadId, after: reply.body, where: `a reply in “${threads().find((t) => t.id === threadId)?.title}”`, anonymous: reply.anonymous });
       },
     }, input, media.slot, h('div', { class: 'form-row form-row--end' },
-      media.button,
+      context.onServer ? null : media.button,
       anonymous?.label,
       parentId ? h('button', { type: 'button', class: 'link-button', onClick: () => { view.replyingToId = null; drawMain(); } }, 'Cancel') : null,
       h('button', { type: 'submit', class: 'button button--primary button--small' }, icon('reply', 14), ' Post')));
@@ -583,7 +592,7 @@ export function renderForumPage(container, context) {
 
     return h('div', { class: `forum-page__node${depth > 0 ? ' forum-page__node--nested' : ''}` },
       h('div', { class: 'forum-reply' },
-        reply.deleted ? h('div', { class: 'vote' }) : voteControls(reply, me.id, (direction) => update((data) => toggleVote(findReply(data, thread.id, reply.id), me.id, direction)), { downvotes: settings().downvotes }),
+        reply.deleted ? h('div', { class: 'vote' }) : voteControls(reply, me.id, (direction) => update((data) => toggleVote(findReply(data, thread.id, reply.id), me.id, direction)), { downvotes: settings().downvotes, hidden: context.onServer }),
         h('div', { class: 'forum-post__main' },
           h('div', { class: 'forum-reply__head' }, toggle, reply.deleted ? h('span', { class: 'forum__byline' }, 'deleted') : by(reply),
             thread.answerId === reply.id && settings().qa ? h('span', { class: 'tag forum__answer-tag' }, icon('check', 11), ' Best answer') : null),

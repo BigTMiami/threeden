@@ -1,7 +1,8 @@
 # 3den: development plan 3
 
-Status: **in progress** (Dec 7, 2026). Cycles 11 (tasks) and 12 (the
-group's page) are on the testing server and TestFlight, in version 0.12.0. Outlined in step 10.6 of
+Status: **in progress** (Dec 7, 2026). Cycles 11 (tasks), 12 (the group's
+page) and 13 (Board and Forum) are on the testing server and TestFlight, in
+version 0.13.0. Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
 Plan 2 ([dev_plan_2.md](dev_plan_2.md)) made groups, events, the testing
@@ -584,14 +585,160 @@ thread, post, comment and reply, and like.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **13.1** Design note: tables (`posts`, `post_comments`, `threads`, `thread_replies`, follows, and seen state), endpoints, notifications, live updates, and cleaning rich text | 🤖 Claude | Note written |
+| ✅ | **13.1** Design note: tables (`posts`, `post_comments`, `threads`, `thread_replies`, follows, and seen state), endpoints, notifications, live updates, and cleaning rich text | 🤖 Claude | Note written |
 | ⬜ | **13.2** Read the note and approve or adjust it | 🧑 You | Approved |
-| ⬜ | **13.3** Server: Board, with its notifications and permission tests | 🤖 Claude | `make test` passes |
-| ⬜ | **13.4** Server: Forum, likewise | 🤖 Claude | `make test` passes |
-| ⬜ | **13.5** Website: the Board and Forum modules and full pages on the server | 🤖 Claude | A browser check for each |
-| ⬜ | **13.6** iPhone app: Board and Forum | 🤖 Claude | Builds; tests pass |
+| ✅ | **13.3** Server: Board, with its notifications and permission tests | 🤖 Claude | `make test` passes |
+| ✅ | **13.4** Server: Forum, likewise | 🤖 Claude | `make test` passes |
+| ✅ | **13.5** Website: the Board and Forum modules and full pages on the server | 🤖 Claude | A browser check for each |
+| ✅ | **13.6** iPhone app: Board and Forum | 🤖 Claude | Builds; tests pass |
 | ⬜ | **13.7** Try it | 🧑 You | Works |
-| ⬜ | **13.8** Review and commit | 🧑 You | Committed; CI green |
+| ✅ | **13.8** Review and commit | 🧑 You | Committed; CI green |
+
+### Design note (step 13.1)
+
+Written Dec 7. You asked to skip waiting at 13.2: Claude builds through
+13.6, and you review the note and the build together at 13.7.
+
+#### How posts and threads are stored
+
+Each Board and each Forum is a module on a group's page (Cycle 12), so
+their posts belong to that module. A group can have more than one of each.
+
+| Table | What's in it |
+|---|---|
+| `board_posts` | `id`, the group and module, `author_id`, `title` (optional), `body`, the pin (`pinned_at`, `pinned_by`, `pin_until`: empty means until unpinned), `created_at`, `edited_at`, `deleted_at` |
+| `board_comments` | `id`, `post_id`, `author_id`, `body`, `created_at`, `edited_at` |
+| `board_likes` | who liked which post |
+| `board_seen` | who has seen which post (an author has always seen their own) |
+| `forum_threads` | `id`, the group and module, `author_id`, `title`, `body`, `tag`, `pinned`, `locked`, `created_at`, `edited_at`, `last_reply_at`, `deleted_at` |
+| `forum_replies` | `id`, `thread_id`, `parent_id` (the reply it answers, if any), `author_id`, `body`, `created_at`, `edited_at`, `deleted` |
+| `forum_follows` | who follows which thread (the author and everyone who replies follow on their own) |
+| `forum_seen` | when each person last opened each thread, for "3 new" |
+
+- **A Forum's settings** (its tags, who can start threads, who can reply,
+  whether new threads notify everyone, and its guidelines) go in a new
+  `settings` field on the module's row.
+- **Text is plain text,** as it is on the website today: no HTML, so
+  nothing needs cleaning. Up to 10,000 characters a post or reply.
+  @mentions are written as "@maya".
+- **A deleted reply** that others answered stays as "[deleted]"; one with
+  no answers disappears.
+- **Not saved yet** (next plan): polls, RSVPs, sign-ups, photos and files
+  on posts; votes, best answers, anonymous posts, reports and the approval
+  queue in the Forum. The website hides those buttons on these groups.
+
+#### Who can do what
+
+| | Who |
+|---|---|
+| See posts and threads, like, comment | any member |
+| Post on the Board | `postAnnouncements` (members, by default) |
+| Pin a post, pin a thread | `pinPosts` (admins) |
+| Edit a post, comment or reply | its author |
+| Delete one | its author, or `moderate` (admins) |
+| Start a thread, reply | as the Forum's settings say (everyone, or admins) |
+| Lock a thread, change the Forum's settings | `moderate` |
+
+#### Notifications
+
+| What happens | Who hears | How |
+|---|---|---|
+| A new Board post | the group, except anyone who muted it | bell (and a push for those who chose all pushes) |
+| A comment on your post | you | bell, email and push |
+| Another comment on a post you commented on | you ("also replied") | bell |
+| A reply in a thread you follow | you | bell |
+| A new thread | the group, only if the Forum is set to say so | bell |
+| An @mention of you | you | bell, email and push |
+
+Someone mentioned hears it once, as a mention. Tapping a notification
+opens the Board or the thread.
+
+#### Saving and live updates
+
+- Each action is its own request: post, edit, delete, pin, like, seen,
+  comment, and the same for threads and replies. Apps make the ids, so
+  sending something twice doesn't make two.
+- Two people editing the same post at once: the last one saved wins.
+  (Posts are short and usually written by one person, so there's no
+  "which to keep" question here, unlike events and tasks.)
+- Live updates: `{"t": "board", "space": …, "module": …}` and
+  `{"t": "forum", …}`. An open Board or Forum loads again.
+
+#### The iPhone app
+
+- **Cards** on the group's page: the Board shows its newest post (or the
+  pinned one) and how many are unread; the Forum shows its newest thread
+  and how many have new replies.
+- **Board:** the posts, newest first with pins on top. Tap one to read
+  it with its comments, like it, and comment. **+** writes a post.
+- **Forum:** the threads. Tap one to read it with its replies (nested),
+  reply to it or to a reply, and follow or unfollow. **+** starts a
+  thread.
+
+### How Cycle 13 was built (Dec 7)
+
+What changed from the design note while building it:
+
+- **An older website tab could delete a new Board or Forum.** The
+  website's page code from Cycle 12 only sent back the module kinds it
+  knew. A tab still open on that code, saving the page, left out a Board it
+  didn't know, which removed it. Now the website sends back every module
+  the server gave it, even kinds it doesn't know yet. Tabs opened before
+  this fix still have the old code until they're reloaded.
+- **Redraws no longer close an open thread.** On the website, the Forum
+  page now remembers which thread is open (and any form you have open)
+  when the page redraws for a live update. And when the server's answer
+  to your own action shows nothing new, there's no redraw at all.
+- **The Forum's "votes", reports, best answers, anonymous posts and
+  approval queue** are hidden on these groups, along with the Board's
+  photos, files, polls, RSVPs, sign-ups and "Show in members' Feeds". They
+  come next plan.
+- **Tapping a Board or Forum notification** opens the post or thread, on
+  the website and in the app (from the bell, or a push).
+
+Checked: 273 server tests (16 new), 114 iPhone app tests (6 new), and all
+147 browser checks, with two new ones: `web_board.py` (Maya posts and pins
+for a week; Leo is told, comments and likes; Maya's open Board shows his
+comment) and `web_forum.py` (Leo starts a thread; Maya follows it; Leo
+replies; Maya is told and her open thread shows the reply). The app's new
+screens weren't looked at in the Simulator.
+
+### Trying it (step 13.7)
+
+Version 0.13.0. It's on the Mac only for now. Open
+`http://afmstudio.local:8080`, and run the app from Xcode. If you have a
+tab open from before, reload it first.
+
+**On the website (as Maya):**
+
+1. Open 14 Juniper Lane. Click **Edit**, then **Edit this page**, and add
+   a **Board** and a **Forum**. Click **Done editing**.
+2. On the Board's card, click **+ Post**. Write "Rent is due Friday",
+   choose **Pin for 1 week**, and click **Post**.
+
+**On the phone (as Leo):**
+
+3. The bell says Maya posted. Tap it: the post opens.
+4. Like it, and write a comment. Maya's open Board shows the comment
+   with no reload.
+5. Back on the group's page, the Board and Forum have cards. Open the
+   Forum and start a thread with **+**.
+
+**On the website (as Maya):**
+
+6. Open the Forum, open Leo's thread, and click **Follow**.
+7. When Leo replies from the phone, Maya's bell says so, and her open
+   thread shows the reply.
+
+**Also worth trying:**
+
+- **Reply to a reply** on the phone (**Reply** under it): it shows
+  indented, on the phone and the website.
+- **@mentions:** write "@leo" in a post or comment. Leo hears about it
+  even if he muted the group.
+- **Forum settings** (website, admins): only admins start threads, or
+  tell everyone about new threads.
+- **Delete a reply someone answered:** it stays as "[deleted]".
 
 ## Cycle 14: Chat and messages
 

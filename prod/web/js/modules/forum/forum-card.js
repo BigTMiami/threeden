@@ -76,7 +76,7 @@ export function renderForumCard(container, context) {
     const settings = settingsOf(context.getData());
     replaceChildren(list, shown.length
       ? shown.map((thread) => h('article', { class: `forum-thread${thread.pinned ? ' forum-thread--pinned' : ''}${isUnseen(thread, me.id) || newReplyCount(thread, me.id) ? ' is-unread' : ''}` },
-          voteControls(thread, me.id, (direction) => update((data) => toggleVote(findThread(data, thread.id), me.id, direction)), { downvotes: settings.downvotes }),
+          voteControls(thread, me.id, (direction) => update((data) => toggleVote(findThread(data, thread.id), me.id, direction)), { downvotes: settings.downvotes, hidden: context.onServer }),
           h('div', { class: 'forum-thread__main' },
             h('button', { type: 'button', class: 'forum-thread__title', onClick: () => context.openFullPage(thread.id) }, thread.title),
             h('div', { class: 'forum-thread__meta' },
@@ -139,7 +139,7 @@ export function renderForumCard(container, context) {
       },
     },
       titleInput, bodyInput, media.slot, error,
-      h('div', { class: 'form-row form-row--end' }, media.button, anonymousLabel, newTagSelect, audienceChipForModule(context.moduleId), h('button', { type: 'submit', class: 'button button--primary button--small' }, 'Post'))),
+      h('div', { class: 'form-row form-row--end' }, context.onServer ? null : media.button, anonymousLabel, newTagSelect, audienceChipForModule(context.moduleId), h('button', { type: 'submit', class: 'button button--primary button--small' }, 'Post'))),
   );
   titleInput.addEventListener('input', () => { error.textContent = ''; });
 

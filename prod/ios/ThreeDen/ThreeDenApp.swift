@@ -191,6 +191,9 @@ extension MainTabs {
         case .space(let space):
             NotificationCenter.default.post(name: .liveSpaceChanged, object: space)
             reloadSoon()
+        case .board(let space, let module):
+            NotificationCenter.default.post(name: .liveBoardChanged, object: module)
+            NotificationCenter.default.post(name: .liveBoardSpaceChanged, object: space)
         case .page(let space):
             // The group's screen is its page: it reloads.
             NotificationCenter.default.post(name: .liveSpaceChanged, object: space)

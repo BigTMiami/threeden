@@ -66,10 +66,12 @@ final class Push {
     /// A push was tapped: mark it read, and open what it's about.
     func open(
         id: String?, eventID: String?, spaceID: String?, kind: String?,
-        taskID: String? = nil, taskListID: String? = nil
+        taskID: String? = nil, taskListID: String? = nil,
+        moduleID: String? = nil, postID: String? = nil, threadID: String? = nil
     ) async {
         tapped = NotificationTarget(
-            eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID)
+            eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID,
+            moduleID: moduleID, postID: postID, threadID: threadID)
         guard let id else { return }
         guard let api else {
             toMarkRead = id  // not signed in yet: signedIn() does it
@@ -101,11 +103,16 @@ final class Push {
 extension NotificationTarget {
     /// From a push's fields: an event, a task, or (someone asking to join)
     /// the group's members. Other pushes just open the app.
-    init?(eventID: String?, spaceID: String?, kind: String?, taskID: String? = nil, taskListID: String? = nil) {
+    init?(
+        eventID: String?, spaceID: String?, kind: String?, taskID: String? = nil, taskListID: String? = nil,
+        moduleID: String? = nil, postID: String? = nil, threadID: String? = nil
+    ) {
         if let eventID {
             self = .event(eventID)
         } else if let taskID, let taskListID {
             self = .task(TaskPlace(taskID: taskID, listID: taskListID, spaceID: spaceID))
+        } else if let moduleID, let spaceID {
+            self = .board(BoardPlace(spaceID: spaceID, moduleID: moduleID, postID: postID, threadID: threadID))
         } else if kind == "join_requested", let spaceID {
             self = .members(spaceID)
         } else {
@@ -152,6 +159,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let taskID = info["task_id"] as? String
         let taskListID = info["task_list_id"] as? String
         await Push.shared.open(
-            id: id, eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID)
+            id: id, eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID,
+            moduleID: info["module_id"] as? String, postID: info["post_id"] as? String,
+            threadID: info["thread_id"] as? String)
     }
 }

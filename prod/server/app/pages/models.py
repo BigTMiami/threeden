@@ -27,9 +27,9 @@ from app.accounts.models import Account
 from app.core.db import Base
 
 HOME = "home"
-# The module types the server keeps this cycle. Board, Forum, Chat and Files
-# join in Cycles 13–15.
-TYPES = ("upnext", "events", "calendar", "todo", "note")
+# The module types the server keeps. Board ("announcements") and Forum came in
+# Cycle 13; Chat and Files join in Cycles 14–15.
+TYPES = ("upnext", "events", "calendar", "todo", "note", "announcements", "forum")
 
 
 class Page(Base):
@@ -82,6 +82,10 @@ class PageModule(Base):
     # Deleting the list (for everyone) takes its module with it.
     list_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("task_lists.id", ondelete="CASCADE")
+    )
+    # A Forum's settings (app/forum/schemas.py, ForumSettings); {} for the rest.
+    settings: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=sql("'{}'::jsonb")
     )
     # A Document's words: cleaned HTML (clean.py), with a version of their own.
     doc_title: Mapped[str] = mapped_column(String(200), default="")

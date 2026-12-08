@@ -28,6 +28,7 @@ import { api, ApiError } from './client.js';
 import { memberIdOf } from './sync.js';
 import { ask } from './events-api.js';
 import { listCreated, refreshTaskList } from './tasks-api.js';
+import { loadBoards } from './boards-api.js';
 import {
   changeState, getState, getCurrentUser, getCurrentSpace, getMember, getModule, getSpace,
   getSpaceOfModule, getRows, onModuleDataChange, subscribe, HOME_TAB_ID,
@@ -35,10 +36,10 @@ import {
 import { getModuleType } from '../modules/registry.js';
 import { showToast } from '../ui/toast.js';
 
-/** The module types the server keeps this cycle (Board, Forum, Chat and Files come later). */
-export const SERVER_TYPES = ['upnext', 'events', 'calendar', 'todo', 'note'];
+/** The module types the server keeps (the Board and Forum since Cycle 13; Chat and Files come later). */
+export const SERVER_TYPES = ['upnext', 'events', 'calendar', 'todo', 'note', 'announcements', 'forum'];
 /** What the module list offers on these pages: the Calendar is already there, and stays. */
-export const OFFERED_TYPES = ['upnext', 'events', 'todo', 'note'];
+export const OFFERED_TYPES = ['upnext', 'announcements', 'forum', 'events', 'todo', 'note'];
 
 const SAVE_DELAY_MS = 400;
 const DOCUMENT_DELAY_MS = 800;
@@ -54,6 +55,13 @@ const saving = new Map();
 
 /** Is a change to this page waiting to be sent, or being sent? (sync.js leaves the page alone meanwhile.) */
 export const pageBusy = (spaceId) => timers.has(spaceId) || saving.has(spaceId);
+
+/** Resolves once changes to this page are saved (a new Board's first post waits for its Board). */
+export async function whenPageSaved(spaceId) {
+  for (let tries = 0; pageBusy(spaceId) && tries < 50; tries += 1) {
+    await (saving.get(spaceId) ?? new Promise((resolve) => setTimeout(resolve, 200)));
+  }
+}
 
 // ─── The server's page into local data ──────────────────────────────────────
 
@@ -124,8 +132,10 @@ function pageOf(copy) {
       ? { kind: 'preset', preset: cover.preset ?? '', height: cover.height === 'tall' ? 'tall' : 'short' }
       : NO_COVER,
     modules: copy.modules
+      // Every module the server sent is sent back, even a kind this code doesn't
+      // know yet (a newer website or app added it), so saving never drops it.
       // A Tasks module whose list isn't made yet, or couldn't be, isn't sent.
-      .filter((m) => SERVER_TYPES.includes(m.type) && (m.type !== 'todo' || m.serverList))
+      .filter((m) => m.type !== 'todo' || m.serverList)
       .map((m) => ({
         id: m.id, type: m.type, title: m.title ?? '', span: m.span, rows: m.rows ?? getRows(m),
         tab: m.tabId ?? HOME_TAB_ID, list_id: m.type === 'todo' ? m.serverList : null,
@@ -229,11 +239,13 @@ async function sendPage(spaceId) {
 /** Show the server's page, and fill new modules. */
 function showPage(spaceId, page) {
   const newLists = page.modules.filter((m) => m.list_id && !getModule(m.id)).map((m) => m.list_id);
+  const newBoards = page.modules.filter((m) => (m.type === 'announcements' || m.type === 'forum') && !getModule(m.id)).map((m) => m.id);
   changeState((state) => {
     const copy = getSpace(spaceId);
     if (copy) applyPage(state, copy, page);
   }, 'space', 'layout');
   if (newLists.length) refreshTaskList(newLists[0], spaceId).catch(() => {});
+  if (newBoards.length) loadBoards(spaceId, newBoards).catch(() => {});
 }
 
 // ─── A Document's words ─────────────────────────────────────────────────────

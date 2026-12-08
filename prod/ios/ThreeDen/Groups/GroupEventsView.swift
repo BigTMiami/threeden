@@ -68,6 +68,10 @@ struct GroupEventsScreen: View {
                 } else {
                     ContentUnavailableView("This list is gone", systemImage: "checklist")
                 }
+            case .board(let id):
+                BoardScreen(spaceID: model.space.id, moduleID: id, meID: meID, api: api, onError: onError)
+            case .forum(let id):
+                ForumScreen(spaceID: model.space.id, moduleID: id, api: api, onError: onError)
             case .document(let id):
                 if let module = page.module(id) {
                     DocumentScreen(module: module)
@@ -89,6 +93,10 @@ struct GroupEventsScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .liveSpaceChanged)) { note in
             // This group, its page, or one of its events changed just now (a live update).
             if note.object as? String == model.space.id { Task { await load() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .liveBoardSpaceChanged)) { note in
+            // A Board or Forum on this page changed: its card.
+            if note.object as? String == model.space.id { Task { await page.load() } }
         }
         .onReceive(NotificationCenter.default.publisher(for: .liveTasksChanged)) { note in
             if note.object as? String == model.space.id { Task { await page.load() } }
@@ -117,7 +125,8 @@ struct GroupEventsScreen: View {
             }
             ForEach(page.modules, id: \.id) { module in
                 Section {
-                    PageCard(module: module, events: model.events, list: page.list(module.listId))
+                    PageCard(module: module, events: model.events, list: page.list(module.listId),
+                             board: page.boards[module.id], forum: page.forums[module.id])
                 }
             }
         }

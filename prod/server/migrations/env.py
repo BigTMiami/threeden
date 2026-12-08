@@ -8,7 +8,9 @@ from sqlalchemy import create_engine
 # Importing the models registers their tables with Base.metadata.
 import app.accounts.models  # noqa: F401
 import app.auth.models  # noqa: F401
+import app.board.models  # noqa: F401
 import app.events.models  # noqa: F401
+import app.forum.models  # noqa: F401
 import app.hello.models  # noqa: F401
 import app.notifications.models  # noqa: F401
 import app.pages.models  # noqa: F401

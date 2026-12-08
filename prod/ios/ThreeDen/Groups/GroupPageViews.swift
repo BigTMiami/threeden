@@ -7,6 +7,8 @@ enum GroupRoute: Hashable {
     case events
     case taskList(String)
     case document(String)
+    case board(String)
+    case forum(String)
 }
 
 /// One module of a group's page, as a card:
@@ -18,6 +20,8 @@ struct PageCard: View {
     let module: PageModule
     let events: [Event]
     let list: TaskList?
+    var board: Board?
+    var forum: Forum?
 
     var body: some View {
         switch module._type {
@@ -44,6 +48,14 @@ struct PageCard: View {
         case .todo:
             NavigationLink(value: GroupRoute.taskList(module.listId ?? "")) {
                 card { Text(GroupPageModel.doneText(list)).foregroundStyle(.secondary) }
+            }
+        case .announcements:
+            NavigationLink(value: GroupRoute.board(module.id)) {
+                card { summary(BoardModel.cardLines(board), empty: "No posts yet") }
+            }
+        case .forum:
+            NavigationLink(value: GroupRoute.forum(module.id)) {
+                card { summary(ForumModel.cardLines(forum), empty: "No threads yet") }
             }
         case .note:
             NavigationLink(value: GroupRoute.document(module.id)) {
@@ -72,6 +84,18 @@ struct PageCard: View {
     private var title: String {
         if module._type == .note, let named = module.document?.title, !named.isEmpty { return named }
         return module.title
+    }
+
+    /// A Board's or Forum's first line, and its detail ("Maya · 2 unread").
+    @ViewBuilder
+    private func summary(_ lines: (String, String), empty: String) -> some View {
+        Text(lines.0.isEmpty ? empty : lines.0)
+            .font(lines.0.isEmpty ? .body : .headline)
+            .foregroundStyle(lines.0.isEmpty ? .secondary : .primary)
+            .lineLimit(2)
+        if !lines.1.isEmpty {
+            Text(lines.1).font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 
     private func eventLine(_ event: Event) -> some View {

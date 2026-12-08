@@ -112,6 +112,12 @@ def payload(notification: Notification, badge: int) -> dict:
             else {}
         ),
         **({"space_id": str(notification.space_id)} if notification.space_id else {}),
+        # A Board post or Forum thread (Cycle 13).
+        **{
+            key: notification.data[key]
+            for key in ("module_id", "post_id", "thread_id")
+            if notification.data.get(key)
+        },
     }
 
 

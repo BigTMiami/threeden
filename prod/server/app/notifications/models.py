@@ -33,6 +33,12 @@ KINDS = (
     "task_assigned",  # someone asked you to do a task
     "task_declined",  # someone said no to a task you asked them to do (bell only)
     "task_due",  # Remind me: a task of yours is due
+    "board_post",  # a new post on a group's Board (bell only)
+    "board_comment",  # a comment on your Board post
+    "board_also_commented",  # another comment on a post you commented on (bell only)
+    "forum_thread",  # a new Forum thread, when the Forum tells everyone (bell only)
+    "forum_reply",  # a reply in a thread you follow (bell only)
+    "mentioned",  # someone @mentioned you in a post, comment, thread or reply
 )
 
 

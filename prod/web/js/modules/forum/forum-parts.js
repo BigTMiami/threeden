@@ -13,7 +13,9 @@ import { scoreOf } from './forum-data.js';
  * The ▲ score ▼ column. `onVote(direction)` gets +1 or -1; null = read-only.
  * With `downvotes: false` (a forum setting) there's only ▲.
  */
-export function voteControls(item, myId, onVote, { downvotes = true } = {}) {
+export function voteControls(item, myId, onVote, { downvotes = true, hidden = false } = {}) {
+  // A Forum on a group the 3den server keeps: votes come later (Cycle 13).
+  if (hidden) return null;
   const myVote = item.votes?.[myId] ?? 0;
   const button = (direction, iconName, label) => h('button', {
     type: 'button',

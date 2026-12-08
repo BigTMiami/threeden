@@ -78,10 +78,11 @@ export function boardComposer({ context, me, canPin, withAsks = false, onPosted 
     bodyInput,
     error,
     h('div', { class: 'board-composer__row' },
-      h('span', { class: 'form-row' }, add.button, withAsks && !isSolo ? asks.rsvpButton : null, !isSolo ? asks.signupButton : null),
+      // On a group the 3den server keeps, photos, files, polls, RSVPs and sign-ups come later.
+      context.onServer ? h('span') : h('span', { class: 'form-row' }, add.button, withAsks && !isSolo ? asks.rsvpButton : null, !isSolo ? asks.signupButton : null),
       h('span', { class: 'form-row' },
         pinSelect,
-        isSolo || context.isVisitor ? null : h('label', { class: 'page-control board-composer__feed', title: 'Members see it in their Feeds too' }, toFeed, h('span', {}, 'Show in members’ Feeds')),
+        isSolo || context.isVisitor || context.onServer ? null : h('label', { class: 'page-control board-composer__feed', title: 'Members see it in their Feeds too' }, toFeed, h('span', {}, 'Show in members’ Feeds')),
         h('button', { type: 'submit', class: 'button button--primary button--small' }, 'Post'))));
 
   function reset() {

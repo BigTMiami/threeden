@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 from app import health
 from app.accounts import routes as me
 from app.auth import routes as auth
+from app.board import routes as board
 from app.core import ratelimit
 from app.core.openapi import simplify_optionals
 from app.core.origin import OriginCheckMiddleware
@@ -17,6 +18,7 @@ from app.core.settings import get_settings
 from app.core.version import VERSION
 from app.events import home
 from app.events import routes as events
+from app.forum import routes as forum
 from app.hello import routes as hello
 from app.live import changes  # noqa: F401  (watches every session's changes)
 from app.live import routes as live
@@ -86,5 +88,7 @@ app.include_router(events.in_spaces)
 app.include_router(home.router)
 app.include_router(tasks.router)
 app.include_router(pages.router)
+app.include_router(board.router)
+app.include_router(forum.router)
 app.include_router(notifications.router)
 app.include_router(live.router)

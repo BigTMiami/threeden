@@ -12,12 +12,13 @@ Rules (the design note in docs/dev_plan_notifications.md):
   person's settings allow it. The rest wait in the bell.
 """
 
+import re
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy import text as sql
 from sqlalchemy.orm import Session
 
@@ -259,6 +260,142 @@ def task_due(db: Session, task: Task, account_id: uuid.UUID, lead: str) -> None:
         actor=None,
         task=task,
         text=f"Reminder: {quoted(task.text)} is due {when_due}{_where(task)}",
+    )
+
+
+# ─── Board and Forum (Cycle 13) ──────────────────────────────────────────────
+
+MENTION = re.compile(r"(?<![\w@])@([a-z0-9_.]{3,20})", re.I)
+
+
+def _members(db: Session, space_id: uuid.UUID, *, unmuted: bool = False) -> set[uuid.UUID]:
+    query = select(Membership.account_id).where(Membership.space_id == space_id)
+    if unmuted:
+        query = query.where(Membership.muted.is_(False))
+    return set(db.scalars(query))
+
+
+def _mentioned(db: Session, space_id: uuid.UUID, text: str) -> set[uuid.UUID]:
+    """The group's members named with @username in the text."""
+    names = {name.lower() for name in MENTION.findall(text)}
+    if not names:
+        return set()
+    return set(
+        db.scalars(
+            select(Account.id)
+            .join(Membership, Membership.account_id == Account.id)
+            .where(Membership.space_id == space_id, func.lower(Account.username).in_(names))
+        )
+    )
+
+
+def _name(title: str, body: str) -> str:
+    """What to call a post or thread in a sentence: its title, else its first words."""
+    text = " ".join((title or body).split())
+    return quoted(text if len(text) <= 50 else f"{text[:49]}…")
+
+
+def mentions(
+    db: Session, space: Space, text: str, actor: Account, where: str, data: dict[str, Any]
+) -> set[uuid.UUID]:
+    """Tell the people @mentioned. Returns who, so they aren't told twice."""
+    people = _mentioned(db, space.id, text) - {actor.id}
+    _make(
+        db,
+        set(people),
+        kind="mentioned",
+        actor=actor,
+        space=space,
+        data=data,
+        text=f"{actor.name} mentioned you in {where} ({space.name})",
+    )
+    return people
+
+
+def board_posted(db: Session, post: Any, space: Space, actor: Account) -> None:
+    """A new Board post: the group, except anyone who muted it (bell only).
+    Anyone @mentioned hears that instead."""
+    name = _name(post.title, post.body)
+    data = {"module_id": post.module_id, "post_id": str(post.id)}
+    told = mentions(db, space, f"{post.title} {post.body}", actor, name, data)
+    _make(
+        db,
+        _members(db, space.id, unmuted=True) - told,
+        kind="board_post",
+        actor=actor,
+        space=space,
+        data=data,
+        text=f"{actor.name} posted {name} on the Board in {space.name}",
+        needs_you=False,
+    )
+
+
+def board_commented(db: Session, post: Any, comment: Any, space: Space, actor: Account) -> None:
+    """A comment: the post's author (needs you), then earlier commenters
+    ("also commented", bell only). Anyone @mentioned hears that instead."""
+    name = _name(post.title, post.body)
+    data = {"module_id": post.module_id, "post_id": str(post.id)}
+    told = mentions(db, space, comment.body, actor, f"a comment on {name}", data)
+    members = _members(db, space.id)
+    author = {post.author_id} & members - told
+    _make(
+        db,
+        set(author),
+        kind="board_comment",
+        actor=actor,
+        space=space,
+        data=data,
+        text=f"{actor.name} commented on your post {name}",
+    )
+    earlier = {c.author_id for c in post.comments if c.id != comment.id} & members
+    _make(
+        db,
+        earlier - told - author,
+        kind="board_also_commented",
+        actor=actor,
+        space=space,
+        data=data,
+        text=f"{actor.name} also commented on {name}",
+        needs_you=False,
+    )
+
+
+def forum_thread_started(
+    db: Session, thread: Any, space: Space, actor: Account, everyone: bool
+) -> None:
+    """A new thread: anyone @mentioned; the group too, if the Forum says so."""
+    name = _name(thread.title, thread.body)
+    data = {"module_id": thread.module_id, "thread_id": str(thread.id)}
+    told = mentions(db, space, f"{thread.title} {thread.body}", actor, name, data)
+    if everyone:
+        _make(
+            db,
+            _members(db, space.id, unmuted=True) - told,
+            kind="forum_thread",
+            actor=actor,
+            space=space,
+            data=data,
+            text=f"{actor.name} started {name} in the Forum in {space.name}",
+            needs_you=False,
+        )
+
+
+def forum_replied(
+    db: Session, thread: Any, reply: Any, followers: set[uuid.UUID], space: Space, actor: Account
+) -> None:
+    """A reply: the thread's followers (bell only). Anyone @mentioned hears that instead."""
+    name = _name(thread.title, thread.body)
+    data = {"module_id": thread.module_id, "thread_id": str(thread.id)}
+    told = mentions(db, space, reply.body, actor, f"a reply in {name}", data)
+    _make(
+        db,
+        followers & _members(db, space.id) - told,
+        kind="forum_reply",
+        actor=actor,
+        space=space,
+        data=data,
+        text=f"{actor.name} replied in {name}",
+        needs_you=False,
     )
 
 

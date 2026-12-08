@@ -11,6 +11,9 @@ final class GroupPageModel {
     /// shows the events list, as before).
     private(set) var page: GroupPage?
     private(set) var lists: [TaskList] = []
+    /// Each Board and Forum on the page, by module id, for their cards (Cycle 13).
+    private(set) var boards: [String: Board] = [:]
+    private(set) var forums: [String: Forum] = [:]
     /// The tab being shown.
     var tabID = "home"
 
@@ -27,6 +30,16 @@ final class GroupPageModel {
         if page?.modules.contains(where: { $0._type == .todo }) == true,
            let lists = try? await api.taskLists(in: spaceID) {
             self.lists = lists
+        }
+        for module in page?.modules ?? [] {
+            switch module._type {
+            case .announcements:
+                if let board = try? await api.board(in: spaceID, module: module.id) { boards[module.id] = board }
+            case .forum:
+                if let forum = try? await api.forum(in: spaceID, module: module.id) { forums[module.id] = forum }
+            default:
+                break
+            }
         }
     }
 
