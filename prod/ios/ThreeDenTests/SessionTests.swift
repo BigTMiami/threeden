@@ -274,6 +274,14 @@ struct SessionTests {
         #expect(AccountRules.usernameProblem("Rosa") != nil)
         #expect(AccountRules.passwordProblem("1234567") != nil)
         #expect(AccountRules.passwordProblem("12345678") == nil)
+        #expect(AccountRules.emailProblem("maya@example.com") == nil)
+        #expect(AccountRules.emailProblem("hunter2hunter2") != nil)
+        // A password typed in the Email box: the message names the box.
+        #expect(AccountRules.signUpProblem(username: "maya", email: "hunter2hunter2", password: "hunter2hunter2")
+                == "Email: That doesn’t look like an email address.")
+        #expect(AccountRules.signUpProblem(username: "maya@example.com", email: "maya@example.com",
+                                           password: "hunter2hunter2")?.hasPrefix("Username: ") == true)
+        #expect(AccountRules.signUpProblem(username: "maya", email: "maya@example.com", password: "12345678") == nil)
     }
 }
 

@@ -104,4 +104,19 @@ enum AccountRules {
     static func passwordProblem(_ password: String) -> String? {
         password.count < minPasswordLength ? "Use at least \(minPasswordLength) characters." : nil
     }
+
+    static func emailProblem(_ email: String) -> String? {
+        let ok = email.count <= 254 && email.wholeMatch(of: /[^\s@]+@[^\s@]+\.[^\s@]+/) != nil
+        return ok ? nil : "That doesn’t look like an email address."
+    }
+
+    /// The first problem in a new account's details, starting with the box
+    /// it's about ("Email: That doesn’t look like an email address."), so
+    /// it's clear which box to fix even once the boxes are filled in.
+    static func signUpProblem(username: String, email: String, password: String) -> String? {
+        if let problem = usernameProblem(username) { return "Username: \(problem)" }
+        if let problem = emailProblem(email) { return "Email: \(problem)" }
+        if let problem = passwordProblem(password) { return "Password: \(problem)" }
+        return nil
+    }
 }

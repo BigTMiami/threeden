@@ -169,27 +169,50 @@ struct AuthView: View {
         }
     }
 
+    /// Each box keeps its name above it, so it's still clear which is which
+    /// once it's filled in (a grey hint goes away as soon as you type).
     private var signUpFields: some View {
         Section {
-            TextField("Your name", text: $name)
-                .textContentType(.name)
-            TextField("Username", text: $username)
-                .textContentType(.username)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            TextField("Email", text: $email)
-                .textContentType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.emailAddress)
-            SecureField("Password", text: $password)
-                .textContentType(.newPassword)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .onSubmit(send)
+            labeled("Your name") {
+                TextField("e.g. Maya Lopez", text: $name)
+                    .textContentType(.name)
+            }
+            labeled("Username") {
+                TextField("e.g. maya", text: $username)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            labeled("Email") {
+                TextField("you@example.com", text: $email)
+                    .textContentType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.emailAddress)
+            }
+            labeled("Password") {
+                SecureField("At least \(AccountRules.minPasswordLength) characters", text: $password)
+                    .textContentType(.newPassword)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onSubmit(send)
+            }
         } footer: {
-            Text("People will mention you as @username. Passwords need at least \(AccountRules.minPasswordLength) characters.")
+            Text("People will mention you as @username. Use 3–20 lowercase letters, numbers, dots, or underscores.")
         }
+    }
+
+    /// A box with its name over it.
+    private func labeled(_ label: String, @ViewBuilder _ field: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            field()
+                .accessibilityLabel(label)
+        }
+        .padding(.vertical, 2)
     }
 
     private var buttonTitle: String {
@@ -218,8 +241,10 @@ struct AuthView: View {
     /// Checked here first, so the obvious mistakes show without a round trip.
     private var localProblem: String? {
         guard mode == .signUp else { return nil }
-        return AccountRules.usernameProblem(username.trimmingCharacters(in: .whitespaces).lowercased())
-            ?? AccountRules.passwordProblem(password)
+        return AccountRules.signUpProblem(
+            username: username.trimmingCharacters(in: .whitespaces).lowercased(),
+            email: email.trimmingCharacters(in: .whitespaces),
+            password: password)
     }
 
     private func send() {
