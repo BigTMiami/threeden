@@ -28,8 +28,8 @@ from app.core.db import Base
 
 HOME = "home"
 # The module types the server keeps. Board ("announcements") and Forum came in
-# Cycle 13; Chat and Files join in Cycles 14–15.
-TYPES = ("upnext", "events", "calendar", "todo", "note", "announcements", "forum", "vault")
+# Cycle 13, Files ("vault") in Cycle 15, and Chat in Cycle 14.
+TYPES = ("upnext", "events", "calendar", "todo", "note", "announcements", "forum", "vault", "chat")
 
 
 class Page(Base):

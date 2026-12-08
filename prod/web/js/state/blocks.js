@@ -39,9 +39,18 @@ function setIn(listName, meId, otherId, on) {
 
 export function setMuted(meId, otherId, on) { setIn('muted', meId, otherId, on); }
 
+/**
+ * Signed in to the 3den server (Cycle 14), blocks are the server's too:
+ * js/api/messages-api.js connects this, and it's told each change.
+ * @type {null | ((otherId: string, on: boolean) => void)}
+ */
+let server = null;
+export function connectBlocksServer(handler) { server = handler; }
+
 export function setBlocked(meId, otherId, on) {
   setIn('blocked', meId, otherId, on);
   if (on) { try { removeFriendship(meId, otherId); } catch { /* weren't friends */ } }
+  server?.(otherId, on);
 }
 
 export const blockedBy = (meId) => getMember(meId)?.blocked ?? [];

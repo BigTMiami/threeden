@@ -9,6 +9,8 @@
  *   {"t":"space","space":…}             your groups again (syncFromServer)
  *   {"t":"bell"}                        the bell's count (and its list, if open)
  *   {"t":"tasks","list":…,"space":…}    that list again (refreshTaskList, Cycle 11)
+ *   {"t":"chat","conversation":…}       that conversation and the list again (Cycle 14)
+ *   {"t":"chats"}                       the list again: you blocked or unblocked someone
  *   {"t":"bye"}, closed with 4401       signed out (here, or from another device)
  *
  * While you're editing an event, its updates wait until you save or cancel
@@ -31,6 +33,7 @@ import { refreshTaskList } from './tasks-api.js';
 import { refreshPage } from './page-api.js';
 import { refreshBoard } from './boards-api.js';
 import { refreshFiles } from './files-api.js';
+import { refreshConversation, refreshAllConversations } from './messages-api.js';
 
 const RETRY_AFTER_MS = [1000, 2000, 5000, 10_000, 30_000];
 const SIGNED_OUT = 4401;
@@ -133,6 +136,12 @@ function handle(data) {
       break;
     case 'files':
       refreshFiles(data.space, data.module).catch(() => {});
+      break;
+    case 'chat':
+      refreshConversation(data.conversation).catch(() => {});
+      break;
+    case 'chats':
+      refreshAllConversations();
       break;
     case 'bye': {
       // Signed out (here, or from another device). The close (4401) follows.

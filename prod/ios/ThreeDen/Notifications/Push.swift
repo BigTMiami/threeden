@@ -20,6 +20,8 @@ final class Push {
 
     /// What a tapped push leads to, until Home opens it.
     var tapped: NotificationTarget?
+    /// A tapped message push's conversation, until the Messages tab opens it (Cycle 14).
+    var tappedConversation: String?
     /// Goes up when a push arrives while the app is open, so the bell's
     /// number can be checked again.
     private(set) var arrivals = 0
@@ -67,11 +69,15 @@ final class Push {
     func open(
         id: String?, eventID: String?, spaceID: String?, kind: String?,
         taskID: String? = nil, taskListID: String? = nil,
-        moduleID: String? = nil, postID: String? = nil, threadID: String? = nil
+        moduleID: String? = nil, postID: String? = nil, threadID: String? = nil, conversationID: String? = nil
     ) async {
-        tapped = NotificationTarget(
-            eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID,
-            moduleID: moduleID, postID: postID, threadID: threadID)
+        if let conversation = Self.conversation(kind: kind, conversationID: conversationID) {
+            tappedConversation = conversation
+        } else {
+            tapped = NotificationTarget(
+                eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID,
+                moduleID: moduleID, postID: postID, threadID: threadID)
+        }
         guard let id else { return }
         guard let api else {
             toMarkRead = id  // not signed in yet: signedIn() does it
@@ -79,6 +85,11 @@ final class Push {
         }
         _ = try? await api.markRead([id])
         arrivals += 1
+    }
+
+    /// A message push (Cycle 14) opens its conversation, in the Messages tab.
+    nonisolated static func conversation(kind: String?, conversationID: String?) -> String? {
+        kind == "message" ? conversationID : nil
     }
 
     /// Which of Apple's servers this phone's token is for. Apps run from
@@ -161,6 +172,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         await Push.shared.open(
             id: id, eventID: eventID, spaceID: spaceID, kind: kind, taskID: taskID, taskListID: taskListID,
             moduleID: info["module_id"] as? String, postID: info["post_id"] as? String,
-            threadID: info["thread_id"] as? String)
+            threadID: info["thread_id"] as? String, conversationID: info["conversation_id"] as? String)
     }
 }

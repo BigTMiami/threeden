@@ -30,6 +30,7 @@ import { ask } from './events-api.js';
 import { listCreated, refreshTaskList } from './tasks-api.js';
 import { loadBoards } from './boards-api.js';
 import { loadFiles, openUrl } from './files-api.js';
+import { loadChats } from './messages-api.js';
 import {
   changeState, getState, getCurrentUser, getCurrentSpace, getMember, getModule, getSpace,
   getSpaceOfModule, getRows, onModuleDataChange, subscribe, HOME_TAB_ID,
@@ -37,10 +38,10 @@ import {
 import { getModuleType } from '../modules/registry.js';
 import { showToast } from '../ui/toast.js';
 
-/** The module types the server keeps (the Board and Forum since Cycle 13; Chat and Files come later). */
-export const SERVER_TYPES = ['upnext', 'events', 'calendar', 'todo', 'note', 'announcements', 'forum', 'vault'];
+/** The module types the server keeps (the Board and Forum since Cycle 13, Files since 15, Chat since 14). */
+export const SERVER_TYPES = ['upnext', 'events', 'calendar', 'todo', 'note', 'announcements', 'forum', 'vault', 'chat'];
 /** What the module list offers on these pages: the Calendar is already there, and stays. */
-export const OFFERED_TYPES = ['upnext', 'announcements', 'forum', 'events', 'todo', 'note', 'vault'];
+export const OFFERED_TYPES = ['upnext', 'announcements', 'forum', 'chat', 'events', 'todo', 'note', 'vault'];
 
 const SAVE_DELAY_MS = 400;
 const DOCUMENT_DELAY_MS = 800;
@@ -254,6 +255,7 @@ function showPage(spaceId, page) {
   const newLists = page.modules.filter((m) => m.list_id && !getModule(m.id)).map((m) => m.list_id);
   const newBoards = page.modules.filter((m) => (m.type === 'announcements' || m.type === 'forum') && !getModule(m.id)).map((m) => m.id);
   const newFiles = page.modules.filter((m) => m.type === 'vault' && !getModule(m.id)).map((m) => m.id);
+  const newChats = page.modules.filter((m) => m.type === 'chat' && !getModule(m.id)).map((m) => m.id);
   changeState((state) => {
     const copy = getSpace(spaceId);
     if (copy) applyPage(state, copy, page);
@@ -261,6 +263,7 @@ function showPage(spaceId, page) {
   if (newLists.length) refreshTaskList(newLists[0], spaceId).catch(() => {});
   if (newBoards.length) loadBoards(spaceId, newBoards).catch(() => {});
   if (newFiles.length) loadFiles(spaceId, newFiles).catch(() => {});
+  if (newChats.length) loadChats(spaceId, newChats).catch(() => {});
 }
 
 // ─── A Document's words ─────────────────────────────────────────────────────

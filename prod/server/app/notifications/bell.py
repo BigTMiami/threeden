@@ -71,8 +71,14 @@ def group(rows: list[Notification]) -> list[Line]:
     return lines
 
 
+# Message pushes (Cycle 14) aren't in the bell: Messages has its own counts.
+NOT_IN_BELL = ("message",)
+
+
 def _rows(account_id: uuid.UUID, *, until: datetime | None, since: datetime | None):
-    query = select(Notification).where(Notification.account_id == account_id)
+    query = select(Notification).where(
+        Notification.account_id == account_id, Notification.kind.not_in(NOT_IN_BELL)
+    )
     if until is not None:
         query = query.where(Notification.created_at <= until)
     if since is not None:
@@ -105,7 +111,9 @@ def unread_count(db: Session, account_id: uuid.UUID) -> int:
     """The number of unread lines: for the bell's dot and the app's badge."""
     oldest_unread = db.scalar(
         select(func.min(Notification.created_at)).where(
-            Notification.account_id == account_id, Notification.read_at.is_(None)
+            Notification.account_id == account_id,
+            Notification.read_at.is_(None),
+            Notification.kind.not_in(NOT_IN_BELL),
         )
     )
     if oldest_unread is None:

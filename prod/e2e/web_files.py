@@ -158,11 +158,16 @@ with sync_playwright() as p:
         maya.click(f".vault-page__new button{VISIBLE}")
         menu = [b.strip() for b in maya.locator(f".vault__menu-label{VISIBLE}").all_inner_texts()]
         check("New offers only Upload files and Folder here", sorted(menu) == ["Folder", "Upload files"], str(menu))
-        maya.keyboard.press("Escape")
-        maya.locator("input[type=file]").first.set_input_files(
+        # Upload files opens the file picker; the check hands it the two files.
+        # (Another Files module on the page has its own picker, so picking
+        # "the first file input" could pick that one.)
+        photo_bytes = a_photo(maya)
+        with maya.expect_file_chooser() as chooser:
+            maya.click(f".vault__menu-label:has-text('Upload files'){VISIBLE}")
+        chooser.value.set_files(
             [
                 {"name": LEASE, "mimeType": "application/pdf", "buffer": A_PDF},
-                {"name": PHOTO, "mimeType": "image/jpeg", "buffer": a_photo(maya)},
+                {"name": PHOTO, "mimeType": "image/jpeg", "buffer": photo_bytes},
             ]
         )
         lease = wait_for(lambda: on_server(LEASE))

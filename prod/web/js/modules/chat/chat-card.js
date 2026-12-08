@@ -15,6 +15,10 @@
  *   └────────────────┘└──────────────────────────────────────────────┘
  *   (on a phone, the channel list is a row of chips above the chat)
  *
+ * On a group the 3den server keeps (Cycle 14), the chat is the server's:
+ * js/api/messages-api.js loads it and puts its id in the module's data.
+ * There's only # general there for now (no new channels).
+ *
  * Each channel is a group chat with everyone in the group, also in
  * Messages (chat-data.js). Admins and the owner add channels, and rename or
  * delete them (not # general). The card remembers which channel is open,
@@ -25,11 +29,13 @@ import { h, replaceChildren, makeId } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
 import { showToast } from '../../ui/toast.js';
 import { moreMenu } from '../../ui/more-menu.js';
-import { getModule, getCurrentUser, subscribe } from '../../state/store.js';
+import { getModule, getCurrentUser, getSpace, subscribe } from '../../state/store.js';
 import { getConversation, createModuleConversation, renameConversation, deleteConversation } from '../../state/messages.js';
 import { createThreadView } from '../../messages/thread-view.js';
 import { messagesHref } from '../../messages/messages-page.js';
 import { channelsOf, cleanChannelName, channelUnread, canManageChannels, GENERAL } from './chat-data.js';
+import { loadChat } from '../../api/messages-api.js';
+import { isServerPage } from '../../api/page-api.js';
 
 // Which channel each chat has open, while the app is open (card and page share it).
 const openChannel = new Map();
@@ -51,9 +57,19 @@ function renderChat(container, context, { compact }) {
     return undefined;
   }
 
-  findOrCreateConversation(context);
+  const onServer = isServerPage(getSpace(context.spaceId));
+  if (onServer && !getConversation(context.getData()?.conversationId ?? '')) {
+    // The server's chat: load it, and draw again once it's here.
+    container.append(h('p', { class: 'module-empty' }, 'Loading the chat…'));
+    loadChat(context.spaceId, context.moduleId).catch(() => {
+      if (container.isConnected) replaceChildren(container, h('p', { class: 'module-empty' }, 'The chat didn’t load. Reload the page to try again.'));
+    });
+    return undefined;
+  }
+  if (!onServer) findOrCreateConversation(context);
   const me = getCurrentUser();
-  const canManage = () => !context.isVisitor && canManageChannels(context.spaceId, me?.id);
+  // New channels aren't on the server yet (next plan).
+  const canManage = () => !onServer && !context.isVisitor && canManageChannels(context.spaceId, me?.id);
   // The expanded page opens on the channel the card had open (or a notification's).
   const asked = compact ? null : context.takeFocusRequest?.();
   if (asked) openChannel.set(context.moduleId, asked);

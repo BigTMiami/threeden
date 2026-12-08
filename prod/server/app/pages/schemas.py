@@ -24,6 +24,7 @@ class ModuleType(StrEnum):
     announcements = "announcements"  # the Board (Cycle 13)
     forum = "forum"
     vault = "vault"  # Files (Cycle 15)
+    chat = "chat"  # a group's chat (Cycle 14)
 
 
 class CoverKind(StrEnum):

@@ -11,6 +11,7 @@ from app import health
 from app.accounts import routes as me
 from app.auth import routes as auth
 from app.board import routes as board
+from app.chat import routes as chat
 from app.core import ratelimit
 from app.core.openapi import simplify_optionals
 from app.core.origin import OriginCheckMiddleware
@@ -89,6 +90,7 @@ app.include_router(events.in_spaces)
 app.include_router(home.router)
 app.include_router(tasks.router)
 app.include_router(pages.router)
+app.include_router(chat.router)
 app.include_router(board.router)
 app.include_router(forum.router)
 app.include_router(files.router)

@@ -45,6 +45,7 @@ import { upNextStarter } from '../data/starters.js';
 import { applyPage, pageBusy } from './page-api.js';
 import { loadBoards } from './boards-api.js';
 import { loadFiles } from './files-api.js';
+import { loadChats, loadConversations, loadBlocks } from './messages-api.js';
 import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
 import { copyTaskLists, copyMyList, uploadWaitingTasks } from './tasks-api.js';
@@ -264,6 +265,10 @@ async function copyFromServer() {
   // Each group's Boards and Forums (Cycle 13).
   for (const { space } of groups) loadBoards(space.id).catch(() => {});
   for (const { space } of groups) loadFiles(space.id).catch(() => {});
+  // Messages and each group's Chat (Cycle 14).
+  for (const { space } of groups) loadChats(space.id).catch(() => {});
+  loadConversations().catch(() => {});
+  loadBlocks().catch(() => {});
 }
 
 const notThere = new Set(); // events the server said you can't see, so the page doesn't ask again
@@ -388,11 +393,13 @@ export function forgetServerData() {
   notThere.clear();
   groupNotThere.clear();
   const state = getState();
-  if (!state.spaces.some((s) => s.server) && !state.members.some((m) => m.serverPerson)) return;
+  if (!state.spaces.some((s) => s.server) && !state.members.some((m) => m.serverPerson)
+    && !(state.conversations ?? []).some((c) => c.server)) return;
   changeState((s) => {
     s.spaces = s.spaces.filter((space) => !space.server);
     s.members = s.members.filter((m) => !m.serverPerson);
-  }, 'account', 'space', 'layout');
+    s.conversations = (s.conversations ?? []).filter((c) => !c.server);
+  }, 'account', 'space', 'layout', 'messages');
 }
 
 // ─── Putting the server's copy back ─────────────────────────────────────────

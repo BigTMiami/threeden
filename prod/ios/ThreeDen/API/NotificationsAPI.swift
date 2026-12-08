@@ -6,6 +6,7 @@ typealias NotificationLine = Components.Schemas.NotificationOut
 typealias NotificationSettings = Components.Schemas.NotificationSettings
 typealias EmailChoice = Components.Schemas.NotificationSettings.EmailPayload
 typealias PushChoice = Components.Schemas.NotificationSettings.PushPayload
+typealias MessagesChoice = Components.Schemas.NotificationSettings.MessagesPayload
 
 extension EventsAPI {
     /// The bell's lines, newest first, 30 at a time. For more, pass the
@@ -32,15 +33,16 @@ extension EventsAPI {
         try await call { try await client.readNotificationSettings().ok.body.json }
     }
 
-    /// Change one or both settings. Returns all of them.
-    func saveNotificationSettings(email: EmailChoice? = nil, push: PushChoice? = nil) async throws(APIError)
-        -> NotificationSettings
-    {
+    /// Change some of the settings. Returns all of them.
+    func saveNotificationSettings(
+        email: EmailChoice? = nil, push: PushChoice? = nil, messages: MessagesChoice? = nil
+    ) async throws(APIError) -> NotificationSettings {
         try await call {
             try await client.updateNotificationSettings(
                 body: .json(.init(
                     email: email.flatMap { .init(rawValue: $0.rawValue) },
-                    push: push.flatMap { .init(rawValue: $0.rawValue) }))
+                    push: push.flatMap { .init(rawValue: $0.rawValue) },
+                    messages: messages.flatMap { .init(rawValue: $0.rawValue) }))
             ).ok.body.json
         }
     }

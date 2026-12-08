@@ -124,14 +124,15 @@ final class NotificationSettingsModel {
     }
 
     /// Shown at once; put back if the server says no.
-    func set(email: EmailChoice? = nil, push: PushChoice? = nil) async {
+    func set(email: EmailChoice? = nil, push: PushChoice? = nil, messages: MessagesChoice? = nil) async {
         let before = settings
         if let email { settings?.email = email }
         if let push { settings?.push = push }
+        if let messages { settings?.messages = messages }
         saving = true
         defer { saving = false }
         do {
-            settings = try await api.saveNotificationSettings(email: email, push: push)
+            settings = try await api.saveNotificationSettings(email: email, push: push, messages: messages)
             error = nil
         } catch {
             settings = before

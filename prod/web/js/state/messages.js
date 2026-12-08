@@ -32,6 +32,10 @@
  *   for everyone once that passes (purgeExpiredMessages, run every 30 s).
  *   Turning it on or off leaves a notice in the chat: { system: true, body }.
  *
+ * On the 3den server (Cycle 14), conversations are the server's: they
+ * have `server: true`, and each change here is also sent there, through
+ * the hooks js/api/messages-api.js connects (connectMessagesServer).
+ *
  * A group's Chat module and its conversation in Messages are the same
  * thing: the module only stores the conversation's id (see
  * js/modules/chat/), so a message sent in either place shows in both.
@@ -59,6 +63,22 @@ export const DISAPPEAR_OPTIONS = [
 ];
 
 export const disappearLabel = (ms) => DISAPPEAR_OPTIONS.find((o) => o.ms === ms)?.label ?? 'Off';
+
+// ─── The 3den server ─────────────────────────────────────────────────────────
+
+/**
+ * What messages-api.js does with a change to a server conversation. Each
+ * is called after the change is made here.
+ * @type {null | { newId: () => string, sent: Function, edited: Function, deleted: Function,
+ *   reacted: Function, read: Function, renamed: Function, left: Function }}
+ */
+let server = null;
+
+/** @param {typeof server} handlers */
+export function connectMessagesServer(handlers) { server = handlers; }
+
+/** Is this one of the server's conversations (and is the server connected)? */
+const onServer = (conversationId) => Boolean(server && getConversation(conversationId)?.server);
 
 // ─── Reading ─────────────────────────────────────────────────────────────────
 
@@ -88,7 +108,8 @@ export function getConversationsFor(memberId) {
 }
 
 export function lastMessage(conversation) {
-  return conversation.messages[conversation.messages.length - 1] ?? null;
+  // A server conversation not opened yet has only its newest message.
+  return conversation.messages[conversation.messages.length - 1] ?? conversation.serverLast ?? null;
 }
 
 /** A message as one line of text, for lists: its text, or what it carries ("📷 Photo"). */
@@ -127,6 +148,7 @@ export function conversationTitle(conversation, memberId) {
 
 /** How many messages from other people arrived since `memberId` last read it. */
 export function unreadCount(conversation, memberId) {
+  if (conversation.server) return memberId === getState().currentUserId ? conversation.serverUnread ?? 0 : 0;
   const readAt = conversation.readAt?.[memberId] ?? 0;
   return conversation.messages.filter((m) => m.authorId !== memberId && !m.deleted && m.createdAt > readAt).length;
 }
@@ -204,16 +226,18 @@ function updateConversation(conversationId, changeFn) {
 export function sendMessage(conversationId, authorId, body, attachment = null, extra = {}) {
   const text = body.trim();
   if (!text && !attachment) return null;
-  const message = { id: makeId('msg'), authorId, body: text, createdAt: Date.now(), editedAt: null, deleted: false, reactions: {}, attachment };
+  const toServer = onServer(conversationId);
+  const message = { id: toServer ? server.newId() : makeId('msg'), authorId, body: text, createdAt: Date.now(), editedAt: null, deleted: false, reactions: {}, attachment };
   if (extra.replyToId) message.replyToId = extra.replyToId;
   if (extra.threadOf) message.threadOf = extra.threadOf;
   const after = getConversation(conversationId)?.disappearAfter ?? 0;
-  if (after) message.expiresAt = message.createdAt + after;
+  if (after && !toServer) message.expiresAt = message.createdAt + after;
   updateConversation(conversationId, (c) => {
     c.messages.push(message);
     c.readAt = { ...c.readAt, [authorId]: message.createdAt }; // you've read your own message
   });
-  sealOutgoing(conversationId, message.id); // direct messages are end-to-end encrypted (e2ee.js)
+  if (toServer) server.sent(conversationId, message);
+  else sealOutgoing(conversationId, message.id); // direct messages are end-to-end encrypted (e2ee.js)
   return message;
 }
 
@@ -223,7 +247,8 @@ export function editMessage(conversationId, messageId, body) {
   updateConversation(conversationId, (c) => {
     Object.assign(c.messages.find((m) => m.id === messageId), { body: text, editedAt: Date.now() });
   });
-  sealOutgoing(conversationId, messageId);
+  if (onServer(conversationId)) server.edited(conversationId, messageId, text);
+  else sealOutgoing(conversationId, messageId);
 }
 
 export function deleteMessage(conversationId, messageId) {
@@ -234,6 +259,7 @@ export function deleteMessage(conversationId, messageId) {
     Object.assign(message, { body: '', deleted: true, reactions: {}, attachment: null });
     delete message.sealed;
   });
+  if (onServer(conversationId)) server.deleted(conversationId, messageId);
   return copy;
 }
 
@@ -248,13 +274,16 @@ export function restoreMessage(conversationId, copy) {
 
 /** Add your reaction, or take it back if it's already there. */
 export function toggleReaction(conversationId, messageId, emoji, memberId) {
+  let on = false;
   updateConversation(conversationId, (c) => {
     const message = c.messages.find((m) => m.id === messageId);
     const people = message.reactions[emoji] ?? [];
-    const next = people.includes(memberId) ? people.filter((id) => id !== memberId) : [...people, memberId];
+    on = !people.includes(memberId);
+    const next = on ? [...people, memberId] : people.filter((id) => id !== memberId);
     message.reactions = { ...message.reactions, [emoji]: next };
     if (next.length === 0) delete message.reactions[emoji];
   });
+  if (onServer(conversationId)) server.reacted(conversationId, messageId, emoji, on);
 }
 
 // ─── Pins and threads ──────────────────────────────────────────────────────
@@ -291,6 +320,14 @@ export function threadReplies(conversation, messageId) {
 export function markRead(conversationId, memberId) {
   const conversation = getConversation(conversationId);
   if (!conversation || unreadCount(conversation, memberId) === 0) return;
+  if (onServer(conversationId)) {
+    // Read up to the newest message the server has sent here.
+    const newest = [...conversation.messages].reverse().find((m) => m.server);
+    if (!newest) return;
+    updateConversation(conversationId, (c) => { c.serverUnread = 0; c.readAt = { ...c.readAt, [memberId]: Date.now() }; });
+    server.read(conversationId, newest.id);
+    return;
+  }
   updateConversation(conversationId, (c) => { c.readAt = { ...c.readAt, [memberId]: Date.now() }; });
 }
 
@@ -345,6 +382,7 @@ export function timeLeftLabel(message, now = Date.now()) {
 
 export function renameConversation(conversationId, name) {
   updateConversation(conversationId, (c) => { c.name = name.trim(); });
+  if (onServer(conversationId)) server.renamed(conversationId, name.trim());
 }
 
 /** Delete a conversation outright: a chat channel its group's admins deleted (chat-card.js). */
@@ -354,5 +392,7 @@ export function deleteConversation(conversationId) {
 
 /** Leave a group conversation (not a group's chat: leave the group for that). */
 export function leaveConversation(conversationId, memberId) {
+  const toServer = onServer(conversationId);
   updateConversation(conversationId, (c) => { c.memberIds = c.memberIds.filter((id) => id !== memberId); });
+  if (toServer) server.left(conversationId);
 }

@@ -30,6 +30,11 @@
  *   container.append(thread.element);
  *   …later: thread.destroy();   // stops listening for new messages
  *
+ * On the 3den server's conversations (Cycle 14), only text, reactions,
+ * ↩ Reply, Edit and Delete are kept, so the rest is hidden: "+", 🎙, threads,
+ * pins, disappearing messages and the lock. Messages load a page at a
+ * time ("Show earlier messages"), and Delete has no Undo.
+ *
  * It redraws itself whenever a message changes (the store's 'messages'
  * event), and marks the conversation as read only while it's actually on
  * screen (so a Chat module scrolled out of view doesn't clear your unread
@@ -56,6 +61,7 @@ import { blogHref } from '../router.js';
 import { usesSocial } from '../state/friends.js';
 import { openMessage, isEncrypted, unsealConversation, verificationOf } from '../state/e2ee.js';
 import { openSafetyNumber } from './safety-number.js';
+import { loadConversation, loadEarlier } from '../api/messages-api.js';
 
 /** Messages from the same person this close together share one header. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -163,7 +169,33 @@ export function createThreadView(conversationId, { compact = false, placeholder 
   const side = h('aside', { class: 'thread__side', hidden: true, 'aria-label': 'Thread' });
   const element = h('div', { class: `thread${compact ? ' thread--compact' : ''}` }, timerBar, pinBar, list, attach.panel, replyBar, composer, blockedNote, side);
 
+  // The server's conversations: what they don't keep yet is hidden.
+  const onServer = () => Boolean(getConversation(conversationId)?.server);
+  if (onServer()) {
+    attach.button.hidden = true;
+    micButton.hidden = true;
+    timerBar.hidden = true;
+    if (!getConversation(conversationId)?.loaded) loadConversation(conversationId).catch(() => {});
+  }
+  let loadingEarlier = false;
+  /** "Show earlier messages", at the top of a server conversation with more to load. */
+  function earlierButton(conversation) {
+    if (!conversation.server || !conversation.serverMore) return null;
+    return h('button', {
+      type: 'button', class: 'link-button thread__earlier', disabled: loadingEarlier,
+      onClick: async () => {
+        loadingEarlier = true;
+        const height = list.scrollHeight;
+        try { await loadEarlier(conversationId); } catch { showToast('Earlier messages didn’t load. Try again.'); }
+        loadingEarlier = false;
+        draw();
+        list.scrollTop = list.scrollHeight - height; // stay where you were
+      },
+    }, loadingEarlier ? 'Loading…' : 'Show earlier messages');
+  }
+
   function drawTimer(conversation) {
+    if (conversation.server) { timerBar.hidden = true; return; }
     const after = conversation.disappearAfter ?? 0;
     const select = compact ? null : h('select', {
       class: 'thread__timer-select', 'aria-label': 'Disappearing messages',
@@ -203,7 +235,8 @@ export function createThreadView(conversationId, { compact = false, placeholder 
       return;
     }
     const other = conversation.kind === 'direct' ? conversation.memberIds.find((id) => id !== me.id) : null;
-    const blocked = other && isBlocked(me.id, other);
+    // On the server, it also says when they blocked you (allowed.send).
+    const blocked = other && (isBlocked(me.id, other) || (conversation.server && conversation.serverAllowed?.send === false));
     composer.hidden = Boolean(blocked);
     blockedNote.hidden = !blocked;
     if (blocked) {
@@ -217,7 +250,8 @@ export function createThreadView(conversationId, { compact = false, placeholder 
 
     const wasNearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < STICK_TO_BOTTOM_PX || list.scrollTop === 0;
 
-    const rows = [];
+    const rows = [earlierButton(conversation)].filter(Boolean);
+    if (conversation.server && !conversation.loaded && !conversation.messages.length) rows.push(h('p', { class: 'thread__empty' }, 'Loading messages…'));
     let previous = null;
     let lastDay = null;
     if (conversation.messages.some((m) => m.sealed && !openMessage(m))) unsealConversation(conversation);
@@ -245,7 +279,8 @@ export function createThreadView(conversationId, { compact = false, placeholder 
       previous = message;
     }
 
-    replaceChildren(list, rows.length ? rows : h('p', { class: 'thread__empty' }, 'No messages yet. Say hello!'));
+    const hasMessages = rows.some((row) => !row.classList.contains('thread__earlier'));
+    replaceChildren(list, hasMessages ? rows : h('p', { class: 'thread__empty' }, 'No messages yet. Say hello!'));
     if (wasNearBottom) list.scrollTop = list.scrollHeight;
     drawSide(conversation);
     drawReplyBar();
@@ -275,9 +310,13 @@ export function createThreadView(conversationId, { compact = false, placeholder 
 
     const reactions = Object.entries(message.reactions ?? {}).filter(([, people]) => people.length);
     const conversation = getConversation(conversationId);
-    const quoted = message.replyToId ? conversation.messages.find((m) => m.id === message.replyToId) : null;
+    // A quote of a message not loaded here shows the server's copy of it (Cycle 14).
+    const quoted = message.replyToId ? conversation.messages.find((m) => m.id === message.replyToId) ?? message.quote ?? null : null;
     const replies = inThread ? [] : threadReplies(conversation, message.id);
     const isPinned = (conversation.pinnedIds ?? []).includes(message.id);
+    const server = Boolean(conversation.server);
+    // The server says who may delete (in a group's chat, moderators too).
+    const mayDelete = server ? Boolean(message.serverAllowed?.delete ?? isMine) : isMine;
 
     return h('article', {
       class: `message${startsGroup ? ' message--first' : ''}${isMine ? ' message--mine' : ''}`,
@@ -316,10 +355,18 @@ export function createThreadView(conversationId, { compact = false, placeholder 
           onClick: () => toggleReaction(conversationId, message.id, emoji, me.id),
         }, emoji)),
         inThread ? null : h('button', { type: 'button', class: 'message__tool', 'aria-label': 'Reply', title: 'Reply', onClick: () => { replyToId = message.id; drawReplyBar(); composerInput.focus(); } }, icon('reply', 14)),
-        inThread ? null : h('button', { type: 'button', class: 'message__tool', 'aria-label': 'Reply in a thread', title: 'Reply in a thread', onClick: () => openThread(message.id) }, icon('chat', 14)),
-        inThread ? null : h('button', { type: 'button', class: `message__tool${isPinned ? ' is-on' : ''}`, 'aria-label': isPinned ? 'Unpin' : 'Pin to the top', title: isPinned ? 'Unpin' : 'Pin to the top', 'aria-pressed': String(isPinned), onClick: () => { togglePin(conversationId, message.id, me.id); pinIndex = 0; } }, icon('pin', 14)),
+        inThread || server ? null : h('button', { type: 'button', class: 'message__tool', 'aria-label': 'Reply in a thread', title: 'Reply in a thread', onClick: () => openThread(message.id) }, icon('chat', 14)),
+        inThread || server ? null : h('button', { type: 'button', class: `message__tool${isPinned ? ' is-on' : ''}`, 'aria-label': isPinned ? 'Unpin' : 'Pin to the top', title: isPinned ? 'Unpin' : 'Pin to the top', 'aria-pressed': String(isPinned), onClick: () => { togglePin(conversationId, message.id, me.id); pinIndex = 0; } }, icon('pin', 14)),
         isMine && open?.body ? h('button', { type: 'button', class: 'message__tool message__tool--text', onClick: () => { editingMessageId = message.id; draw(); } }, 'Edit') : null,
-        isMine ? h('button', { type: 'button', class: 'message__tool message__tool--text message__tool--danger', onClick: () => { const copy = deleteMessage(conversationId, message.id); showToast('Message deleted.', { actionLabel: 'Undo', onAction: () => restoreMessage(conversationId, copy) }); } }, 'Delete') : null,
+        mayDelete ? h('button', {
+          type: 'button', class: 'message__tool message__tool--text message__tool--danger',
+          onClick: () => {
+            const copy = deleteMessage(conversationId, message.id);
+            // The server's messages are deleted for everyone at once: no Undo.
+            if (server) showToast('Message deleted.');
+            else showToast('Message deleted.', { actionLabel: 'Undo', onAction: () => restoreMessage(conversationId, copy) });
+          },
+        }, 'Delete') : null,
       ),
     );
   }
@@ -327,7 +374,7 @@ export function createThreadView(conversationId, { compact = false, placeholder 
   // ─── Pins, jumping, and threads ─────────────────────────────────────────
 
   function drawPins(conversation) {
-    const pins = pinnedMessages(conversation);
+    const pins = conversation.server ? [] : pinnedMessages(conversation);
     pinBar.hidden = !pins.length;
     if (!pins.length) { replaceChildren(pinBar); return; }
     pinIndex %= pins.length;

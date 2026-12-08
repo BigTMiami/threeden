@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 EmailChoice = Literal["on", "off"]
 PushChoice = Literal["needs", "all"]
+MessagesChoice = Literal["on", "off"]
 
 
 class NotificationSettings(BaseModel):
@@ -15,10 +16,13 @@ class NotificationSettings(BaseModel):
     `email`: "on" emails things that need you as they happen; "off" sends none.
     `push`: "needs" pushes only things that need you; "all" pushes everything,
     including answers to your events.
+    `messages`: "on" pushes messages to you, and @mentions in a group's chat
+    (Cycle 14); "off" sends none. Messages never come by email.
     """
 
     email: EmailChoice = "on"
     push: PushChoice = "needs"
+    messages: MessagesChoice = "on"
 
 
 def settings_of(stored: dict[str, Any] | None) -> NotificationSettings:

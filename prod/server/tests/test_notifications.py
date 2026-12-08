@@ -286,7 +286,7 @@ def test_hosts_who_want_everything_get_answers_pushed(
     settings = client.patch(
         "/api/v1/me/notification-settings", json={"push": "all"}, headers=world.auth("grace")
     )
-    assert settings.json() == {"email": "on", "push": "all"}
+    assert settings.json() == {"email": "on", "push": "all", "messages": "on"}
     rsvp(client, world, "leo", world.pantry, "going")
     assert [j.kind for j in jobs_for(db, world, "grace")] == ["push"]  # still no email
 
@@ -372,7 +372,7 @@ def test_the_bell_comes_in_pages(client: TestClient, world: World, db: Session) 
 
 def test_settings_start_with_email_on(client: TestClient, world: World) -> None:
     response = client.get("/api/v1/me/notification-settings", headers=world.auth("leo"))
-    assert response.json() == {"email": "on", "push": "needs"}
+    assert response.json() == {"email": "on", "push": "needs", "messages": "on"}
     assert client.get("/api/v1/me/notification-settings").status_code == 401
 
 
@@ -383,7 +383,7 @@ def test_email_goes_to_those_who_want_it(client: TestClient, world: World, db: S
     off = client.patch(
         "/api/v1/me/notification-settings", json={"email": "off"}, headers=world.auth("leo")
     )
-    assert off.json() == {"email": "off", "push": "needs"}
+    assert off.json() == {"email": "off", "push": "needs", "messages": "on"}
     create(client, world, "maya", world.juniper, title="Movie night")
     assert len(jobs_for(db, world, "leo")) == 1  # nothing new
     bad = client.patch(

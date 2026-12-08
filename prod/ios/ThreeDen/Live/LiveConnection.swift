@@ -12,6 +12,9 @@ import Foundation
 ///     {"t":"page","space":…}              a group's page: its tabs, modules or Documents
 ///     {"t":"board","space":…,"module":…}  a Board: a post, comment or like (also "forum",
 ///                                          and "files": a file or folder, Cycle 15)
+///     {"t":"chat","conversation":…}        a conversation: a message, an edit, a reaction,
+///                                          a rename, someone leaving, or your own "read" (Cycle 14)
+///     {"t":"chats"}                       you blocked or unblocked someone: your conversations
 ///     {"t":"bye"}                         this sign-in was signed out
 ///
 /// It closes when the app goes to the background and opens again when it
@@ -29,6 +32,10 @@ final class LiveConnection {
         case page(String)
         /// A Board or Forum changed: its group and module (Cycle 13).
         case board(space: String, module: String)
+        /// A conversation changed (Cycle 14).
+        case chat(String)
+        /// Your list of conversations changed (you blocked or unblocked someone).
+        case chats
         case bell
         /// Connected again after a drop: load everything once.
         case reconnected
@@ -60,6 +67,10 @@ final class LiveConnection {
             case "board", "forum", "files":
                 guard let space = object["space"] as? String, let module = object["module"] as? String else { return nil }
                 self = .change(.board(space: space, module: module))
+            case "chat":
+                guard let conversation = object["conversation"] as? String else { return nil }
+                self = .change(.chat(conversation))
+            case "chats": self = .change(.chats)
             case "event":
                 guard let id = object["event"] as? String, let space = object["space"] as? String else { return nil }
                 self = .change(.event(id: id, space: space))

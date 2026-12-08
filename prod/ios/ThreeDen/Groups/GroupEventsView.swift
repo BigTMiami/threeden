@@ -75,6 +75,9 @@ struct GroupEventsScreen: View {
             case .files(let id):
                 FilesScreen(spaceID: model.space.id, moduleID: id, title: page.module(id)?.title ?? "Files",
                             api: api, onError: onError)
+            case .chat(let id):
+                ConversationScreen(source: .groupChat(space: model.space.id, module: id), meID: meID, api: api,
+                                   onError: onError) { Task { await page.load() } }
             case .document(let id):
                 if let module = page.module(id) {
                     DocumentScreen(module: module)
@@ -100,6 +103,12 @@ struct GroupEventsScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .liveBoardSpaceChanged)) { note in
             // A Board, Forum or Files module on this page changed: its card.
             if note.object as? String == model.space.id { Task { await page.load() } }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .liveChatChanged)) { note in
+            // A message in one of this page's chats: its card.
+            if let id = note.object as? String, page.chats.values.contains(where: { $0.id == id }) {
+                Task { await page.load() }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .liveTasksChanged)) { note in
             if note.object as? String == model.space.id { Task { await page.load() } }
@@ -130,7 +139,7 @@ struct GroupEventsScreen: View {
                 Section {
                     PageCard(module: module, events: model.events, list: page.list(module.listId),
                              board: page.boards[module.id], forum: page.forums[module.id],
-                             files: page.files[module.id])
+                             files: page.files[module.id], chat: page.chats[module.id], meID: meID)
                 }
             }
         }

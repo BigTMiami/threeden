@@ -10,6 +10,7 @@ enum GroupRoute: Hashable {
     case board(String)
     case forum(String)
     case files(String)
+    case chat(String)
 }
 
 /// One module of a group's page, as a card:
@@ -24,6 +25,8 @@ struct PageCard: View {
     var board: Board?
     var forum: Forum?
     var files: FilesListing?
+    var chat: Conversation?
+    var meID = ""
 
     var body: some View {
         switch module._type {
@@ -62,6 +65,10 @@ struct PageCard: View {
         case .vault:
             NavigationLink(value: GroupRoute.files(module.id)) {
                 card { summary(FilesModel.cardLines(files), empty: "No files yet") }
+            }
+        case .chat:
+            NavigationLink(value: GroupRoute.chat(module.id)) {
+                card { summary(ConversationsModel.cardLines(chat, meID: meID), empty: "No messages yet") }
             }
         case .note:
             NavigationLink(value: GroupRoute.document(module.id)) {

@@ -98,6 +98,7 @@ export function renderNotificationSection(user, redraw) {
  *
  *   By email (rosa@example.com)   (•) As it happens  ( ) No emails
  *   On your iPhone                (•) Only things that need me  ( ) Everything
+ *                                 (•) Notify me about messages  ( ) Not about messages (Cycle 14)
  */
 function renderServerSection(user, redraw) {
   const settings = serverNotificationSettings(redraw);
@@ -122,6 +123,10 @@ function renderServerSection(user, redraw) {
       choices('push', 'What the app notifies you about', settings.push, [
         ['needs', 'Only things that need me', 'Answers to your events wait in the bell', 'The app will notify you about things that need you.'],
         ['all', 'Everything', 'Answers to your events too', 'The app will notify you about everything.'],
+      ]),
+      choices('messages', 'Messages on your iPhone', settings.messages ?? 'on', [
+        ['on', 'Notify me about messages', 'Messages sent to you, and @mentions in a group’s chat', 'The app will notify you about messages.'],
+        ['off', 'Not about messages', 'Unread counts still show in Messages', 'No more notifications about messages.'],
       ]),
     ]
     : h('p', { class: 'settings-field__hint' }, 'Loading…');

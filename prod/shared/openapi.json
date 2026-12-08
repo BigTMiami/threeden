@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.15.0"
+    "version": "0.16.0"
   },
   "paths": {
     "/api/health": {
@@ -3690,6 +3690,1062 @@
         }
       }
     },
+    "/api/v1/conversations": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Conversations",
+        "description": "Your conversations, the one with the newest message first, with their unread counts.",
+        "operationId": "conversations",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Start Conversation",
+        "description": "One person: your direct conversation with them (made if you don't have\none yet). Two or more: a new small conversation, with you in it too.",
+        "operationId": "start_conversation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Conversation",
+        "description": "A conversation, with its newest messages.",
+        "operationId": "conversation",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Rename Conversation",
+        "description": "Rename a small conversation (anyone in it). An empty name lists its people instead.",
+        "operationId": "rename_conversation",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/messages": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Earlier Messages",
+        "description": "The messages just before one you have, a page at a time.",
+        "operationId": "earlier_messages",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The oldest message you have",
+              "title": "Before"
+            },
+            "description": "The oldest message you have"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Send Message",
+        "description": "Send a message. In a direct or small conversation, the others get a\npush; in a group's chat, only the people @mentioned do.",
+        "operationId": "send_message",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/leave": {
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Leave Conversation",
+        "description": "Leave a small conversation. The others keep it, and your messages stay.",
+        "operationId": "leave_conversation",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/read": {
+      "put": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Read Conversation",
+        "description": "You've read it up to this message. Gives back what's still unread.",
+        "operationId": "read_conversation",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spaces/{space_id}/chats/{module_id}": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Group Chat",
+        "description": "A group's Chat module: its conversation, with everyone in the group.\nIt's made the first time anyone asks.",
+        "operationId": "group_chat",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          },
+          {
+            "name": "module_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Module Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{message_id}": {
+      "patch": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Edit Message",
+        "description": "Change a message's words (its author).",
+        "operationId": "edit_message",
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageChanges"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Delete Message",
+        "description": "Delete a message (its author; in a group's chat, also a moderator). It\nstays in its place as \"Message deleted\", with its words and reactions gone.",
+        "operationId": "delete_message",
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/messages/{message_id}/reactions": {
+      "put": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "React",
+        "description": "Add your 👍 ❤️ 😂 or 🎉 to a message, or take it back.",
+        "operationId": "react",
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/blocks": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Blocks",
+        "description": "Who you blocked.",
+        "operationId": "blocks",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlocksOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/blocks/{account_id}": {
+      "put": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Block",
+        "description": "Block someone, or unblock them. They aren't told. Your direct\nconversation with them is hidden from you, neither of you can send in it,\nand neither of you gets pushes from the other's messages.",
+        "operationId": "block",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlocksOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/spaces/{space_id}/boards/{module_id}": {
       "get": {
         "tags": [
@@ -7178,6 +8234,36 @@
         "title": "AuditOut",
         "description": "One change in the group's history."
       },
+      "BlockIn": {
+        "properties": {
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocked"
+        ],
+        "title": "BlockIn"
+      },
+      "BlocksOut": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Who you blocked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "title": "BlocksOut"
+      },
       "BoardAllowed": {
         "properties": {
           "post": {
@@ -7314,6 +8400,275 @@
           "allowed"
         ],
         "title": "CommentOut"
+      },
+      "ConversationAllowed": {
+        "properties": {
+          "send": {
+            "type": "boolean",
+            "title": "Send",
+            "description": "False in a direct conversation where either of you blocked the other"
+          },
+          "rename": {
+            "type": "boolean",
+            "title": "Rename",
+            "description": "Small conversations"
+          },
+          "leave": {
+            "type": "boolean",
+            "title": "Leave",
+            "description": "Small conversations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "send",
+          "rename",
+          "leave"
+        ],
+        "title": "ConversationAllowed"
+      },
+      "ConversationBrief": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConversationKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Small conversations: its name, if it has one"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief",
+            "description": "A group's chat: its group"
+          },
+          "module_id": {
+            "type": "string",
+            "title": "Module Id",
+            "description": "A group's chat: its Chat module"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Who's in it, you included (empty for a group's chat: its group's members are)"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_message": {
+            "$ref": "#/components/schemas/MessageOut"
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread",
+            "description": "Messages from others since you last read it"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Read At",
+            "description": "How far you've read"
+          },
+          "blocked_by_me": {
+            "type": "boolean",
+            "title": "Blocked By Me",
+            "description": "A direct conversation with someone you blocked"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/ConversationAllowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "people",
+          "created_at",
+          "unread",
+          "blocked_by_me",
+          "allowed"
+        ],
+        "title": "ConversationBrief",
+        "description": "A conversation in the list."
+      },
+      "ConversationChanges": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ConversationChanges"
+      },
+      "ConversationIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Made by the app (sending it again doesn't make a second one)"
+          },
+          "people": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 19,
+            "minItems": 1,
+            "title": "People",
+            "description": "Everyone but you"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Name",
+            "description": "Small conversations only",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "people"
+        ],
+        "title": "ConversationIn",
+        "description": "One person starts (or opens) a direct conversation; two or more start a small one."
+      },
+      "ConversationKind": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "small",
+          "group"
+        ],
+        "title": "ConversationKind"
+      },
+      "ConversationList": {
+        "properties": {
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationBrief"
+            },
+            "type": "array",
+            "title": "Conversations",
+            "description": "The newest message first"
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread",
+            "description": "Unread messages in all of them (the Messages tab's number)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversations",
+          "unread"
+        ],
+        "title": "ConversationList"
+      },
+      "ConversationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConversationKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Small conversations: its name, if it has one"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief",
+            "description": "A group's chat: its group"
+          },
+          "module_id": {
+            "type": "string",
+            "title": "Module Id",
+            "description": "A group's chat: its Chat module"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Who's in it, you included (empty for a group's chat: its group's members are)"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_message": {
+            "$ref": "#/components/schemas/MessageOut"
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread",
+            "description": "Messages from others since you last read it"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Read At",
+            "description": "How far you've read"
+          },
+          "blocked_by_me": {
+            "type": "boolean",
+            "title": "Blocked By Me",
+            "description": "A direct conversation with someone you blocked"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/ConversationAllowed"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageOut"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "The newest 50, oldest first"
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "There are earlier messages (ask with `before`)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "people",
+          "created_at",
+          "unread",
+          "blocked_by_me",
+          "allowed",
+          "messages",
+          "more"
+        ],
+        "title": "ConversationOut",
+        "description": "A conversation with its newest messages."
       },
       "Cover": {
         "properties": {
@@ -8683,6 +10038,151 @@
         ],
         "title": "MemberOut"
       },
+      "MessageAllowed": {
+        "properties": {
+          "edit": {
+            "type": "boolean",
+            "title": "Edit",
+            "description": "Its author"
+          },
+          "delete": {
+            "type": "boolean",
+            "title": "Delete",
+            "description": "Its author; in a group's chat, also a moderator"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edit",
+          "delete"
+        ],
+        "title": "MessageAllowed"
+      },
+      "MessageChanges": {
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Body"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "MessageChanges"
+      },
+      "MessageIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Made by the app"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Body"
+          },
+          "reply_to_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reply To Id",
+            "description": "The message it quotes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "title": "MessageIn"
+      },
+      "MessageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body",
+            "description": "Empty once deleted"
+          },
+          "reply_to": {
+            "$ref": "#/components/schemas/Quote"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Edited At"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/ReactionOut"
+            },
+            "type": "array",
+            "title": "Reactions"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/MessageAllowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "body",
+          "created_at",
+          "deleted",
+          "reactions",
+          "allowed"
+        ],
+        "title": "MessageOut"
+      },
+      "MessagePage": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MessageOut"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "Oldest first"
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "There are earlier ones still"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages",
+          "more"
+        ],
+        "title": "MessagePage"
+      },
       "ModuleIn": {
         "properties": {
           "id": {
@@ -8787,7 +10287,8 @@
           "note",
           "announcements",
           "forum",
-          "vault"
+          "vault",
+          "chat"
         ],
         "title": "ModuleType"
       },
@@ -9007,11 +10508,20 @@
             ],
             "title": "Push",
             "default": "needs"
+          },
+          "messages": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "Messages",
+            "default": "on"
           }
         },
         "type": "object",
         "title": "NotificationSettings",
-        "description": "How you hear about things.\n\n`email`: \"on\" emails things that need you as they happen; \"off\" sends none.\n`push`: \"needs\" pushes only things that need you; \"all\" pushes everything,\nincluding answers to your events."
+        "description": "How you hear about things.\n\n`email`: \"on\" emails things that need you as they happen; \"off\" sends none.\n`push`: \"needs\" pushes only things that need you; \"all\" pushes everything,\nincluding answers to your events.\n`messages`: \"on\" pushes messages to you, and @mentions in a group's chat\n(Cycle 14); \"off\" sends none. Messages never come by email."
       },
       "OwnerIn": {
         "properties": {
@@ -9372,6 +10882,120 @@
         ],
         "title": "Priority"
       },
+      "Quote": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body",
+            "description": "Its first 200 characters; empty if it was deleted"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "body",
+          "deleted"
+        ],
+        "title": "Quote",
+        "description": "The message a reply quotes, cut short."
+      },
+      "Reaction": {
+        "type": "string",
+        "enum": [
+          "👍",
+          "❤️",
+          "😂",
+          "🎉"
+        ],
+        "title": "Reaction"
+      },
+      "ReactionIn": {
+        "properties": {
+          "emoji": {
+            "$ref": "#/components/schemas/Reaction"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On",
+            "description": "True adds your reaction; false takes it back"
+          }
+        },
+        "type": "object",
+        "required": [
+          "emoji",
+          "on"
+        ],
+        "title": "ReactionIn"
+      },
+      "ReactionOut": {
+        "properties": {
+          "emoji": {
+            "$ref": "#/components/schemas/Reaction"
+          },
+          "people": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Who reacted, first first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "emoji",
+          "people"
+        ],
+        "title": "ReactionOut"
+      },
+      "ReadIn": {
+        "properties": {
+          "up_to": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Up To",
+            "description": "The newest message you've seen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "up_to"
+        ],
+        "title": "ReadIn"
+      },
+      "ReadOut": {
+        "properties": {
+          "unread": {
+            "type": "integer",
+            "title": "Unread",
+            "description": "Still unread in this conversation"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Unread in all your conversations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unread",
+          "total"
+        ],
+        "title": "ReadOut"
+      },
       "ReminderIn": {
         "properties": {
           "lead": {
@@ -9646,6 +11270,14 @@
               "all"
             ],
             "title": "Push"
+          },
+          "messages": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "Messages"
           }
         },
         "type": "object",

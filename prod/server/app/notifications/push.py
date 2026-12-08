@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 
 from app.accounts.models import Account
 from app.auth.models import AuthSession
+from app.chat import people as chat_people
 from app.core.settings import Settings, get_settings
 from app.notifications import bell
 from app.notifications.models import Device, Notification
@@ -97,7 +98,9 @@ def client() -> httpx.Client:
 
 def payload(notification: Notification, badge: int) -> dict:
     aps: dict = {"alert": {"body": notification.text}, "badge": badge, "sound": "default"}
-    if notification.space_id:
+    if notification.data.get("conversation_id"):
+        aps["thread-id"] = notification.data["conversation_id"]  # one conversation's, together
+    elif notification.space_id:
         aps["thread-id"] = str(notification.space_id)  # grouped on the lock screen
     return {
         "aps": aps,
@@ -112,13 +115,19 @@ def payload(notification: Notification, badge: int) -> dict:
             else {}
         ),
         **({"space_id": str(notification.space_id)} if notification.space_id else {}),
-        # A Board post or Forum thread (Cycle 13).
+        # A Board post or Forum thread (Cycle 13), or a conversation (Cycle 14).
         **{
             key: notification.data[key]
-            for key in ("module_id", "post_id", "thread_id")
+            for key in ("module_id", "post_id", "thread_id", "conversation_id")
             if notification.data.get(key)
         },
     }
+
+
+def badge(db: Session, account_id) -> int:
+    """The number on the app's icon: unread lines in the bell, plus unread
+    messages (Cycle 14)."""
+    return bell.unread_count(db, account_id) + chat_people.total_unread(db, account_id)
 
 
 def phones(db: Session, account_id) -> list[Device]:
@@ -147,13 +156,15 @@ def send(db: Session, notification: Notification) -> str:
     if account is None:
         return "skipped"
     wants = settings_of(account.notification_settings)
+    if notification.kind == "message" and wants.messages == "off":
+        return "skipped"
     if not notification.needs_you and wants.push != "all":
         return "skipped"
     devices = phones(db, notification.account_id)
     if not devices:
         return "skipped"
 
-    body = json.dumps(payload(notification, bell.unread_count(db, notification.account_id)))
+    body = json.dumps(payload(notification, badge(db, notification.account_id)))
     headers = {
         "apns-topic": settings.apns_topic,
         "apns-push-type": "alert",

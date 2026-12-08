@@ -68,7 +68,8 @@ struct RootView: View {
 }
 
 /// The tab bar, as in the prototype's phone layout: Home (what needs you, and
-/// what's coming up), Groups (each group's events and members), and Me. A
+/// what's coming up), Groups (each group's events and members), Messages
+/// (Cycle 14), and Me. A
 /// threeden://join/<code> link opens the Groups tab's Join sheet. Just after
 /// signing up with an invite, the Groups tab opens the group joined; after
 /// signing in with a link in hand, it shows that link's Join sheet.
@@ -82,6 +83,9 @@ struct MainTabs: View {
     @State private var upcoming: UpcomingModel
     @State private var notifications: NotificationsModel
     @State private var notificationSettings: NotificationSettingsModel
+    /// Messages (Cycle 14): your conversations, and the open one.
+    @State private var conversations: ConversationsModel
+    @State private var messagesPath: [MessagesRoute] = []
     @State private var tab = AppTab.home
     /// Live updates while the app is open (Live/LiveConnection.swift).
     @State private var live: LiveConnection?
@@ -99,7 +103,11 @@ struct MainTabs: View {
         _upcoming = State(initialValue: UpcomingModel(api: events) { error in session.handle(error) })
         _notifications = State(initialValue: NotificationsModel(api: events) { error in session.handle(error) })
         _notificationSettings = State(initialValue: NotificationSettingsModel(api: events))
+        _conversations = State(initialValue: ConversationsModel(api: events, meID: meID) { error in session.handle(error) })
     }
+
+    /// The number on the app's icon: the bell's unread, plus unread messages.
+    private var badge: Int { notifications.unread + conversations.unread }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -109,6 +117,10 @@ struct MainTabs: View {
             Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
                 GroupsView(model: groups)
             }
+            Tab("Messages", systemImage: "bubble.left.and.bubble.right", value: AppTab.messages) {
+                MessagesScreen(model: conversations, path: $messagesPath) { error in session.handle(error) }
+            }
+            .badge(conversations.unread)
             Tab("Me", systemImage: "person.crop.circle", value: AppTab.me) {
                 NavigationStack {
                     MeView(session: session, account: account, hello: hello, notificationSettings: notificationSettings, events: events)
@@ -124,8 +136,10 @@ struct MainTabs: View {
             guard phase == .active else { return }
             if tab == .home && home.loaded { Task { await home.load() } }
             Task { await notifications.refreshCount() }  // back in front: the bell's number
+            Task { await conversations.load() }  // and the Messages tab's
         }
         .task { await Push.shared.signedIn(events) }
+        .task { await conversations.load() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             // Live while the app is in front; closed in the background.
             if live == nil {
@@ -149,12 +163,23 @@ struct MainTabs: View {
         .onChange(of: Push.shared.tapped) { _, target in
             if target != nil { tab = .home }  // Home opens it
         }
+        .onChange(of: Push.shared.tappedConversation) { _, conversation in
+            // A message push: its conversation, in the Messages tab.
+            guard let conversation else { return }
+            Push.shared.tappedConversation = nil
+            tab = .messages
+            messagesPath = [.conversation(conversation)]
+        }
         .onChange(of: Push.shared.arrivals) { _, _ in
             Task { await notifications.refreshCount() }
+            Task { await conversations.load() }
         }
-        .onChange(of: notifications.unread) { _, count in
-            // The number on the app's icon follows the bell's.
+        .onChange(of: badge) { _, count in
+            // The number on the app's icon: the bell's, plus unread messages.
             UNUserNotificationCenter.current().setBadgeCount(count)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .chatUnreadChanged)) { note in
+            if let total = note.object as? Int { conversations.unread = total }
         }
         .onOpenURL { url in
             guard let code = InviteLink.code(from: url.absoluteString) else { return }
@@ -201,9 +226,15 @@ extension MainTabs {
             NotificationCenter.default.post(name: .liveTaskListChanged, object: list)
             if let space { NotificationCenter.default.post(name: .liveTasksChanged, object: space) }
             reloadSoon()  // Home's Your tasks
+        case .chat(let conversation):
+            NotificationCenter.default.post(name: .liveChatChanged, object: conversation)
+            Task { await conversations.load() }
+        case .chats:
+            Task { await conversations.load() }
         case .reconnected:
             reloadSoon()
             Task { await notifications.refreshCount() }
+            Task { await conversations.load() }
         }
     }
 
@@ -221,7 +252,7 @@ extension MainTabs {
 }
 
 enum AppTab: Hashable {
-    case home, groups, me
+    case home, groups, messages, me
 }
 
 extension Color {

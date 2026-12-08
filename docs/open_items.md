@@ -105,6 +105,20 @@ everything from the quiet one but not the busy one.
 **Details:** [dev_plan_notifications.md](dev_plan_notifications.md), "What
 people can choose" and the design note's question 2.
 
+### Blocking outside messages
+
+*Added Dec 8, 2026 (Cycle 14).*
+
+**What:** make blocking reach the rest of 3den. Since Cycle 14, it hides
+your direct conversation with that person and stops messages and message
+pushes between you, but nothing else.
+
+**Why it matters:** in the prototype, blocking also hides people from each
+other's member lists and searches. On the server, the Board, Forum, events
+and member lists don't change with blocking yet.
+
+**When:** before the pilot, if someone in it needs to block someone.
+
 ---
 
 ## Closed

@@ -39,6 +39,7 @@ KINDS = (
     "forum_thread",  # a new Forum thread, when the Forum tells everyone (bell only)
     "forum_reply",  # a reply in a thread you follow (bell only)
     "mentioned",  # someone @mentioned you in a post, comment, thread or reply
+    "message",  # a message to you, or an @mention in a group's chat: a push only, not in the bell
 )
 
 

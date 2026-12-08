@@ -23,6 +23,9 @@ Cycle 10's design note):
     {"t": "board", "space": "<id>", "module": "<id>"}   (Cycle 13: a post, comment or like)
     {"t": "forum", "space": "<id>", "module": "<id>"}   (Cycle 13: a thread or reply)
     {"t": "files", "space": "<id>", "module": "<id>"}   (Cycle 15: a file or folder)
+    {"t": "chat", "conversation": "<id>"}   (Cycle 14: a message, an edit, a reaction,
+                                        a rename or someone leaving; your own "read")
+    {"t": "chats"}                      (Cycle 14: you blocked or unblocked someone)
     {"t": "bye", "session": "<id>"}     (only to the hub: it closes those connections)
 """
 
@@ -35,6 +38,8 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import AuthSession
 from app.board.models import BoardComment, BoardLike, BoardPost
+from app.chat.models import Block, Conversation, ConversationMember, Message, MessageReaction
+from app.chat.people import people_in
 from app.events.models import Event, EventCohost, EventInvitee, EventRsvp
 from app.events.visibility import visible_to
 from app.files.models import Folder, StoredFile
@@ -84,6 +89,17 @@ def _keys(obj: object) -> list[Key]:
             return [("boardpost", str(obj.post_id))]
         case ForumReply():
             return [("forumthread", str(obj.thread_id))]
+        case Conversation():
+            return [("chat", str(obj.id))]
+        case Message():
+            return [("chat", str(obj.conversation_id))]
+        case MessageReaction():
+            return [("chatmessage", str(obj.message_id))]
+        case ConversationMember():
+            # How far someone has read (or that they left): theirs alone.
+            return [("chatread", str(obj.conversation_id), str(obj.account_id))]
+        case Block():
+            return [("chats", str(obj.account_id))]
     # Who has seen what (BoardSeen, ForumSeen) and following matter only to
     # that person, whose app already knows: no message.
     return []
@@ -125,6 +141,8 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
     spaces: dict[str, set[str]] = {}
     lists: dict[str, tuple[str, str]] = {}  # list id: (group, owner), if known
     boards: set[Key] = set()  # (board, forum or files; group; module)
+    chats: set[str] = set()  # conversations
+    reads: set[tuple[str, str]] = set()  # (conversation, person)
     for key in sorted(noted):
         kind = key[0]
         if kind == "task":
@@ -161,6 +179,25 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
                 )
         elif kind in ("board", "forum", "files"):
             boards.add(key)
+        elif kind == "chat":
+            chats.add(key[1])
+        elif kind == "chatmessage":
+            message = db.get(Message, uuid.UUID(key[1]))
+            if message is not None:
+                chats.add(str(message.conversation_id))
+        elif kind == "chatread":
+            reads.add((key[1], key[2]))
+        elif kind == "chats":
+            out.append(([key[1]], {"t": "chats"}))
+    told: set[tuple[str, str]] = set()
+    for conversation_id in sorted(chats):
+        conversation = db.get(Conversation, uuid.UUID(conversation_id))
+        if conversation is not None:
+            people = sorted(str(p) for p in people_in(db, conversation))
+            told.update((conversation_id, p) for p in people)
+            out.append((people, {"t": "chat", "conversation": conversation_id}))
+    for conversation_id, person in sorted(reads - told):
+        out.append(([person], {"t": "chat", "conversation": conversation_id}))
     for what, space_id, module_id in sorted(boards):
         message = {"t": what, "space": space_id, "module": module_id}
         out.append((sorted(members(db, space_id)), message))

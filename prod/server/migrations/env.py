@@ -9,6 +9,7 @@ from sqlalchemy import create_engine
 import app.accounts.models  # noqa: F401
 import app.auth.models  # noqa: F401
 import app.board.models  # noqa: F401
+import app.chat.models  # noqa: F401
 import app.events.models  # noqa: F401
 import app.files.models  # noqa: F401
 import app.forum.models  # noqa: F401

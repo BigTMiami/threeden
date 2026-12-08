@@ -16,6 +16,10 @@
  * links to the group's homepage.
  *
  * On a phone, the list and the conversation take turns filling the screen.
+ *
+ * Signed in to the 3den server (Cycle 14), the list is the server's
+ * (js/api/messages-api.js), and New message starts the conversation there.
+ * A direct conversation's header has Block.
  */
 
 import { openMessage } from '../state/e2ee.js';
@@ -35,6 +39,9 @@ import { createThreadView } from './thread-view.js';
 import { messageablePeople, suggestedIds, recipientContext } from './recipients.js';
 import { goTo, spaceHref, blogHref } from '../router.js';
 import { usesSocial } from '../state/friends.js';
+import { setBlocked } from '../state/blocks.js';
+import { isServerMode } from '../api/server-mode.js';
+import { startServerConversation } from '../api/messages-api.js';
 
 const SEARCH_DELAY_MS = 150;
 
@@ -191,6 +198,7 @@ function renderThreadHeader(conversation, me, redraw) {
     h('p', { class: 'thread-header__details' },
       details,
       space ? [' · ', h('a', { href: spaceHref(space.id) }, 'Open the group’s homepage')] : null,
+      conversation.kind === 'direct' ? blockButton(conversation, me) : null,
       conversation.kind === 'group' && !space ? [
         ' · ',
         h('button', {
@@ -223,6 +231,23 @@ function renderThreadHeader(conversation, me, redraw) {
       ] : null,
     ),
   );
+}
+
+/** "· Block": hides this conversation and stops messages both ways (they aren't told). */
+function blockButton(conversation, me) {
+  const other = getMember(conversation.memberIds.find((id) => id !== me.id));
+  if (!other) return null;
+  const first = other.name.split(' ')[0];
+  return [' · ', h('button', {
+    type: 'button',
+    class: 'link-button link-button--danger',
+    onClick: () => {
+      if (!window.confirm(`Block ${other.name}? Neither of you can message the other, and this conversation is hidden until you unblock ${first} (Account → Privacy). ${first} isn’t told.`)) return;
+      setBlocked(me.id, other.id, true);
+      goTo(messagesHref());
+      showToast(`Blocked ${other.name}.`);
+    },
+  }, 'Block')];
 }
 
 // ─── New message ─────────────────────────────────────────────────────────────
@@ -261,9 +286,22 @@ function renderNewConversation(me) {
         to?.focus();
         return;
       }
+      const name = nameField.querySelector('input').value;
+      if (isServerMode()) {
+        // The server starts it (or finds your direct conversation), then it opens.
+        const button = /** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
+        button.disabled = true;
+        startServerConversation(chosen, chosen.length > 1 ? name : '')
+          .then((id) => goTo(messagesHref(id)))
+          .catch((failure) => {
+            button.disabled = false;
+            error.textContent = failure?.message && failure.status ? failure.message : 'The 3den server didn’t answer. Try again.';
+          });
+        return;
+      }
       const conversation = chosen.length === 1
         ? openDirectConversation(me.id, chosen[0])
-        : createGroupConversation({ name: nameField.querySelector('input').value, memberIds: [me.id, ...chosen] });
+        : createGroupConversation({ name, memberIds: [me.id, ...chosen] });
       goTo(messagesHref(conversation.id));
     },
   },

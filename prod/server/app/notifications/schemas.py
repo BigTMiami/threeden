@@ -7,7 +7,7 @@ from enum import StrEnum
 from pydantic import BaseModel, Field
 
 from app.notifications.bell import Line
-from app.notifications.preferences import EmailChoice, PushChoice
+from app.notifications.preferences import EmailChoice, MessagesChoice, PushChoice
 from app.spaces.schemas import Person, SpaceBrief
 
 
@@ -80,6 +80,7 @@ class SettingsChanges(BaseModel):
 
     email: EmailChoice | None = None
     push: PushChoice | None = None
+    messages: MessagesChoice | None = None
 
 
 class MuteIn(BaseModel):

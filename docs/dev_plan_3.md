@@ -1,10 +1,12 @@
 # 3den: development plan 3
 
-Status: **in progress** (Dec 8, 2026). Cycles 11 (tasks), 12 (the group's
-page) and 13 (Board and Forum) are on the testing server, in version 0.13.0;
-TestFlight has 0.13.1 (clearer sign-up boxes). Cycle 14 (Chat) is set aside
-for now. Cycle 15 (Files) is built through 15.7 in version 0.15.0, waiting
-for you to try it, in its own plan, [dev_plan_files.md](dev_plan_files.md).
+Status: **in progress** (Dec 8, 2026).
+- **On the testing server and TestFlight (0.15.0):** Cycles 11 (tasks), 12
+  (the group's page) and 13 (Board and Forum), and Cycle 15 (Files). Files
+  has its own plan, [dev_plan_files.md](dev_plan_files.md), and is waiting
+  for you to try it.
+- **Cycle 14 (Chat):** built through 14.6 on the Mac, in version 0.16.0.
+  It's waiting for you to try it (step 14.7).
 Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
@@ -23,7 +25,9 @@ commits only when you ask, and asks before creating, changing or deleting
 anything in AWS or your Apple account. Each cycle starts with a design note
 that waits for your OK, and ends with "try it" and "review and commit".
 File paths are relative to `prod/` unless they say otherwise. Progress:
-change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on.
+change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exception
+is Cycle 14, which is 0.16.x: it was built after Cycle 15 (0.15.x), and
+TestFlight won't take a lower version than one it already has.
 
 ---
 
@@ -745,7 +749,7 @@ tab open from before, reload it first.
 
 ## Cycle 14: Chat and messages
 
-**Set aside for now (Dec 8):** you asked to do Cycle 15 (Files) first.
+**Started Dec 8,** after Cycle 15 (Files) was built.
 
 One kind of conversation serves both a group's Chat module and direct
 messages. A group chat's people are the group's members, and a direct or
@@ -781,14 +785,252 @@ reads it.
 
 | | Step | Who | Done when |
 |---|---|---|---|
-| ⬜ | **14.1** Design note: tables (`conversations`, `conversation_members`, `messages`, `message_reactions`), loading older messages a page at a time, unread state, live messages, push, and blocking | 🤖 Claude | Note written |
+| ✅ | **14.1** Design note: tables (`conversations`, `conversation_members`, `messages`, `message_reactions`), loading older messages a page at a time, unread state, live messages, push, and blocking | 🤖 Claude | Note written |
 | ⬜ | **14.2** Read the note and approve or adjust it | 🧑 You | Approved |
-| ⬜ | **14.3** Server: conversations, messages, reactions, read state, blocking, and tests | 🤖 Claude | `make test` passes |
-| ⬜ | **14.4** Push for direct messages and @mentions, and live messages | 🤖 Claude | Tests show who hears about what |
-| ⬜ | **14.5** Website: the Messages page and the Chat module on the server | 🤖 Claude | A browser check: two people talking |
-| ⬜ | **14.6** iPhone app: a Messages tab, conversations, sending, reactions, and unread counts | 🤖 Claude | Builds; tests pass |
+| ✅ | **14.3** Server: conversations, messages, reactions, read state, blocking, and tests | 🤖 Claude | `make test` passes |
+| ✅ | **14.4** Push for direct messages and @mentions, and live messages | 🤖 Claude | Tests show who hears about what |
+| ✅ | **14.5** Website: the Messages page and the Chat module on the server | 🤖 Claude | A browser check: two people talking |
+| ✅ | **14.6** iPhone app: a Messages tab, conversations, sending, reactions, and unread counts | 🤖 Claude | Builds; tests pass |
 | ⬜ | **14.7** Try it: on the website and the phone, with pushes | 🧑 You | Works |
 | ⬜ | **14.8** Review and commit | 🧑 You | Committed; CI green |
+
+### Design note (step 14.1)
+
+Written Dec 8. You asked to skip waiting at 14.2: Claude builds through
+14.6, and you review the note and the build together at 14.7.
+
+#### Three kinds of conversation
+
+| Kind | Who's in it | Example |
+|---|---|---|
+| `direct` | two people | Leo and Maya |
+| `small` | a few people someone picked (up to 20), with an optional name | "Saturday ride" |
+| `group` | everyone in a group, always: it's the group's Chat module | 14 Juniper Lane's # general |
+
+- **Who you can message:** people you share a group with. (Friends come
+  later, with the rest of the social features.)
+- **A direct conversation is found, not made twice:** starting one with
+  Maya again opens the one you already have.
+- **A group's chat** is made the first time someone opens its Chat
+  module. It's listed in Messages while the module is on the group's
+  page. Only # general for now; adding channels comes next plan.
+
+#### How it's stored
+
+| Table | What's in it |
+|---|---|
+| `conversations` | `id`, `kind`, `name`, the group and module (group chats only), `created_by`, `created_at`, `last_message_at` |
+| `conversation_members` | who's in a direct or small conversation (`joined_at`, `left_at`), and, for everyone, `read_at`: how far they've read |
+| `messages` | `id`, `conversation_id`, `author_id`, `body` (plain text, up to 4,000 characters), `reply_to_id` (the message it quotes), `created_at`, `edited_at`, `deleted_at` |
+| `message_reactions` | who reacted to which message with which of the four (👍 ❤️ 😂 🎉) |
+| `blocks` | who blocked whom |
+
+- **A deleted message** stays in its place as "Message deleted", with its
+  words and reactions gone. A reply that quoted it says the same.
+- **In a group's chat,** people's rows in `conversation_members` hold only
+  how far they've read. Who's in it comes from the group's members.
+
+#### Loading a page at a time
+
+Opening a conversation loads its newest 50 messages. "Show earlier
+messages" at the top loads the 50 before those, and so on. (Ask for the
+messages before message X.)
+
+#### Unread
+
+- **Unread messages** are ones from other people, not deleted, sent after
+  your `read_at`. Before you've read anything, that's from when you joined
+  the conversation (or the group).
+- **Opening a conversation** marks it read up to the newest message on
+  screen. Sending a message marks it read too.
+- **Counts show** on each conversation in Messages, on the Chat card,
+  and as one total: on the website's Messages tab, and in the app's tab bar.
+- **The app's icon badge** becomes the bell's unread count plus unread
+  messages.
+
+#### Who can do what
+
+| | Who |
+|---|---|
+| Read and send | anyone in the conversation (for a group's chat, any member) |
+| Edit a message | its author |
+| Delete a message | its author; in a group's chat, also `moderate` (admins) |
+| React, reply with a quote | anyone in it |
+| Rename, leave | anyone in a `small` conversation (a direct one can't be renamed or left, and a group's chat is left by leaving the group) |
+
+#### Blocking
+
+- **Block someone** from your direct conversation with them (or from your
+  account's "Blocked" list on the website). They aren't told.
+- **Your direct conversation with them is hidden from you.** It comes
+  back if you unblock them.
+- **Neither of you can send** in that direct conversation, or start a new
+  one. If they open it, they see "You can't message this person."
+- **No pushes** from someone either of you blocked, including @mentions in
+  a group's chat.
+- **Group chats and small conversations** still show their messages. The
+  Board, Forum and the rest don't change with blocking yet; that's in
+  [open_items.md](open_items.md).
+
+#### Pushes (Question 5)
+
+| What happens | Who hears | How |
+|---|---|---|
+| A message in a direct or small conversation | everyone else in it | a push: "Maya: are you coming?" |
+| An @mention in a group's chat | the person mentioned | a push: "Maya in 14 Juniper Lane's chat: @leo …" |
+| Any other message in a group's chat | nobody | unread counts only |
+
+- **Message pushes don't go in the bell,** which is for everything else.
+  Each person's unread counts in Messages already show them.
+- **A new setting, Messages** (on or off): pushes for messages and chat
+  @mentions. It's on by default, and doesn't depend on the other two settings.
+- **No emails for messages.**
+- **Muting a group doesn't stop an @mention** in its chat, as on the Board.
+- **Tapping a message push** opens that conversation.
+- **What a push says passes through Apple** (as every push does), so it
+  includes the first 120 characters of the message.
+
+#### Live updates
+
+`{"t": "chat", "conversation": …}` goes to everyone in the conversation
+whenever a message is sent, edited, deleted or reacted to, or the
+conversation is renamed or someone leaves. Marking it read sends the same
+message only to you, so your other screens' counts go down. An open
+conversation loads its newest messages again; the list of conversations
+loads again for its counts and order.
+
+#### Endpoints
+
+    GET    /conversations                          yours, newest first, with unread counts and the total
+    POST   /conversations                          start one: one person (direct) or several (small)
+    GET    /conversations/{id}                     its newest 50 messages
+    GET    /conversations/{id}/messages?before=…   the 50 before a message
+    PATCH  /conversations/{id}                     rename (small)
+    POST   /conversations/{id}/leave               leave (small)
+    PUT    /conversations/{id}/read                read up to a message
+    POST   /conversations/{id}/messages            send (the app makes the id)
+    PATCH  /messages/{id}                          edit
+    DELETE /messages/{id}                          delete
+    PUT    /messages/{id}/reactions                react, or take it back
+    GET    /spaces/{id}/chats/{module}             a group's chat (made the first time)
+    GET    /me/blocks, PUT /me/blocks/{account}    who you blocked; block or unblock
+
+#### End-to-end encryption (Question 4)
+
+Not yet. Messages are encrypted on the way and on disk, and the server
+can read them, as for everything else. On the server's conversations, the
+website hides the prototype's lock and safety numbers.
+
+#### Not in this cycle
+
+These are hidden on the server's conversations: photos, files, voice
+notes, events and blogs in messages; side threads; pins; disappearing
+messages; and new channels. They come next plan.
+
+#### The website
+
+- **Messages** lists the server's conversations, and **New message**
+  starts one with people from your groups.
+- **A group's Chat module** shows its chat.
+- **Actions:** send, edit, delete, react, reply with a quote, rename,
+  leave, and block. Delete has no Undo here, as with Files.
+
+#### The iPhone app
+
+- **A Messages tab,** with the unread total on it: your conversations,
+  newest first, each with its unread count.
+- **Open a conversation:**
+  - the messages, with "Show earlier messages" at the top;
+  - a box to write in;
+  - a long press on a message reacts, replies, edits or deletes it.
+- **New message** (the pencil at the top) starts a conversation with
+  people from your groups.
+- **The ⋯ menu** renames or leaves a small conversation, or blocks the
+  other person in a direct one.
+- **A group's Chat card** shows its newest message and unread count, and
+  opens the chat.
+- **Settings:** the new Messages switch, in notification settings.
+
+### How Cycle 14 was built (Dec 8)
+
+What changed from the design note while building it:
+
+- **The version is 0.16.0, not 0.14.0.** TestFlight already has 0.15.0,
+  and it won't take a lower version.
+- **On the phone, a group's Chat is made when its page loads,** not when
+  someone first opens the chat. The Chat card needs the conversation to
+  show its newest message and unread count.
+- **On the phone, choosing a reaction you already gave takes it back.**
+  The menu shows it as "Take back 👍".
+- **On the website, Block is in a direct conversation's header,** next to
+  the person's name. Unblock is in Account → Privacy → Blocked and muted,
+  as before.
+
+Checked:
+- **Server:** 299 tests pass, 14 of them new.
+- **iPhone app:** 127 tests pass, 7 of them new.
+- **Browser checks:** all 177 pass, including the new `web_chat.py`. In it, Maya writes in Juniper's Chat card, and Leo's open
+  Messages shows it as unread. Leo opens it and reacts with 👍. Then Leo
+  sends Maya a direct message, and her open Messages shows it. She replies,
+  quoting it, and Leo's open conversation shows the reply with the quote.
+
+Not checked: the app's new screens weren't looked at in the Simulator, and
+no real push was sent, since pushes only reach a real phone.
+
+Also fixed: `web_files.py` (Cycle 15) uploaded through "the first file box
+on the page". When Juniper's page had another Files module, that box was
+the other module's, so the check's files went there. It now clicks **Upload
+files** in its own module, as a person would.
+
+### Trying it (step 14.7)
+
+Version 0.16.0, on the Mac for now. Open `http://afmstudio.local:8080`, and
+run the app from Xcode on your phone (pushes don't reach the Simulator). If
+you have a tab open from before, reload it first.
+
+**On the website (as Maya):**
+
+1. Open 14 Juniper Lane. Click **Edit**, then **Edit this page**, and add
+   a **Chat**. Click **Done editing**.
+2. In the Chat card, write "Who's around Saturday?" and press Enter.
+
+**On the phone (as Leo):**
+
+3. The **Messages** tab shows 1 unread. Open it: 14 Juniper Lane's chat is
+   at the top. Open it, and the count goes back to zero.
+4. Long-press Maya's message and choose 👍. Maya's open card shows it.
+5. On the group's page, the Chat card shows the newest message.
+6. In Messages, tap **New message** (the pencil at the top right), choose
+   Maya, tap **Start**, and send "Are you coming to the meeting?".
+
+**On the website (as Maya):**
+
+7. Open **Messages**: Leo's message is there, unread, with no reload.
+   (There's no push on the website.)
+8. Hover over his message, click ↩ (Reply), and answer. On Leo's phone,
+   the reply shows with his message quoted above it.
+
+**Pushes (with the app in the background or the phone locked):**
+
+9. Maya sends Leo another direct message: his phone gets a push saying
+   "Maya: …". Tapping it opens that conversation.
+10. Maya writes "@leo can you get the door?" in Juniper's chat: Leo gets a
+    push. A message without "@leo" brings no push, only the unread count.
+
+**Also worth trying:**
+
+- **Edit and Delete** your own message (on the website, hover over it; on
+  the phone, long-press it). A deleted message stays as "Message deleted".
+- **A small conversation:** start one with two people, rename it, and
+  leave it from the ⋯ menu (phone) or the header (website).
+- **Block:** from a direct conversation's ⋯ menu (phone) or its header
+  (website). The conversation disappears for you, and the other person sees
+  "You can't message this person." Unblock on the website in Account →
+  Privacy → Blocked and muted, or on the phone from the ⋯ menu.
+- **Turn message pushes off** in the app's notification settings (the new
+  Messages switch), or on the website in Account → Notifications.
+- **Show earlier messages** appears at the top once a conversation has
+  more than 50 messages.
 
 ## Cycle 15: Files
 

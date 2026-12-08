@@ -8,6 +8,8 @@ import SwiftUI
 ///     ON THIS IPHONE
 ///       Only things that need me             ✓
 ///       Everything
+///     MESSAGES
+///       Messages to me                      [on]
 struct NotificationSettingsView: View {
     let model: NotificationSettingsModel
 
@@ -32,6 +34,16 @@ struct NotificationSettingsView: View {
                     Text("On this iPhone")
                 } footer: {
                     Text("“Everything” adds answers to your events. Either way, everything shows under the bell on Home.")
+                }
+                Section {
+                    Toggle("Messages to me", isOn: Binding(
+                        get: { settings.messages != .off },
+                        set: { on in Task { await model.set(messages: on ? .on : .off) } }))
+                        .disabled(model.saving)
+                } header: {
+                    Text("Messages")
+                } footer: {
+                    Text("A push for each message to you, and when someone @mentions you in a group’s chat. Other chat messages only show as unread in Messages.")
                 }
             }
         }

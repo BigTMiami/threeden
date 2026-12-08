@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.accounts.models import Account
 from app.auth.models import AuthSession
+from app.chat import people as chat_people
 from app.events.models import Event
 from app.events.visibility import visible_to
 from app.live.changes import note_bell
@@ -397,6 +398,106 @@ def forum_replied(
         text=f"{actor.name} replied in {name}",
         needs_you=False,
     )
+
+
+# ─── Messages (Cycle 14) ─────────────────────────────────────────────────────
+
+
+def _cut(text: str, length: int = 120) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= length else f"{text[: length - 1]}…"
+
+
+def message_sent(
+    db: Session,
+    conversation: Any,
+    message: Any,
+    actor: Account,
+    *,
+    people: set[uuid.UUID],
+    space: Space | None,
+) -> None:
+    """A message: a push to everyone else in a direct or small conversation.
+    In a group's chat, only the people @mentioned get one (even if they muted
+    the group). Never from someone either of you blocked, and not in the bell."""
+    words = _cut(message.body)
+    if conversation.kind == "group" and space is not None:
+        recipients = _mentioned(db, space.id, message.body)
+        text = f"{actor.name} in {space.name}’s chat: {words}"
+    elif conversation.kind == "small":
+        recipients = set(people)
+        others = len(people) - 2  # not you, not the sender
+        where = conversation.name or (
+            "you and 1 other" if others == 1 else f"you and {others} others"
+        )
+        text = (
+            f"{actor.name} in {where}: {words}"
+            if conversation.name
+            else f"{actor.name} (to {where}): {words}"
+        )
+    else:
+        recipients = set(people)
+        text = f"{actor.name}: {words}"
+    recipients -= {actor.id} | chat_people.blocked_with(db, actor.id)
+    _push_only(
+        db,
+        recipients,
+        kind="message",
+        actor=actor,
+        space=space,
+        text=text,
+        data={"conversation_id": str(conversation.id)},
+    )
+
+
+def _push_only(
+    db: Session,
+    recipients: set[uuid.UUID],
+    *,
+    kind: str,
+    actor: Account,
+    space: Space | None,
+    text: str,
+    data: dict[str, Any],
+) -> None:
+    """A push and nothing else: a row the bell leaves out (bell.NOT_IN_BELL),
+    already read, with a push job. Only for people with a phone who have
+    message pushes on."""
+    if not recipients:
+        return
+    settings = dict(
+        db.execute(
+            select(Account.id, Account.notification_settings).where(Account.id.in_(recipients))
+        ).all()
+    )
+    wanted = {a for a in recipients if settings_of(settings.get(a)).messages == "on"}
+    with_phones = set(
+        db.scalars(
+            select(AuthSession.account_id)
+            .join(Device, Device.session_id == AuthSession.id)
+            .where(
+                AuthSession.account_id.in_(wanted),
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > datetime.now(UTC),
+            )
+        )
+    )
+    now = datetime.now(UTC)
+    for account_id in sorted(with_phones):
+        notification = Notification(
+            account_id=account_id,
+            kind=kind,
+            actor_id=actor.id,
+            space_id=space.id if space else None,
+            text=text[:500],
+            data={**({"space_name": space.name} if space else {}), **data},
+            needs_you=True,
+            read_at=now,
+        )
+        db.add(notification)
+        db.add(Job(kind="push", notification=notification))
+    if with_phones:
+        db.execute(sql(WAKE_WORKER))
 
 
 # ─── Making the rows ─────────────────────────────────────────────────────────

@@ -1025,3 +1025,10 @@
 .quick-create__to .people-search {
   flex: 1;
 }
+
+/* "Show earlier messages", at the top of a server conversation (Cycle 14). */
+.thread__earlier {
+  display: block;
+  margin: 8px auto;
+  font-size: 0.875rem;
+}
