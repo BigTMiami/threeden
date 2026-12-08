@@ -30,6 +30,8 @@ import { can } from '../state/permissions.js';
 import { getDraft, setDraft } from './settings-drafts.js';
 import { COVER_PRESETS, normalizeAppearance, coverStyle, readCoverImage } from './appearance.js';
 import { section, lockedNote } from './settings-page.js';
+import { isServerPage } from '../api/page-api.js';
+import { sendFile, openUrl } from '../api/files-api.js';
 
 /** Data URLs longer than this probably won't fit in browser storage with everything else. */
 const MAX_COVER_DATA_URL_LENGTH = 1_500_000;
@@ -64,6 +66,15 @@ export function renderAppearanceEditor(space, me, onDraftChange = () => {}) {
       if (!file) return;
       try {
         const image = await readCoverImage(file);
+        // A server group (Cycle 15): the shrunk photo is uploaded, and the
+        // cover points at it. It's used once "Save changes" saves the page.
+        if (isServerPage(space)) {
+          showToast('Uploading the photo…');
+          const blob = await (await fetch(image)).blob();
+          const saved = await sendFile(`/v1/spaces/${space.id}/cover/uploads`, new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
+          save({ cover: { kind: 'image', image: openUrl(saved.id), fileId: saved.id, focus: 50 } });
+          return;
+        }
         if (image.length > MAX_COVER_DATA_URL_LENGTH) {
           showToast('That photo is too detailed to store in this prototype. Try a smaller one.');
           return;
@@ -121,11 +132,12 @@ export function renderAppearanceEditor(space, me, onDraftChange = () => {}) {
         type: 'button',
         class: 'link-button link-button--danger',
         disabled: !canEdit,
-        onClick: () => save({ cover: { kind: cover.kind === 'image' ? 'none' : cover.kind, image: null } }),
+        onClick: () => save({ cover: { kind: cover.kind === 'image' ? 'none' : cover.kind, image: null, fileId: null } }),
       }, 'Remove photo') : null,
     );
 
-    const focusSlider = cover.kind === 'image' ? h('label', { class: 'settings-field' },
+    // The server doesn't keep which part shows (yet): the middle.
+    const focusSlider = cover.kind === 'image' && !isServerPage(space) ? h('label', { class: 'settings-field' },
       h('span', { class: 'settings-field__label' }, 'Which part of the photo shows'),
       h('input', {
         type: 'range', min: '0', max: '100', value: String(cover.focus), disabled: !canEdit,

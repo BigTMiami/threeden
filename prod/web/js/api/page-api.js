@@ -29,6 +29,7 @@ import { memberIdOf } from './sync.js';
 import { ask } from './events-api.js';
 import { listCreated, refreshTaskList } from './tasks-api.js';
 import { loadBoards } from './boards-api.js';
+import { loadFiles, openUrl } from './files-api.js';
 import {
   changeState, getState, getCurrentUser, getCurrentSpace, getMember, getModule, getSpace,
   getSpaceOfModule, getRows, onModuleDataChange, subscribe, HOME_TAB_ID,
@@ -37,9 +38,9 @@ import { getModuleType } from '../modules/registry.js';
 import { showToast } from '../ui/toast.js';
 
 /** The module types the server keeps (the Board and Forum since Cycle 13; Chat and Files come later). */
-export const SERVER_TYPES = ['upnext', 'events', 'calendar', 'todo', 'note', 'announcements', 'forum'];
+export const SERVER_TYPES = ['upnext', 'events', 'calendar', 'todo', 'note', 'announcements', 'forum', 'vault'];
 /** What the module list offers on these pages: the Calendar is already there, and stays. */
-export const OFFERED_TYPES = ['upnext', 'announcements', 'forum', 'events', 'todo', 'note'];
+export const OFFERED_TYPES = ['upnext', 'announcements', 'forum', 'events', 'todo', 'note', 'vault'];
 
 const SAVE_DELAY_MS = 400;
 const DOCUMENT_DELAY_MS = 800;
@@ -88,12 +89,7 @@ export function applyPage(state, copy, page) {
     return module;
   });
   const cover = copy.appearance?.cover ?? {};
-  copy.appearance = {
-    ...copy.appearance,
-    cover: page.cover.kind === 'preset'
-      ? { ...cover, kind: 'preset', preset: page.cover.preset, height: page.cover.height }
-      : { ...cover, kind: cover.kind === 'image' ? 'image' : 'none' },
-  };
+  copy.appearance = { ...copy.appearance, cover: localCover(page.cover, cover) };
   copy.serverPageVersion = page.version;
   copy.serverPageAllowed = page.allowed;
   onServer.set(copy.id, JSON.stringify(sentFrom(page)));
@@ -122,15 +118,32 @@ function putDocument(module, doc, { force = false } = {}) {
 
 // ─── What's sent ────────────────────────────────────────────────────────────
 
+/**
+ * The server's cover, in the website's shape. An uploaded photo (Cycle 15)
+ * is shown from its address on our server.
+ */
+function localCover(server, before = {}) {
+  if (server.kind === 'preset') return { ...before, kind: 'preset', preset: server.preset, height: server.height };
+  if (server.kind === 'photo' && server.file_id) {
+    return { ...before, kind: 'image', image: openUrl(server.file_id), fileId: server.file_id, height: server.height };
+  }
+  return { ...before, kind: 'none', image: null, fileId: null };
+}
+
+/** The cover as the server takes it. */
+function serverCover(cover) {
+  const height = cover.height === 'tall' ? 'tall' : 'short';
+  if (cover.kind === 'preset') return { kind: 'preset', preset: cover.preset ?? '', file_id: null, height };
+  if (cover.kind === 'image' && cover.fileId) return { kind: 'photo', preset: '', file_id: cover.fileId, height };
+  return NO_COVER;
+}
+
 /** The page as it would be sent (PUT …/page, without the version). */
 function pageOf(copy) {
   const tabs = (copy.tabs?.length ? copy.tabs : [{ id: HOME_TAB_ID, name: 'Home' }]).map((t) => ({ id: t.id, name: t.name }));
-  const cover = copy.appearance?.cover ?? {};
   return {
     tabs,
-    cover: cover.kind === 'preset'
-      ? { kind: 'preset', preset: cover.preset ?? '', height: cover.height === 'tall' ? 'tall' : 'short' }
-      : NO_COVER,
+    cover: serverCover(copy.appearance?.cover ?? {}),
     modules: copy.modules
       // Every module the server sent is sent back, even a kind this code doesn't
       // know yet (a newer website or app added it), so saving never drops it.
@@ -143,13 +156,13 @@ function pageOf(copy) {
   };
 }
 
-const NO_COVER = { kind: 'none', preset: '', height: 'short' };
+const NO_COVER = { kind: 'none', preset: '', file_id: null, height: 'short' };
 
 /** The same shape, from the server's page. */
 function sentFrom(page) {
   return {
     tabs: page.tabs.map((t) => ({ id: t.id, name: t.name })),
-    cover: page.cover.kind === 'preset' ? { kind: 'preset', preset: page.cover.preset, height: page.cover.height } : NO_COVER,
+    cover: serverCover(localCover(page.cover)),
     modules: page.modules.map((m) => ({ id: m.id, type: m.type, title: m.title, span: m.span, rows: m.rows, tab: m.tab, list_id: m.list_id ?? null })),
   };
 }
@@ -240,12 +253,14 @@ async function sendPage(spaceId) {
 function showPage(spaceId, page) {
   const newLists = page.modules.filter((m) => m.list_id && !getModule(m.id)).map((m) => m.list_id);
   const newBoards = page.modules.filter((m) => (m.type === 'announcements' || m.type === 'forum') && !getModule(m.id)).map((m) => m.id);
+  const newFiles = page.modules.filter((m) => m.type === 'vault' && !getModule(m.id)).map((m) => m.id);
   changeState((state) => {
     const copy = getSpace(spaceId);
     if (copy) applyPage(state, copy, page);
   }, 'space', 'layout');
   if (newLists.length) refreshTaskList(newLists[0], spaceId).catch(() => {});
   if (newBoards.length) loadBoards(spaceId, newBoards).catch(() => {});
+  if (newFiles.length) loadFiles(spaceId, newFiles).catch(() => {});
 }
 
 // ─── A Document's words ─────────────────────────────────────────────────────

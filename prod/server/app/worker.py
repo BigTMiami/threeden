@@ -1,5 +1,6 @@
 """The worker: sends notification emails and pushes, and task reminders
-(once a minute). `python -m app.worker`.
+(once a minute), and deletes files from storage once they're deleted here
+(app/files/tidy.py). `python -m app.worker`.
 
 It runs in its own container, with the API's code. The API adds jobs to the
 `jobs` table and sends a Postgres NOTIFY when it does, so the worker wakes
@@ -20,6 +21,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.db import SessionLocal
 from app.core.settings import get_settings
+from app.files import tidy as files
 from app.notifications import delivery
 from app.notifications.notify import WAKE_WORKER
 from app.tasks import reminders
@@ -78,8 +80,12 @@ def main() -> None:
                         ran = delivery.run_due(db)
                         if ran:
                             log.info("ran %d job(s)", ran)
+                        deleted = files.delete_stored(db)
+                        if deleted:
+                            log.info("deleted %d file(s) from storage", deleted)
                         if time.monotonic() - last_tidy > TIDY_EVERY:
                             delivery.tidy(db)
+                            files.tidy(db)
                             last_tidy = time.monotonic()
                 except Exception:
                     # For example, the tables aren't made yet (the worker can

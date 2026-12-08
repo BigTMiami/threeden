@@ -26,6 +26,9 @@
 #   SMTP_USERNAME, SMTP_PASSWORD      from Parameter Store (ses_setup.sh)
 #   APNS_KEY_ID, APNS_TEAM_ID         pushes through Apple (the worker; step 9.9)
 #   APNS_KEY                          from Parameter Store: the .p8 key, one line
+#   FILES_BUCKET, FILES_PREFIX, AWS_REGION   where the group's files go (the API
+#                         and worker; empty: Files isn't set up, as for make prod-local)
+#   FILES_ACCESS_KEY_ID, FILES_SECRET_ACCESS_KEY   from Parameter Store (files_setup.sh)
 #
 # Differences from compose.yaml: the `prod` API stage (no dev packages, no
 # --reload, two workers, code baked in), a web image with the site baked in,
@@ -76,6 +79,14 @@ services:
       # Trust Caddy's X-Forwarded-For, so rate limits see each visitor's
       # address. Safe because only Caddy can reach the API.
       FORWARDED_ALLOW_IPS: "*"
+      # The group's files, in S3 (docs/dev_plan_files.md). The key reaches
+      # only that bucket; it comes from Parameter Store (files_setup.sh).
+      <<: &files
+        FILES_BUCKET: ${FILES_BUCKET:-}
+        FILES_PREFIX: ${FILES_PREFIX:-}
+        AWS_REGION: ${AWS_REGION:-us-east-1}
+        FILES_ACCESS_KEY_ID: ${FILES_ACCESS_KEY_ID:-}
+        FILES_SECRET_ACCESS_KEY: ${FILES_SECRET_ACCESS_KEY:-}
     # No ports: Caddy reaches it as api:8000.
     depends_on:
       db: { condition: service_healthy }
@@ -117,6 +128,8 @@ services:
       APNS_KEY: ${APNS_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      # Deletes files from S3 once they're deleted here.
+      <<: *files
     depends_on:
       db: { condition: service_healthy }
     # Alive: it touched /tmp/worker-alive in the last minute.

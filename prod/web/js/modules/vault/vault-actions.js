@@ -10,11 +10,28 @@
  * Every change is saved straight away and then `onChange()` is called so
  * the view can redraw. `saveQuietly` is the exception: it saves without
  * redrawing, for the note editor, where a redraw would interrupt typing.
+ *
+ * On a group the 3den server keeps (context.onServer, Cycle 15), new items
+ * get ids the server takes, uploads go to the server's storage
+ * (context.uploadToServer), and a delete has no Undo: the server has
+ * already deleted it.
  */
 
 import { makeId } from '../../ui/dom.js';
 import { showToast } from '../../ui/toast.js';
 import { idsWithDescendants, readFileAsDataUrl, MAX_STORED_FILE_BYTES } from './vault-data.js';
+
+/**
+ * A random id the server takes (a UUID). Not crypto.randomUUID(), which
+ * only works on https and localhost pages, not http://afmstudio.local.
+ */
+function uuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; // version 4
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 export function createVaultActions(context, { onChange }) {
   const me = context.currentUser;
@@ -32,13 +49,19 @@ export function createVaultActions(context, { onChange }) {
 
   /** Add a folder, note, link or file to `parentId` (null = top level). */
   function createItem(fields, parentId) {
-    const item = { id: makeId('item'), parentId, createdBy: me.id, ...touched(), ...fields };
+    const id = context.onServer ? uuid() : makeId('item');
+    const item = { id, parentId, createdBy: me.id, ...touched(), ...fields };
     update((data) => data.items.push(item));
     return item;
   }
 
   /** Add files picked from the device. Big files are listed without their contents. */
   async function uploadFiles(files, parentId) {
+    if (context.uploadToServer) {
+      await context.uploadToServer(files, parentId);
+      onChange();
+      return;
+    }
     for (const file of files) {
       const isSmallEnough = file.size <= MAX_STORED_FILE_BYTES;
       const dataUrl = isSmallEnough ? await readFileAsDataUrl(file) : null;
@@ -77,6 +100,10 @@ export function createVaultActions(context, { onChange }) {
     update((data) => { data.items = data.items.filter((i) => !removedIds.has(i.id)); });
 
     const extra = removedIds.size > 1 ? ` and ${removedIds.size - 1} inside it` : '';
+    if (context.onServer) {
+      showToast(`Deleted "${item.name}"${extra}.`);
+      return;
+    }
     showToast(`Deleted "${item.name}"${extra}.`, {
       actionLabel: 'Undo',
       onAction: () => { context.saveData(before); onChange(); },

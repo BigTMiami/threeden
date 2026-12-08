@@ -54,7 +54,8 @@ const stripIds = (value) => JSON.parse(JSON.stringify(value ?? null, (key, v) =>
 
 /** The page's first vault module, or null. */
 function vaultOf(space) {
-  return space?.modules.find((m) => m.type === 'vault' && Array.isArray(m.data?.items)) ?? null;
+  // Not a Files module on the server (Cycle 15, serverFiles): it keeps uploads only.
+  return space?.modules.find((m) => m.type === 'vault' && Array.isArray(m.data?.items) && !m.serverFiles) ?? null;
 }
 
 /**

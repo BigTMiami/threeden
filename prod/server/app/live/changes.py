@@ -22,6 +22,7 @@ Cycle 10's design note):
     {"t": "page", "space": "<id>"}      (Cycle 12: its tabs, modules, cover or a Document)
     {"t": "board", "space": "<id>", "module": "<id>"}   (Cycle 13: a post, comment or like)
     {"t": "forum", "space": "<id>", "module": "<id>"}   (Cycle 13: a thread or reply)
+    {"t": "files", "space": "<id>", "module": "<id>"}   (Cycle 15: a file or folder)
     {"t": "bye", "session": "<id>"}     (only to the hub: it closes those connections)
 """
 
@@ -36,6 +37,7 @@ from app.auth.models import AuthSession
 from app.board.models import BoardComment, BoardLike, BoardPost
 from app.events.models import Event, EventCohost, EventInvitee, EventRsvp
 from app.events.visibility import visible_to
+from app.files.models import Folder, StoredFile
 from app.forum.models import ForumReply, ForumThread
 from app.notifications.models import Notification
 from app.pages.models import Page, PageModule
@@ -76,6 +78,8 @@ def _keys(obj: object) -> list[Key]:
         case BoardPost() | ForumThread():
             kind = "board" if isinstance(obj, BoardPost) else "forum"
             return [(kind, str(obj.space_id), obj.module_id)]
+        case Folder() | StoredFile() if obj.module_id:
+            return [("files", str(obj.space_id), obj.module_id)]
         case BoardComment() | BoardLike():
             return [("boardpost", str(obj.post_id))]
         case ForumReply():
@@ -120,7 +124,7 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
     out: list[tuple[list[str], dict]] = []
     spaces: dict[str, set[str]] = {}
     lists: dict[str, tuple[str, str]] = {}  # list id: (group, owner), if known
-    boards: set[Key] = set()  # (board or forum, group, module)
+    boards: set[Key] = set()  # (board, forum or files; group; module)
     for key in sorted(noted):
         kind = key[0]
         if kind == "task":
@@ -155,7 +159,7 @@ def messages(db: Session, noted: set[Key]) -> list[tuple[list[str], dict]]:
                         parent.module_id,
                     )
                 )
-        elif kind in ("board", "forum"):
+        elif kind in ("board", "forum", "files"):
             boards.add(key)
     for what, space_id, module_id in sorted(boards):
         message = {"t": what, "space": space_id, "module": module_id}

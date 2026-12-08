@@ -30,6 +30,7 @@ import { areNotificationsOpen } from '../editor/notification-bell.js';
 import { refreshTaskList } from './tasks-api.js';
 import { refreshPage } from './page-api.js';
 import { refreshBoard } from './boards-api.js';
+import { refreshFiles } from './files-api.js';
 
 const RETRY_AFTER_MS = [1000, 2000, 5000, 10_000, 30_000];
 const SIGNED_OUT = 4401;
@@ -129,6 +130,9 @@ function handle(data) {
     case 'board':
     case 'forum':
       refreshBoard(data.space, data.module).catch(() => {});
+      break;
+    case 'files':
+      refreshFiles(data.space, data.module).catch(() => {});
       break;
     case 'bye': {
       // Signed out (here, or from another device). The close (4401) follows.

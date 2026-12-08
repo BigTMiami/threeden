@@ -18,6 +18,7 @@ from app.core.settings import get_settings
 from app.core.version import VERSION
 from app.events import home
 from app.events import routes as events
+from app.files import routes as files
 from app.forum import routes as forum
 from app.hello import routes as hello
 from app.live import changes  # noqa: F401  (watches every session's changes)
@@ -90,5 +91,6 @@ app.include_router(tasks.router)
 app.include_router(pages.router)
 app.include_router(board.router)
 app.include_router(forum.router)
+app.include_router(files.router)
 app.include_router(notifications.router)
 app.include_router(live.router)

@@ -8,6 +8,31 @@ with the date.
 
 ## Open
 
+### Small previews of photos in Files
+
+*Added Dec 8, 2026 (Cycle 15).*
+
+**What:** the worker makes a small copy of each uploaded photo. The website's
+grid and an iPhone grid view then show those, not the full photo.
+
+**Why it matters:** today the website loads each full photo (up to about
+1 MB after shrinking) just to show it small, and the iPhone app shows Files
+only as a list.
+
+**When:** the next plan, with PDF previews.
+
+### File storage for `make prod-local`
+
+*Added Dec 8, 2026 (Cycle 15).*
+
+**What:** give the production stack on the Mac somewhere to keep files, so
+Files works there too.
+
+**Why it matters:** today Files says "isn't set up" on `make prod-local`, so
+uploads are only tried on the dev stack and the testing server.
+
+**When:** if `make prod-local` is used to try Files before a deploy.
+
 ### Continuous database backups with wal-g
 
 *Added Dec 4, 2026. On hold.*

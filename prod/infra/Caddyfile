@@ -8,6 +8,17 @@
 		reverse_proxy api:8000
 	}
 
+	# The S3 stand-in (SeaweedFS), for upload and download links on this
+	# Mac. The path is the bucket's name, and the Host header is passed on
+	# as it came, so the links' signatures still match.
+	@files path /threeden-files /threeden-files/*
+	handle @files {
+		request_body {
+			max_size 30MB
+		}
+		reverse_proxy seaweedfs:8333
+	}
+
 	# The files the browser shares with the server (prod/shared/): the
 	# permission table and the version. Nothing else from that folder.
 	@shared path /shared/permissions.json /shared/version.json

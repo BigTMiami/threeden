@@ -10,7 +10,8 @@ import Foundation
 ///     {"t":"bell"}                        your notifications
 ///     {"t":"tasks","list":…,"space":…}    a task list (space: null for your own)
 ///     {"t":"page","space":…}              a group's page: its tabs, modules or Documents
-///     {"t":"board","space":…,"module":…}  a Board: a post, comment or like (also "forum")
+///     {"t":"board","space":…,"module":…}  a Board: a post, comment or like (also "forum",
+///                                          and "files": a file or folder, Cycle 15)
 ///     {"t":"bye"}                         this sign-in was signed out
 ///
 /// It closes when the app goes to the background and opens again when it
@@ -56,7 +57,7 @@ final class LiveConnection {
             case "page":
                 guard let space = object["space"] as? String else { return nil }
                 self = .change(.page(space))
-            case "board", "forum":
+            case "board", "forum", "files":
                 guard let space = object["space"] as? String, let module = object["module"] as? String else { return nil }
                 self = .change(.board(space: space, module: module))
             case "event":

@@ -18,8 +18,8 @@ up: ## start the stack in the background
 down: ## stop it (data kept)
 	$(COMPOSE) down
 
-build: ## rebuild the API image (after changing dependencies)
-	$(COMPOSE) build api
+build: ## rebuild the API and worker images (after changing dependencies)
+	$(COMPOSE) build api worker
 
 logs: ## follow the API's and the worker's logs
 	$(COMPOSE) logs -f api worker

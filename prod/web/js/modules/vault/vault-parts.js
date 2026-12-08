@@ -20,7 +20,7 @@ import { isRemovedModule, putBack } from '../../state/module-backups.js';
 import { showToast } from '../../ui/toast.js';
 import { timeAgo } from '../../utils/dates.js';
 
-export const TOP_LEVEL_NAME = 'Vault';
+export const TOP_LEVEL_NAME = 'Files';
 
 /**
  * The "+ New" menu, in order. The first seven are always shown; "More" opens
@@ -49,7 +49,7 @@ export const MORE_MENU_ENTRIES = [
  * The "+ New" choices. `onPick(action)` gets e.g. 'note' or 'module:sheet'.
  * `moreOpen` starts with "More" open (the menu remembers it while it's drawn).
  */
-export function renderNewMenu(onPick, { moreOpen = false } = {}) {
+export function renderNewMenu(onPick, { moreOpen = false, onServer = false } = {}) {
   const entry = (item) => h('button', {
     type: 'button',
     role: 'menuitem',
@@ -76,6 +76,11 @@ export function renderNewMenu(onPick, { moreOpen = false } = {}) {
       if (open) more.querySelector('button')?.focus();
     },
   }, icon(moreOpen ? 'chevronUp' : 'chevronDown', 14), moreOpen ? ' Less' : ' More');
+  // A server group (Cycle 15) keeps uploaded files and folders only, for now.
+  if (onServer) {
+    return h('div', { class: 'vault__menu', role: 'menu', 'aria-label': 'Create new' },
+      NEW_MENU_ENTRIES.filter((item) => item.action === 'upload' || item.action === 'folder').map(entry));
+  }
   return h('div', { class: 'vault__menu', role: 'menu', 'aria-label': 'Create new' },
     NEW_MENU_ENTRIES.map(entry),
     toggle,
@@ -241,7 +246,7 @@ function renderOpenItemView(item, { items, folderName, onBack, context, actions,
   const access = context.isVisitor ? 'edit' : documentAccess(context.moduleId, item, me);
   const targets = context.isVisitor ? [] : articleTargets(getSpace(context.spaceId), me);
   const onTurn = (targetModuleId) => turnNoteIntoArticle(context.getData().items.find((i) => i.id === item.id) ?? item, { vaultModuleId: context.moduleId, targetModuleId, me });
-  const shareButton = context.isVisitor || !me || me.isGuest ? null
+  const shareButton = context.isVisitor || !me || me.isGuest || context.onServer ? null
     : documentShareButton({ vaultModuleId: context.moduleId, itemId: item.id });
   // The vault's full page: documents, articles, and module files open in their full editor (vault-full-editor.js).
   if (full && hasFullEditor(item)) {
@@ -295,7 +300,7 @@ function renderOpenItemView(item, { items, folderName, onBack, context, actions,
     });
   }
   // Photos can be edited by whoever added them, or by people who can moderate this vault.
-  const mayEdit = !context.isVisitor && (item.createdBy === context.currentUser?.id || context.can('moderate'));
+  const mayEdit = !context.isVisitor && !context.onServer && (item.createdBy === context.currentUser?.id || context.can('moderate'));
   const onEditPhoto = mayEdit ? (edited, { asCopy }) => {
     const file = { mimeType: 'image/jpeg', size: Math.round(edited.src.length * 0.75), dataUrl: edited.src };
     if (asCopy) {

@@ -15,12 +15,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import CurrentAuth
 from app.core.db import get_db
+from app.files.models import StoredFile
 from app.pages.clean import clean_html
 from app.pages.models import HOME, Page, PageModule
 from app.pages.schemas import (
@@ -47,6 +48,7 @@ DB = Annotated[Session, Depends(get_db)]
 MEMBERS_ONLY = "Only the group’s members can see its page."
 CANT_EDIT = "Only some members can change this group’s page."
 CANT_COVER = "Only some members can change this group’s cover."
+NO_COVER_PHOTO = "That cover photo isn’t there. Upload it again."
 EDITED = "Someone else changed this page while you were changing it."
 DOC_EDITED = "Someone else changed this Document while you were writing."
 NOT_FOUND = "This module isn’t on the page."
@@ -201,6 +203,22 @@ def _check(db: Session, space: Space, body: PageIn, current: dict[str, PageModul
             raise _bad(NOT_A_LIST)
 
 
+def _check_cover(db: Session, space: Space, body: PageIn) -> None:
+    """A photo cover is a finished upload of this group's, from the cover's
+    upload link (not a file from a Files module)."""
+    cover = body.cover
+    if cover.kind != "photo":
+        return
+    stored = db.get(StoredFile, cover.file_id) if cover.file_id else None
+    if (
+        stored is None
+        or stored.space_id != space.id
+        or stored.module_id is not None
+        or stored.status != "ready"
+    ):
+        raise _bad(NO_COVER_PHOTO)
+
+
 def _live(page: Page) -> list[PageModule]:
     """The modules on the page now, tab by tab, each tab's in order."""
     order = {tab["id"]: i for i, tab in enumerate(page.tabs)}
@@ -262,13 +280,16 @@ def save_page(space_id: uuid.UUID, body: PageIn, auth: CurrentAuth, db: DB) -> P
     live = _live(page)
     layout_changed = _layout(page.tabs, live) != _wanted(body)
     cover = body.cover.model_dump(mode="json")
-    cover_changed = cover != {**{"kind": "none", "preset": "", "height": "short"}, **page.cover}
+    before = {"kind": "none", "preset": "", "file_id": None, "height": "short", **page.cover}
+    cover_changed = cover != before
     if not (layout_changed or cover_changed):
         return _out(db, space, role, page)
     allowed = _allowed(space, role)
     require(not layout_changed or allowed.edit, CANT_EDIT)
     require(not cover_changed or allowed.customize, CANT_COVER)
     _check(db, space, body, current)
+    if cover_changed:
+        _check_cover(db, space, body)
 
     now = datetime.now(UTC)
     tab_ids = {tab.id for tab in body.tabs}
@@ -293,6 +314,9 @@ def save_page(space_id: uuid.UUID, body: PageIn, auth: CurrentAuth, db: DB) -> P
             row.deleted_at = now
     page.tabs = [tab.model_dump() for tab in body.tabs]
     page.cover = cover
+    if before.get("file_id") and before["file_id"] != cover.get("file_id"):
+        # A replaced photo goes (its stored copy follows: app/files/tidy.py).
+        db.execute(delete(StoredFile).where(StoredFile.id == uuid.UUID(before["file_id"])))
     page.version += 1
     page.updated_by = me
     db.commit()

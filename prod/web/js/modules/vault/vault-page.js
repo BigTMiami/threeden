@@ -161,7 +161,7 @@ export function renderVaultPage(container, context) {
         'aria-expanded': String(view.isMenuOpen),
         onClick: () => { view.isMenuOpen = !view.isMenuOpen; drawToolbar(); },
       }, icon('plus', 16), ' New'),
-      view.isMenuOpen ? renderNewMenu(startCreating) : null,
+      view.isMenuOpen ? renderNewMenu(startCreating, { onServer: context.onServer }) : null,
     ]);
   }
 
@@ -266,7 +266,7 @@ export function renderVaultPage(container, context) {
         ? h('h2', { class: 'vault-page__heading' }, `${shown.length} ${shown.length === 1 ? 'result' : 'results'} for "${view.search.trim()}"`)
         : h('div', { class: 'vault-page__path' }, renderBreadcrumbs(),
           // The folder you're in: who can open it, where it's shared, Publish (with a cover photo).
-          view.folderId && !context.isVisitor && me && !me.isGuest ? documentShareButton({ vaultModuleId: context.moduleId, itemId: view.folderId }) : null),
+          view.folderId && !context.isVisitor && !context.onServer && me && !me.isGuest ? documentShareButton({ vaultModuleId: context.moduleId, itemId: view.folderId }) : null),
       view.selecting ? renderSelectBar(shown) : null,
       shared.length ? h('button', { type: 'button', class: 'vault-page__shared-link', onClick: () => openFolder(SHARED) },
         icon('people', 16), ` ${sharedName}`, h('span', { class: 'vault-page__shared-count' }, String(shared.length)), icon('chevronRight', 14)) : null,
@@ -369,16 +369,16 @@ export function renderVaultPage(container, context) {
         ` ${n ? `${n} selected` : 'Select all'}`),
       h('span', { class: 'vault-select__actions' },
         act('Move', 'folder', () => { view.bulkMoving = !view.bulkMoving; drawMain(); }),
-        act('Share', 'people', () => openShareMany({ vaultModuleId: context.moduleId, itemIds: chosen.map((i) => i.id), onDone: drawAll })),
+        context.onServer ? null : act('Share', 'people', () => openShareMany({ vaultModuleId: context.moduleId, itemIds: chosen.map((i) => i.id), onDone: drawAll })),
         act('Download', 'download', () => {
           const done = chosen.filter(downloadItem).length;
           showToast(done ? `Downloading ${done} ${done === 1 ? 'file' : 'files'}.` : 'Nothing here can be downloaded.');
         }, { disabled: !files.length }),
-        canCreate ? act('Make a copy', 'layers', () => {
+        canCreate && !context.onServer ? act('Make a copy', 'layers', () => {
           for (const item of files) actions.createItem({ ...structuredClone(item), id: undefined, name: `${item.name} (copy)`, sharedWith: undefined }, item.parentId);
           showToast(`Made ${files.length} ${files.length === 1 ? 'copy' : 'copies'}.`);
         }, { disabled: !files.length }) : null,
-        act(verb, verb === 'Publish' ? 'newspaper' : 'announcements', () => openPublishDialog({ entries: chosen.map((item) => ({ vaultModuleId: context.moduleId, item })) })),
+        context.onServer ? null : act(verb, verb === 'Publish' ? 'newspaper' : 'announcements', () => openPublishDialog({ entries: chosen.map((item) => ({ vaultModuleId: context.moduleId, item })) })),
         act('Delete', 'trash', () => bulkDelete(deletable), { disabled: !deletable.length, danger: true })),
       view.bulkMoving && n ? renderBulkMove(chosen) : null);
   }
@@ -473,7 +473,7 @@ export function renderVaultPage(container, context) {
       moreMenu({
         label: `More for “${item.name}”`,
         items: [
-          !context.isVisitor && me && !me.isGuest && item.kind !== 'link' ? { label: 'Share', icon: 'share', onSelect: () => openShareMany({ vaultModuleId: context.moduleId, itemIds: [item.id], onDone: drawMain }) } : null,
+          !context.isVisitor && !context.onServer && me && !me.isGuest && item.kind !== 'link' ? { label: 'Share', icon: 'share', onSelect: () => openShareMany({ vaultModuleId: context.moduleId, itemIds: [item.id], onDone: drawMain }) } : null,
           { label: 'Rename', icon: 'pencil', onSelect: () => { view.renamingItemId = item.id; drawMain(); } },
           { label: 'Move', icon: 'folder', onSelect: () => { view.movingItemId = item.id; drawMain(); } },
           canDelete(item) ? { label: 'Delete', icon: 'trash', danger: true, onSelect: () => actions.deleteItem(item) } : null,

@@ -116,7 +116,8 @@ export function renderToArticle({ targets, draft, writers, onTurn, onOpenDraft }
  * @param {Element}  [options.shareButton]  the Sharing button (js/ui/document-sharing.js), beside the name
  */
 export function renderFileView(item, { folderName, onBack, items, onEditPhoto = null, shareButton = null }) {
-  const isPhoto = item.file?.dataUrl && item.file.mimeType?.startsWith('image/') && item.file.mimeType !== 'image/svg+xml';
+  // Only a photo kept here (a data: URL) can be edited; a server file's dataUrl is its address (Cycle 15).
+  const isPhoto = item.file?.dataUrl?.startsWith('data:') && item.file.mimeType?.startsWith('image/') && item.file.mimeType !== 'image/svg+xml';
   let asCopy = false;
   const editBar = onEditPhoto && isPhoto
     ? h('div', { class: 'vault-file__edit' },
@@ -145,6 +146,16 @@ function renderPreview(item) {
 
   if (!dataUrl) {
     return previewMessage(`This file is ${formatBytes(size)}. The prototype only stores files up to ${formatBytes(MAX_STORED_FILE_BYTES)}, so it's listed here without a preview.`);
+  }
+  if (mimeType.startsWith('image/') && mimeType !== 'image/svg+xml') {
+    return h('img', { class: 'vault-file__image', src: dataUrl, alt: item.name });
+  }
+  // A file on the server (Cycle 15): its address, which opens it in a new tab.
+  if (!dataUrl.startsWith('data:')) {
+    if (mimeType.startsWith('video/')) return h('video', { class: 'vault-file__image', src: dataUrl, controls: true });
+    return h('div', { class: 'vault-file__no-preview' }, icon('file', 28),
+      h('p', {}, `${formatBytes(size)}.`),
+      h('a', { class: 'button button--small', href: dataUrl, target: '_blank', rel: 'noopener', 'data-open-file': item.id }, icon('download', 14), ' Open'));
   }
   if (mimeType.startsWith('image/')) {
     return h('img', { class: 'vault-file__image', src: dataUrl, alt: item.name });

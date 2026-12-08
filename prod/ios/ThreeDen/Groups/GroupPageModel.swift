@@ -14,6 +14,8 @@ final class GroupPageModel {
     /// Each Board and Forum on the page, by module id, for their cards (Cycle 13).
     private(set) var boards: [String: Board] = [:]
     private(set) var forums: [String: Forum] = [:]
+    /// Each Files module's folders and files, for its card (Cycle 15).
+    private(set) var files: [String: FilesListing] = [:]
     /// The tab being shown.
     var tabID = "home"
 
@@ -37,6 +39,8 @@ final class GroupPageModel {
                 if let board = try? await api.board(in: spaceID, module: module.id) { boards[module.id] = board }
             case .forum:
                 if let forum = try? await api.forum(in: spaceID, module: module.id) { forums[module.id] = forum }
+            case .vault:
+                if let listing = try? await api.files(in: spaceID, module: module.id) { files[module.id] = listing }
             default:
                 break
             }

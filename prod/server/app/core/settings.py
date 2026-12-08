@@ -41,6 +41,21 @@ class Settings(BaseSettings):
     apns_team_id: str = ""
     apns_topic: str = "com.threeden.Threeden"  # the app's bundle ID
 
+    # Files (docs/dev_plan_files.md). With no bucket, Files says it isn't set
+    # up here (make prod-local). On the Mac, compose.yaml points these at
+    # SeaweedFS; on the testing server, at the S3 bucket (files_setup.sh).
+    files_bucket: str = ""
+    # Where this environment's files go in the bucket ("testing/").
+    files_prefix: str = ""
+    # The stand-in's address inside Docker; empty for Amazon S3 itself.
+    files_endpoint: str = ""
+    # "same-origin": sign links for the address the request came to, which
+    # Caddy passes on to the stand-in. Empty: S3's own address.
+    files_public_url: str = ""
+    files_access_key_id: str = ""
+    files_secret_access_key: str = ""
+    aws_region: str = "us-east-1"
+
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"

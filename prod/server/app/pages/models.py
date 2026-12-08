@@ -29,7 +29,7 @@ from app.core.db import Base
 HOME = "home"
 # The module types the server keeps. Board ("announcements") and Forum came in
 # Cycle 13; Chat and Files join in Cycles 14–15.
-TYPES = ("upnext", "events", "calendar", "todo", "note", "announcements", "forum")
+TYPES = ("upnext", "events", "calendar", "todo", "note", "announcements", "forum", "vault")
 
 
 class Page(Base):
@@ -40,7 +40,8 @@ class Page(Base):
     )
     # [{"id": "home", "name": "Home"}, …]: Home is always first.
     tabs: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    # {"kind": "none"} or {"kind": "preset", "preset": "meadow", "height": "short"}.
+    # {"kind": "none"}, {"kind": "preset", "preset": "meadow", "height": "short"},
+    # or {"kind": "photo", "file_id": "<id>", "height": "tall"} (Cycle 15).
     cover: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=lambda: {"kind": "none"}, server_default=sql("""'{"kind": "none"}'::jsonb""")
     )

@@ -23,11 +23,13 @@ class ModuleType(StrEnum):
     note = "note"
     announcements = "announcements"  # the Board (Cycle 13)
     forum = "forum"
+    vault = "vault"  # Files (Cycle 15)
 
 
 class CoverKind(StrEnum):
     none = "none"
     preset = "preset"
+    photo = "photo"  # an uploaded picture (Cycle 15)
 
 
 class CoverHeight(StrEnum):
@@ -41,12 +43,13 @@ class Tab(BaseModel):
 
 
 class Cover(BaseModel):
-    """The banner at the top of the page: none, or one of the website's
-    preset pictures (web/js/groups/appearance.js, COVER_PRESETS). Uploaded
-    photos wait for Files."""
+    """The banner at the top of the page: none, one of the website's preset
+    pictures (web/js/groups/appearance.js, COVER_PRESETS), or an uploaded
+    photo (POST /spaces/{id}/cover/uploads; shown from /files/{id}/open)."""
 
     kind: CoverKind = CoverKind.none
     preset: str = Field(default="", pattern=r"^([a-z0-9-]{1,40})?$")
+    file_id: uuid.UUID | None = Field(default=None, description="The photo, when kind is photo")
     height: CoverHeight = CoverHeight.short
 
 

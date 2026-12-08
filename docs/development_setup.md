@@ -42,7 +42,9 @@ flowchart LR
 ```
 
 Later cycles add a `worker`, `mailpit` (catches outgoing email so you can
-read it at `localhost:8025`), and `minio` or `garage` (S3 stand-in).
+read it at `localhost:8025`), and `seaweedfs` (Cycle 15: the S3 stand-in that
+keeps the group's files on your Mac; see
+[dev_plan_files.md](dev_plan_files.md), "What SeaweedFS is for").
 
 ## 1. Install the tools (once per Mac)
 
@@ -174,6 +176,9 @@ services:
 
   mailpit:                         # catches the worker's emails: read them at http://localhost:8025
     image: axllent/mailpit:v1.34.0
+
+  seaweedfs:                       # the group's files, on this Mac only (Cycle 15); Caddy passes /threeden-files/… to it
+    image: chrislusf/seaweedfs:4.54
 
   worker:                          # sends notification emails and pushes (Cycle 9)
     build: ./server                # the API's code, started another way

@@ -49,7 +49,7 @@ flowchart LR
     DB[("Postgres")]
   end
 
-  S3[("Object storage<br/>S3 / R2 / MinIO")]
+  S3[("Object storage<br/>S3 / R2 / SeaweedFS")]
   MAIL["Email<br/>SES or Postmark"]
   PUSH["Push<br/>APNs, Web Push, FCM"]
 
@@ -90,7 +90,7 @@ browser sees one site (which keeps cookies simple and avoids CORS).
 | Data model | Real tables for anything shared, checked, or queried; `jsonb` for each module's own data | Proposed (from infrastructure_review.md) |
 | Jobs | Postgres-backed queue (Procrastinate or `SKIP LOCKED`) | Proposed |
 | Live updates | WebSocket at `/api/v1/live`, Postgres LISTEN/NOTIFY between processes | Proposed |
-| Files | Object storage with signed URLs; MinIO or Garage locally | Proposed |
+| Files | Object storage with signed URLs; SeaweedFS locally | Cycle 15 (dev_plan_files.md) |
 | Testing server | One EC2 instance running Docker Compose, files on S3 | From your plan |
 
 ## 4. Clients
@@ -474,9 +474,10 @@ flowchart LR
 4. Downloads use short-lived signed URLs, issued only after the vault's
    sharing rules allow it.
 
-Locally, MinIO or Garage stands in for S3 (check MinIO's license and status
-first). On EC2, S3; later perhaps Cloudflare R2, which doesn't charge for
-data sent out.
+Locally, SeaweedFS stands in for S3 (MinIO, first suggested here, is no
+longer maintained). On EC2, S3; later perhaps Cloudflare R2, which doesn't
+charge for data sent out. The full design, with diagrams, is in
+[dev_plan_files.md](dev_plan_files.md) ("How it fits together").
 
 ## 10. Notifications and delivery
 
@@ -500,7 +501,7 @@ notification rows, so they never disagree.
 flowchart LR
   subgraph Mac["Each Mac (desktop and laptop)"]
     VS["VS Code / Xcode"] --> GIT["Git"]
-    DC["docker compose:<br/>caddy, api, db<br/>(+ worker, minio, mailpit later)"]
+    DC["docker compose:<br/>caddy, api, db<br/>(+ worker, mailpit, seaweedfs)"]
     SIM["iOS Simulator / iPhone"] --> DC
   end
   GIT -->|push| GH["GitHub"]

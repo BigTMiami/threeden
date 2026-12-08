@@ -134,7 +134,7 @@ export function renderVaultCard(container, context) {
     }, icon('plus', 14), ' New');
 
     replaceChildren(toolbar, breadcrumbs, canCreate ? h('div', { class: 'vault__new' }, newButton) : null);
-    replaceChildren(menuSlot, isMenuOpen ? renderNewMenu(startCreating) : null);
+    replaceChildren(menuSlot, isMenuOpen ? renderNewMenu(startCreating, { onServer: context.onServer }) : null);
   }
 
   /** Close the "+ New" menu on outside clicks and Escape. */
@@ -215,7 +215,7 @@ export function renderVaultCard(container, context) {
     return moreMenu({
       label: `More for “${item.name}”`,
       items: [
-        !context.isVisitor && me && !me.isGuest && item.kind !== 'link' ? { label: 'Share', icon: 'share', onSelect: () => openShareMany({ vaultModuleId: context.moduleId, itemIds: [item.id], onDone: redraw }) } : null,
+        !context.isVisitor && !context.onServer && me && !me.isGuest && item.kind !== 'link' ? { label: 'Share', icon: 'share', onSelect: () => openShareMany({ vaultModuleId: context.moduleId, itemIds: [item.id], onDone: redraw }) } : null,
         hasFullEditor(item) ? { label: 'Open in the full editor', icon: 'expand', onSelect: () => openFullEditor(item.id) } : null,
         { label: 'Rename', icon: 'pencil', onSelect: () => { renamingItemId = item.id; redraw(); } },
         canDelete(item) ? { label: 'Delete', icon: 'trash', danger: true, onSelect: () => actions.deleteItem(item) } : null,

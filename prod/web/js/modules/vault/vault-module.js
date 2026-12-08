@@ -19,7 +19,7 @@ import { renderVaultPage } from './vault-page.js';
 
 export const vaultModule = {
   type: 'vault',
-  label: 'Vault',
+  label: 'Files',
   description: 'Files, folders, documents, and links',
   icon: 'vault',
   defaultSpan: 6,
