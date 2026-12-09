@@ -119,6 +119,28 @@ class JoinRequest(Base):
     account: Mapped[Account] = relationship(lazy="joined")
 
 
+class SpaceInvitation(Base):
+    """Someone already on 3den, invited to a group by a member (Cycle 17).
+    Saying yes makes a membership and deletes this; saying no, or the
+    invitation being cancelled, deletes it."""
+
+    __tablename__ = "space_invitations"
+
+    space_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("spaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    invited_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("accounts.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    account: Mapped[Account] = relationship(lazy="joined", foreign_keys=[account_id])
+    inviter: Mapped[Account | None] = relationship(lazy="joined", foreign_keys=[invited_by])
+
+
 class AuditEntry(Base):
     """A sensitive change in a group (architecture.md §8.2): who did what, to whom.
 

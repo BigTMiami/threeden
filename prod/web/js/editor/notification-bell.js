@@ -145,7 +145,8 @@ function toGroup(line) {
     text: line.text,
     createdAt: Date.parse(line.created_at),
     read: line.read,
-    href: line.event_id ? `#event-${line.event_id}` : null,
+    // An invitation to a group (Cycle 17): the Groups page, where you answer it.
+    href: line.event_id ? `#event-${line.event_id}` : line.kind === 'group_invited' ? '#groups' : null,
     spaceId: line.space?.id ?? null,
     // A task: its list's full page, open at the task (js/api/tasks-api.js).
     ...(line.task_id && line.task_list_id ? { moduleId: listModuleId(line.task_list_id), itemId: line.task_id } : {}),

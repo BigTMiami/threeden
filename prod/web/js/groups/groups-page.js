@@ -48,7 +48,8 @@ import { icon } from '../ui/icons.js';
 import { showToast } from '../ui/toast.js';
 import { timeAgo } from '../utils/dates.js';
 import { groupInitials } from '../utils/initials.js';
-import { getCurrentUser, getGroupsByRecentVisit, getLastVisit, getSpaceMembers, getMember, publicTabsOf } from '../state/store.js';
+import { getCurrentUser, getGroupsByRecentVisit, getLastVisit, getSpaceMembers, getMember, publicTabsOf, getState } from '../state/store.js';
+import { answerServerInvitation } from '../api/groups-api.js';
 import { roleOf, roleLabel } from '../state/permissions.js';
 import {
   getDiscoverableGroups, hasRequestedToJoin, joinOrRequest, declineJoinRequest, getInvitesFor, acceptInvite, cancelInvite,
@@ -92,10 +93,12 @@ export function renderGroupsPage(container, tab = 'yours') {
 /** Groups someone invited you to: Accept or Decline. Nothing when there are none. */
 function renderInvitations(me, redraw) {
   const invites = getInvitesFor(me.id);
-  if (invites.length === 0) return null;
+  // Invitations to server groups (Cycle 17), from js/api/sync.js.
+  const fromServer = me.server ? (getState().serverInvitations ?? []) : [];
+  if (invites.length === 0 && fromServer.length === 0) return null;
   return h('div', { class: 'settings-section invitations' },
-    h('h2', { class: 'settings-section__title' }, `Invitations · ${invites.length}`),
-    h('ul', { class: 'explore-list' }, invites.map(({ space, invite }) => h('li', { class: 'explore-list__row' },
+    h('h2', { class: 'settings-section__title' }, `Invitations · ${invites.length + fromServer.length}`),
+    h('ul', { class: 'explore-list' }, ...fromServer.map((invite) => renderServerInvitation(invite, redraw)), invites.map(({ space, invite }) => h('li', { class: 'explore-list__row' },
       h('span', { class: 'groups-menu__badge explore-list__badge', 'aria-hidden': 'true' }, groupInitials(space.name)),
       h('div', { class: 'explore-list__text' },
         h('h3', { class: 'explore-list__name' }, space.name),
@@ -116,6 +119,29 @@ function renderInvitations(me, redraw) {
           onClick: () => { cancelInvite(space.id, me.id); showToast(`Declined the invitation to ${space.name}.`); redraw(); },
         }, 'Decline')),
     ))));
+}
+
+/** An invitation to a server group: Accept puts you in it and opens it. */
+function renderServerInvitation(invite, redraw) {
+  const members = invite.memberCount === 1 ? '1 member' : `${invite.memberCount} members`;
+  const answer = async (yes, buttons) => {
+    buttons.forEach((b) => { b.disabled = true; });
+    const done = await answerServerInvitation(invite.spaceId, yes);
+    buttons.forEach((b) => { b.disabled = false; });
+    if (!done) return;
+    if (yes) { showToast(`You joined ${invite.name}.`); goTo(spaceHref(invite.spaceId)); return; }
+    showToast(`Declined the invitation to ${invite.name}.`);
+    redraw();
+  };
+  const accept = h('button', { type: 'button', class: 'button button--primary', onClick: () => answer(true, [accept, decline]) }, 'Accept');
+  const decline = h('button', { type: 'button', class: 'button', onClick: () => answer(false, [accept, decline]) }, 'Decline');
+  return h('li', { class: 'explore-list__row' },
+    h('span', { class: 'groups-menu__badge explore-list__badge', 'aria-hidden': 'true' }, groupInitials(invite.name)),
+    h('div', { class: 'explore-list__text' },
+      h('h3', { class: 'explore-list__name' }, invite.name),
+      h('p', { class: 'explore-list__meta' }, `${getMember(invite.invitedBy)?.name ?? 'Someone'} invited you · ${timeAgo(invite.at)} · ${members}`),
+      invite.description ? h('p', { class: 'explore-list__description' }, invite.description) : null),
+    h('span', { class: 'invitations__actions' }, accept, decline));
 }
 
 // ─── Your groups ─────────────────────────────────────────────────────────────

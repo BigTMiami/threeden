@@ -14,7 +14,10 @@
  *                           modules and cover: js/api/page-api.js, Cycle
  *                           12); with how people join,
  *                           the permission table, the invite link and join
- *                           requests (for those who may see them). Called
+ *                           requests (for those who may see them), and
+ *                           invitations both ways (Cycle 17): who's invited
+ *                           to each group (`serverInvited`), and the groups
+ *                           you're invited to (`state.serverInvitations`). Called
  *                           after sign-in, on each load, and after every
  *                           change made through js/api/groups-api.js.
  *   fetchServerEvent(id)    one event you have a link to (a public event of a
@@ -181,6 +184,14 @@ function copySettings(copy, space, { invite, requests } = {}) {
   }
 }
 
+/** An invitation to you (GET /v1/me/invitations), as the Groups page shows it. */
+function toLocalInvitation(i) {
+  return {
+    spaceId: i.space.id, name: i.space.name, description: i.description, memberCount: i.member_count,
+    invitedBy: i.invited_by ? memberIdOf(i.invited_by.id) : null, at: Date.parse(i.created_at),
+  };
+}
+
 /** The calendar module of a group copy, added back if it was removed. */
 function calendarOf(copy) {
   let calendar = copy.modules.find((m) => m.id === calendarIdOf(copy.id));
@@ -220,29 +231,43 @@ export function syncFromServer() {
 
 async function copyFromServer() {
   const meId = getCurrentUser()?.id;
-  const [spaces, myList] = await Promise.all([api('/v1/me/spaces'), api('/v1/me/task-list')]);
+  const [spaces, myList, myInvitations] = await Promise.all([
+    api('/v1/me/spaces'), api('/v1/me/task-list'),
+    // Groups you're invited to (Cycle 17); an older server has none.
+    api('/v1/me/invitations').catch(() => []),
+  ]);
   const groups = await Promise.all(spaces.map(async (space) => {
-    const [members, events, invite, requests, lists, page] = await Promise.all([
+    const [members, events, invite, requests, lists, page, invited] = await Promise.all([
       api(`/v1/spaces/${space.id}/members`),
       api(eventsPath(space.id)),
       space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invite`).then((r) => r.invite) : null,
       space.allowed.manage_members ? api(`/v1/spaces/${space.id}/join-requests`) : [],
       api(`/v1/spaces/${space.id}/task-lists`),
       api(`/v1/spaces/${space.id}/page`),
+      space.allowed.share_invite ? api(`/v1/spaces/${space.id}/invitations`).catch(() => []) : [],
     ]);
-    return { space, members, events, invite, requests, lists, page };
+    return { space, members, events, invite, requests, lists, page, invited };
   }));
   // Signed out (or in as someone else) while this was loading: it's not yours to copy.
   if (getCurrentUser()?.id !== meId) return;
   changeState((state) => {
     putPeople(state, groups.flatMap(peopleIn));
+    // Invitations, both ways (Cycle 17): the people in them are copied in for their names.
+    putPeople(state, [
+      ...groups.flatMap((g) => g.invited.flatMap((i) => [i.account, i.invited_by])),
+      ...myInvitations.map((i) => i.invited_by),
+    ].filter(Boolean));
+    state.serverInvitations = myInvitations.map(toLocalInvitation);
     const mine = new Set(spaces.map((s) => s.id));
     // Gone: groups you're no longer in (a public event you opened by link stays until sign-out).
     state.spaces = state.spaces.filter((s) => !s.server || mine.has(s.id) || s.serverVisit);
-    for (const { space, members, events, invite, requests, lists, page } of groups) {
+    for (const { space, members, events, invite, requests, lists, page, invited } of groups) {
       let copy = state.spaces.find((s) => s.id === space.id);
       if (!copy) { copy = newGroupCopy(space); state.spaces.push(copy); }
       copySettings(copy, space, { invite, requests });
+      copy.serverInvited = invited.map((i) => ({
+        memberId: memberIdOf(i.account.id), invitedBy: i.invited_by ? memberIdOf(i.invited_by.id) : null, at: Date.parse(i.created_at),
+      }));
       if (copy.serverVisit) delete copy.tabs; // joined: the members' homepage, not the visitor's
       Object.assign(copy, {
         serverVisit: false,
@@ -394,12 +419,13 @@ export function forgetServerData() {
   groupNotThere.clear();
   const state = getState();
   if (!state.spaces.some((s) => s.server) && !state.members.some((m) => m.serverPerson)
-    && !(state.conversations ?? []).some((c) => c.server) && !state.homeMessages) return;
+    && !(state.conversations ?? []).some((c) => c.server) && !state.homeMessages && !state.serverInvitations) return;
   changeState((s) => {
     s.spaces = s.spaces.filter((space) => !space.server);
     s.members = s.members.filter((m) => !m.serverPerson);
     s.conversations = (s.conversations ?? []).filter((c) => !c.server);
     delete s.homeMessages;
+    delete s.serverInvitations;
   }, 'account', 'space', 'layout', 'messages');
 }
 

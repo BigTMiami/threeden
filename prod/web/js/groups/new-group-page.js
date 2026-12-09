@@ -2,7 +2,8 @@
 /**
  * new-group-page.js — "Create a group" (#new-group).
  *
- * One page (no steps): name, type, description, and one question (Nov 20):
+ * One page (no steps): name, type, description, an optional cover photo
+ * (Cycle 17), and one question (Nov 20):
  *
  *   Do you want a searchable, public page for this group?
  *   This is useful for public facing groups like bands, businesses, official groups, and more.
@@ -24,7 +25,7 @@
 import { isChild } from '../state/children.js';
 import { h, replaceChildren } from '../ui/dom.js';
 import { showToast } from '../ui/toast.js';
-import { createGroup } from '../state/groups.js';
+import { createGroup, updateAppearance } from '../state/groups.js';
 import { goTo, spaceHref } from '../router.js';
 import { section, field, groupTypeInput } from './settings-page.js';
 import { getOnboarding, updateOnboarding } from '../onboarding/onboarding-state.js';
@@ -33,7 +34,8 @@ import { usernameProblem, suggestUsername, finishAccount } from '../state/accoun
 import { hashPassword, passwordProblem, MIN_PASSWORD_LENGTH } from '../account/password.js';
 import { startGroupSetup } from './group-setup.js';
 import { isServerMode } from '../api/server-mode.js';
-import { createServerGroup } from '../api/groups-api.js';
+import { createServerGroup, setServerCoverPhoto } from '../api/groups-api.js';
+import { readCoverImage } from './appearance.js';
 
 /** The modules a new group starts with (Nov 20: no template picker). */
 const PRIVATE_TEMPLATE = 'friends';
@@ -49,6 +51,7 @@ export function renderNewGroupPage(container) {
   const [groupTypeField, groupTypeOptions] = groupTypeInput('', { id: 'new-group-type-options' });
   const descriptionInput = h('textarea', { class: 'input', rows: '3', placeholder: 'What the group is for, who it’s for', 'aria-label': 'Description' });
   const error = h('p', { class: 'form-error', role: 'alert' });
+  const cover = coverField();
   // Someone on a quick account (from answering an event) picks a username and
   // password right here, so starting a group is one step, not two.
   const me = getCurrentUser();
@@ -78,10 +81,14 @@ export function renderNewGroupPage(container) {
         const id = await createServerGroup({
           name, description: descriptionInput.value.trim(), visibility: wantsPublic ? 'public' : 'private', joining: 'invite', groupType: groupTypeField.value,
         });
+        if (!id) { button.disabled = false; return; }
+        // The cover photo, if one was picked (Cycle 17): uploaded once the group exists.
+        const coverSaved = cover.image() ? await setServerCoverPhoto(id, dataUrlToFile(cover.image())) : true;
         button.disabled = false;
-        if (!id) return;
         goTo(spaceHref(id));
-        showToast(`Created ${name}. Invite people from Group settings › Members.`);
+        showToast(coverSaved
+          ? `Created ${name}. Invite people from Group settings › Members.`
+          : `Created ${name}, but the cover photo wasn’t saved. Try again in Group settings › Cover.`);
         return;
       }
       const group = createGroup({
@@ -93,6 +100,7 @@ export function renderNewGroupPage(container) {
         groupType: groupTypeField.value,
         setup: true, // tabs only: the setup picker chooses the members' modules
       });
+      if (cover.image()) updateAppearance(group.id, { ...group.appearance, cover: { kind: 'image', image: cover.image(), focus: 50, height: 'short' } });
       // Someone who came to 3den to organize: their Get started card follows this group.
       if (getOnboarding()?.source === 'organizer' && !getOnboarding().spaceId) updateOnboarding({ spaceId: group.id });
       goTo(spaceHref(group.id));
@@ -111,6 +119,7 @@ export function renderNewGroupPage(container) {
       groupTypeField, groupTypeOptions,
       h('span', { class: 'settings-field__hint' }, 'What it is, in a word or two, like “Band” or “News outlet”. Shown with its name.')),
     field('Description (optional)', descriptionInput),
+    cover.element,
     // The one access question (Nov 20). Either way it's invite only.
     h('fieldset', { class: 'settings-field settings-fieldset new-group__public' },
       h('legend', { class: 'settings-field__label' }, 'Do you want a searchable, public page for this group?'),
@@ -137,4 +146,56 @@ export function renderNewGroupPage(container) {
     section('About the group', null, form),
   );
   requestAnimationFrame(() => nameInput.focus());
+}
+
+/** The biggest cover photo kept in this browser (the prototype, without the server). */
+const MAX_LOCAL_COVER = 1_500_000;
+
+/**
+ * "Cover photo (optional)": pick a photo, see it, or remove it. The photo
+ * is shrunk here (readCoverImage) and saved once the group exists.
+ * @returns {{ element: HTMLElement, image: () => string | null }}
+ */
+function coverField() {
+  /** @type {string | null} */
+  let image = null;
+  const preview = h('div', { class: 'new-group__cover-preview', hidden: true });
+  const remove = h('button', { type: 'button', class: 'link-button', hidden: true, onClick: () => show(null) }, 'Remove');
+  const choose = h('button', { type: 'button', class: 'button button--small', onClick: () => input.click() }, 'Choose a photo');
+  const input = h('input', {
+    type: 'file', accept: 'image/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true',
+    onChange: async (event) => {
+      const [file] = event.target.files;
+      event.target.value = '';
+      if (!file) return;
+      try {
+        const shrunk = await readCoverImage(file);
+        if (!isServerMode() && shrunk.length > MAX_LOCAL_COVER) { showToast('That photo is too detailed to store in this prototype. Try a smaller one.'); return; }
+        show(shrunk);
+      } catch (problem) {
+        showToast(problem.message);
+      }
+    },
+  });
+  function show(next) {
+    image = next;
+    preview.hidden = !image;
+    preview.style.backgroundImage = image ? `url("${image}")` : '';
+    remove.hidden = !image;
+    choose.textContent = image ? 'Choose another' : 'Choose a photo';
+  }
+  const element = h('div', { class: 'settings-field new-group__cover' },
+    h('span', { class: 'settings-field__label' }, 'Cover photo (optional)'),
+    preview,
+    h('div', { class: 'form-row' }, choose, remove, input),
+    h('span', { class: 'settings-field__hint' }, 'The wide picture across the top of the group’s page. You can change it later in Group settings › Cover.'));
+  return { element, image: () => image };
+}
+
+/** A shrunk photo ("data:image/jpeg;…") as a file to upload. */
+function dataUrlToFile(dataUrl) {
+  const [head, body] = dataUrl.split(',');
+  const type = head.match(/data:([^;]+)/)?.[1] ?? 'image/jpeg';
+  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  return new File([bytes], 'cover.jpg', { type });
 }

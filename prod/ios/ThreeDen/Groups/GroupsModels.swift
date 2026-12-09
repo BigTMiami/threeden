@@ -6,8 +6,12 @@ import Observation
 @Observable
 final class GroupsModel {
     private(set) var spaces: [Space] = []
+    /// Groups you've been invited to (Cycle 17), newest first.
+    private(set) var invitations: [MyInvitation] = []
     private(set) var error: String?
     private(set) var loaded = false
+    /// Saying yes or no to an invitation.
+    private(set) var answering = false
 
     /// An invite code from a threeden://join/… link, for the tab to open.
     var pendingCode: String?
@@ -20,10 +24,14 @@ final class GroupsModel {
     /// Called with any error, so a 401 can sign out (SessionModel.handle).
     let onError: @MainActor (APIError) -> Void
 
+    /// Each group's cover photo, downloaded once (Cycle 17).
+    let covers: CoverModel
+
     init(api: EventsAPI, meID: String = "", onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
         self.api = api
         self.meID = meID.lowercased()
         self.onError = onError
+        self.covers = CoverModel(api: api)
     }
 
     func load() async {
@@ -34,7 +42,38 @@ final class GroupsModel {
             onError(error)
             self.error = error.localizedDescription
         }
+        // An older server has no invitations: the list just stays empty.
+        if let invitations = try? await api.myInvitations() { self.invitations = invitations }
         loaded = true
+    }
+
+    /// Say yes (you're in the group: it's returned) or no to an invitation.
+    func answer(_ invitation: MyInvitation, yes: Bool) async -> Space? {
+        answering = true
+        defer { answering = false }
+        do {
+            var joined: Space?
+            if yes {
+                joined = try await api.acceptInvitation(to: invitation.space.id)
+            } else {
+                try await api.declineInvitation(to: invitation.space.id)
+            }
+            error = nil
+            await load()
+            return joined
+        } catch {
+            onError(error)
+            self.error = error.localizedDescription
+            await load()
+            return nil
+        }
+    }
+
+    /// "Maya invited you · 4 members"
+    nonisolated static func invitationLine(_ invitation: MyInvitation) -> String {
+        let members = invitation.memberCount == 1 ? "1 member" : "\(invitation.memberCount) members"
+        guard let by = invitation.invitedBy else { return members }
+        return "\(by.name) invited you · \(members)"
     }
 }
 

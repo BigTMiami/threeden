@@ -43,6 +43,29 @@ class InviteExpiry(StrEnum):
     month = "30d"
 
 
+class CoverKind(StrEnum):
+    none = "none"
+    preset = "preset"
+    photo = "photo"  # an uploaded picture (Cycle 15)
+
+
+class CoverHeight(StrEnum):
+    short = "short"
+    tall = "tall"
+
+
+class Cover(BaseModel):
+    """The banner at the top of a group's page: none, one of the website's
+    preset pictures (web/js/groups/appearance.js, COVER_PRESETS), or an
+    uploaded photo (POST /spaces/{id}/cover/uploads; shown from
+    /files/{id}/open)."""
+
+    kind: CoverKind = CoverKind.none
+    preset: str = Field(default="", pattern=r"^([a-z0-9-]{1,40})?$")
+    file_id: uuid.UUID | None = Field(default=None, description="The photo, when kind is photo")
+    height: CoverHeight = CoverHeight.short
+
+
 class Person(BaseModel):
     """Someone, as others see them."""
 
@@ -75,6 +98,7 @@ class Allowed(BaseModel):
     edit_homepage: bool = Field(
         default=False, description="Change the group's page: make, rename and delete task lists"
     )
+    customize_appearance: bool = Field(default=False, description="Change the group's cover")
     delete: bool = Field(description="Delete the group, or hand it to someone else")
 
 
@@ -93,6 +117,7 @@ class SpaceOut(SpaceBrief):
     requested: bool = Field(description="You've asked to join and are waiting")
     muted: bool = Field(default=False, description="You muted it: no notifications of new events")
     allowed: Allowed
+    cover: Cover = Field(default_factory=Cover, description="Its cover (members only; Cycle 17)")
 
 
 def _clean_name(value: str | None) -> str | None:
@@ -179,6 +204,33 @@ class AuditOut(BaseModel):
     actor: Person | None
     target: Person | None
     details: dict[str, Any]
+    created_at: datetime
+
+
+class InvitationIn(BaseModel):
+    """Invite someone who's already on 3den: by username, or (picked from
+    people-to-invite) by id."""
+
+    username: str | None = Field(default=None, max_length=60)
+    account_id: uuid.UUID | None = None
+
+
+class InvitationOut(BaseModel):
+    """Someone invited to a group who hasn't answered yet."""
+
+    account: Person
+    invited_by: Person | None
+    created_at: datetime
+
+
+class MyInvitation(BaseModel):
+    """An invitation to you, with what you need to decide."""
+
+    space: SpaceBrief
+    description: str
+    member_count: int
+    cover: Cover
+    invited_by: Person | None
     created_at: datetime
 
 

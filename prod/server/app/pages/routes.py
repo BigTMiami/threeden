@@ -3,6 +3,7 @@ words (Cycle 12).
 
     GET  /spaces/{id}/page                            any member
     PUT  /spaces/{id}/page                            editHomepage (the cover: customizeAppearance)
+    PUT  /spaces/{id}/cover                           customizeAppearance: just the cover (Cycle 17)
     PUT  /spaces/{id}/page/modules/{module}/document  editHomepage
 
 A page is made the first time it's asked for (`ensure_page`).
@@ -25,6 +26,7 @@ from app.files.models import StoredFile
 from app.pages.clean import clean_html
 from app.pages.models import HOME, Page, PageModule
 from app.pages.schemas import (
+    Cover,
     DocumentConflictOut,
     DocumentIn,
     DocumentOut,
@@ -36,9 +38,9 @@ from app.pages.schemas import (
     document_out,
     page_out,
 )
-from app.spaces.access import can, require, space_for
+from app.spaces.access import can, require, space_for, space_out
 from app.spaces.models import Space
-from app.spaces.schemas import errors
+from app.spaces.schemas import SpaceOut, errors
 from app.tasks.models import TaskList
 
 router = APIRouter(prefix="/api/v1", tags=["pages"])
@@ -203,10 +205,9 @@ def _check(db: Session, space: Space, body: PageIn, current: dict[str, PageModul
             raise _bad(NOT_A_LIST)
 
 
-def _check_cover(db: Session, space: Space, body: PageIn) -> None:
+def _check_cover(db: Session, space: Space, cover: Cover) -> None:
     """A photo cover is a finished upload of this group's, from the cover's
     upload link (not a file from a Files module)."""
-    cover = body.cover
     if cover.kind != "photo":
         return
     stored = db.get(StoredFile, cover.file_id) if cover.file_id else None
@@ -289,7 +290,7 @@ def save_page(space_id: uuid.UUID, body: PageIn, auth: CurrentAuth, db: DB) -> P
     require(not cover_changed or allowed.customize, CANT_COVER)
     _check(db, space, body, current)
     if cover_changed:
-        _check_cover(db, space, body)
+        _check_cover(db, space, body.cover)
 
     now = datetime.now(UTC)
     tab_ids = {tab.id for tab in body.tabs}
@@ -313,15 +314,41 @@ def save_page(space_id: uuid.UUID, body: PageIn, auth: CurrentAuth, db: DB) -> P
         if row.id not in sent:
             row.deleted_at = now
     page.tabs = [tab.model_dump() for tab in body.tabs]
-    page.cover = cover
-    if before.get("file_id") and before["file_id"] != cover.get("file_id"):
-        # A replaced photo goes (its stored copy follows: app/files/tidy.py).
-        db.execute(delete(StoredFile).where(StoredFile.id == uuid.UUID(before["file_id"])))
+    _set_cover(db, page, before, cover)
     page.version += 1
     page.updated_by = me
     db.commit()
     db.refresh(page)
     return _out(db, space, role, page)
+
+
+def _set_cover(db: Session, page: Page, before: dict, cover: dict) -> None:
+    page.cover = cover
+    if before.get("file_id") and before["file_id"] != cover.get("file_id"):
+        # A replaced photo goes (its stored copy follows: app/files/tidy.py).
+        db.execute(delete(StoredFile).where(StoredFile.id == uuid.UUID(before["file_id"])))
+
+
+@router.put("/spaces/{space_id}/cover", responses=errors(400, 401, 403, 404))
+def save_cover(space_id: uuid.UUID, body: Cover, auth: CurrentAuth, db: DB) -> SpaceOut:
+    """Change just the group's cover, without sending the whole page: for
+    the phone, and for a cover chosen while making a group (Cycle 17).
+    Returns the group, with its new cover."""
+    me = auth.account.id
+    space, role = _member_space(db, space_id, me)
+    require(can(space, role, "customizeAppearance"), CANT_COVER)
+    ensure_page(db, space)
+    page = db.scalar(select(Page).where(Page.space_id == space.id).with_for_update())
+    assert page is not None
+    cover = body.model_dump(mode="json")
+    before = {"kind": "none", "preset": "", "file_id": None, "height": "short", **page.cover}
+    if cover != before:
+        _check_cover(db, space, body)
+        _set_cover(db, page, before, cover)
+        page.version += 1
+        page.updated_by = me
+        db.commit()
+    return space_out(db, space, role, me)
 
 
 def _rename_list(db: Session, list_id: uuid.UUID, name: str) -> None:

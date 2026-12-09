@@ -290,7 +290,7 @@ function renderDashboard(container, context, isFullPage) {
       h('p', { class: 'dashboard__note' }, 'Show these groups’ chats on your Home:'),
       h('ul', { class: 'dashboard__choose-list' }, groupChats.map((c) => h('li', {},
         h('label', {}, h('input', {
-          type: 'checkbox', checked: c.onHome !== false,
+          type: 'checkbox', checked: c.onHome !== false, 'data-conversation-id': c.id,
           onChange: (event) => showChatOnHome(c.id, event.target.checked),
         }), ` ${getSpace(c.spaceId)?.name ?? 'A group'}`)))),
       toggle);

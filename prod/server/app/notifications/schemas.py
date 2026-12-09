@@ -20,6 +20,7 @@ class NotificationKind(StrEnum):
     waitlist_promoted = "waitlist_promoted"
     join_requested = "join_requested"
     join_accepted = "join_accepted"
+    group_invited = "group_invited"
     rsvp = "rsvp"
     task_assigned = "task_assigned"
     task_declined = "task_declined"

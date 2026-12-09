@@ -21,7 +21,13 @@ private final class FakeGroupsServer: @unchecked Sendable {
         "maya": "0193a1b2-0000-7000-8000-00000000000a",
         "theo": "0193a1b2-0000-7000-8000-00000000000c",
         "olive": "0193a1b2-0000-7000-8000-00000000000d",
+        "grace": "0193a1b2-0000-7000-8000-00000000000e",
     ]
+    /// Who's invited to Juniper, and by whom (Cycle 17).
+    var invited = ["olive": "leo"]
+    /// Whether you have an invitation, to Eastside Mutual Aid from Grace.
+    var myInvitations = true
+    static let aid = "a1d0fa1f-e31c-5ebe-a154-337c55391ad0"
     static let code = "abcd2345efgh"
 
     func client() -> EventsAPI {
@@ -77,6 +83,42 @@ private final class FakeGroupsServer: @unchecked Sendable {
                 """)
         case ("POST", "/api/v1/invites/\(Self.code)/accept"):
             return (200, spaceJSON(role: "member"))
+        // Invitations and covers (Cycle 17).
+        case ("GET", "\(group)/invitations"):
+            let rows = invited.keys.sorted().map { name in
+                #"{"account":\#(person(name)),"invited_by":\#(person(invited[name]!)),"created_at":"2026-12-09T10:00:00Z"}"#
+            }
+            return (200, "[\(rows.joined(separator: ","))]")
+        case ("GET", "\(group)/people-to-invite"):
+            return (200, "[\(person("grace"))]")
+        case ("POST", "\(group)/invitations"):
+            let typed = (body?["username"] as? String)?.lowercased()
+                .replacingOccurrences(of: "@", with: "").trimmingCharacters(in: .whitespaces)
+            let name = typed ?? Self.ids.first { $0.value == body?["account_id"] as? String }?.key ?? "?"
+            guard Self.ids[name] != nil else { return (404, #"{"detail":"There’s no one on 3den with that username."}"#) }
+            invited[name] = "leo"
+            return (201, #"{"account":\#(person(name)),"invited_by":\#(person("leo")),"created_at":"2026-12-09T10:00:00Z"}"#)
+        case ("DELETE", _) where path.hasPrefix("\(group)/invitations/"):
+            if let name = Self.ids.first(where: { path.hasSuffix($0.value) })?.key { invited[name] = nil }
+            return (204, "")
+        case ("GET", "/api/v1/me/invitations"):
+            guard myInvitations else { return (200, "[]") }
+            return (200, """
+                [{"space":{"id":"\(Self.aid)","slug":null,"kind":"group","name":"Eastside Mutual Aid","visibility":"public"},
+                  "description":"Neighbors helping.","member_count":12,
+                  "cover":{"kind":"preset","preset":"harbor","file_id":null,"height":"short"},
+                  "invited_by":\(person("grace")),"created_at":"2026-12-09T10:00:00Z"}]
+                """)
+        case ("POST", "/api/v1/me/invitations/\(Self.aid)/accept"):
+            myInvitations = false
+            return (200, spaceJSON(name: "Eastside Mutual Aid", role: "member", id: Self.aid))
+        case ("DELETE", "/api/v1/me/invitations/\(Self.aid)"):
+            myInvitations = false
+            return (204, "")
+        case ("PUT", "\(group)/cover"):
+            return (200, spaceJSON(role: myRole))
+        case ("GET", "/api/v1/me/spaces"):
+            return (200, "[\(spaceJSON(role: myRole))]")
         case ("GET", _):
             return (404, #"{"detail":"This invite link doesn’t work."}"#)
         default:
@@ -88,14 +130,16 @@ private final class FakeGroupsServer: @unchecked Sendable {
         #"{"id":"\#(Self.ids[name]!)","name":"\#(name.capitalized)","username":"\#(name)"}"#
     }
 
-    private func spaceJSON(name: String = "14 Juniper Lane", role: String) -> String {
+    private func spaceJSON(name: String = "14 Juniper Lane", role: String, id: String = juniper) -> String {
         let admin = role == "owner" || role == "admin"
         return """
-            {"id":"\(Self.juniper)","slug":null,"kind":"group","name":"\(name)","visibility":"private",
+            {"id":"\(id)","slug":null,"kind":"group","name":"\(name)","visibility":"private",
              "description":"The house.","role":"\(role)","member_count":\(roles.count),"joining":"invite",
              "invite_expiry":"30d","permissions":{},"version":1,"requested":false,
              "allowed":{"edit_details":\(admin),"manage_members":\(admin),"manage_roles":\(admin),
-                        "share_invite":true,"create_events":true,"delete":\(role == "owner")}}
+                        "share_invite":true,"create_events":true,"customize_appearance":\(admin),
+                        "delete":\(role == "owner")},
+             "cover":{"kind":"photo","preset":"","file_id":"c0ffee00-0000-7000-8000-000000000001","height":"tall"}}
             """
     }
 }
@@ -227,4 +271,111 @@ private func membersModel(_ server: FakeGroupsServer) async -> MembersModel {
     await model.look()
     #expect(model.preview == nil)
     #expect(model.error == "This invite link doesn’t work.")
+}
+
+// MARK: - Inviting people already on 3den, and covers (Cycle 17)
+
+@Test @MainActor func membersShowWhosInvitedAndWhoToSuggest() async {
+    let model = await membersModel(FakeGroupsServer())
+    #expect(model.invited.map(\.account.username) == ["olive"])
+    #expect(model.invited.first?.invitedBy?.name == "Leo")
+    #expect(model.suggestions.map(\.username) == ["grace"])
+    // The suggestions narrow as you type, by username or name.
+    model.inviteText = "@GR"
+    #expect(model.matchingSuggestions.map(\.username) == ["grace"])
+    model.inviteText = "zz"
+    #expect(model.matchingSuggestions.isEmpty)
+    // You sent Olive's, so you can cancel it.
+    #expect(model.canCancel(model.invited[0]))
+}
+
+@Test @MainActor func invitingByUsernameAndFromTheSuggestions() async {
+    let server = FakeGroupsServer()
+    let model = await membersModel(server)
+    model.inviteText = " @Theo "
+    await model.invite()
+    let typed = server.requests.last { $0.method == "POST" }
+    #expect(typed?.path == "/api/v1/spaces/\(FakeGroupsServer.juniper)/invitations")
+    #expect(typed?.body?["username"] as? String == "@Theo")
+    #expect(model.sentNote?.hasPrefix("Invited Theo.") == true)
+    #expect(model.inviteText.isEmpty)
+    #expect(model.invited.map(\.account.username).contains("theo"))
+    // Picked from the suggestions: the id goes, not the username.
+    await model.invite(model.suggestions[0])
+    let picked = server.requests.last { $0.method == "POST" }
+    #expect(picked?.body?["account_id"] as? String == FakeGroupsServer.ids["grace"])
+    #expect(picked?.body?["username"] == nil)
+    // Nothing typed: nothing sent.
+    let sent = server.requests.count
+    await model.invite()
+    #expect(server.requests.count == sent)
+    #expect(model.error == "Type their username.")
+}
+
+@Test @MainActor func aUsernameNobodyHasSaysSo() async {
+    let model = await membersModel(FakeGroupsServer())
+    model.inviteText = "nobody"
+    await model.invite()
+    #expect(model.error == "There’s no one on 3den with that username.")
+    #expect(model.sentNote == nil)
+    #expect(model.inviteText == "nobody")  // kept, so it can be fixed
+}
+
+@Test @MainActor func cancellingAnInvitation() async {
+    let server = FakeGroupsServer()
+    server.invited = ["olive": "maya"]
+    server.myRole = "member"
+    let member = await membersModel(server)
+    #expect(!member.canCancel(member.invited[0]))  // Maya sent it, and members don't manage members
+    server.myRole = "owner"
+    let owner = await membersModel(server)
+    #expect(owner.canCancel(owner.invited[0]))
+    await owner.cancel(owner.invited[0])
+    #expect(server.requests.contains {
+        $0.method == "DELETE" && $0.path.hasSuffix("/invitations/\(FakeGroupsServer.ids["olive"]!)")
+    })
+    #expect(owner.invited.isEmpty)
+}
+
+@Test @MainActor func answeringAnInvitationOnTheGroupsTab() async {
+    let server = FakeGroupsServer()
+    let model = GroupsModel(api: server.client())
+    await model.load()
+    #expect(model.invitations.map(\.space.name) == ["Eastside Mutual Aid"])
+    #expect(GroupsModel.invitationLine(model.invitations[0]) == "Grace invited you · 12 members")
+    #expect(model.invitations[0].cover.preset == "harbor")
+    let joined = await model.answer(model.invitations[0], yes: true)
+    #expect(joined?.name == "Eastside Mutual Aid")
+    #expect(server.requests.contains { $0.method == "POST" && $0.path.hasSuffix("/me/invitations/\(FakeGroupsServer.aid)/accept") })
+    #expect(model.invitations.isEmpty)
+}
+
+@Test @MainActor func groupsComeWithTheirCover() async {
+    let model = GroupsModel(api: FakeGroupsServer().client())
+    await model.load()
+    #expect(model.spaces.first?.cover?.kind == .photo)
+    #expect(model.spaces.first?.cover?.height == .tall)
+    #expect(model.spaces.first?.allowed.customizeAppearance == true)
+}
+
+@Test @MainActor func choosingADesignOrNoCover() async {
+    let server = FakeGroupsServer()
+    let covers = CoverModel(api: server.client())
+    let result = await covers.setDesign("harbor", in: FakeGroupsServer.juniper, height: .tall)
+    if case .failure(let problem) = result { Issue.record("refused: \(problem.message)") }
+    let put = server.requests.last { $0.method == "PUT" }
+    #expect(put?.path == "/api/v1/spaces/\(FakeGroupsServer.juniper)/cover")
+    #expect(put?.body?["kind"] as? String == "preset")
+    #expect(put?.body?["preset"] as? String == "harbor")
+    #expect(put?.body?["height"] as? String == "tall")
+    _ = await covers.setDesign(nil, in: FakeGroupsServer.juniper)
+    #expect(server.requests.last { $0.method == "PUT" }?.body?["kind"] as? String == "none")
+    // Every design the website has, the phone can draw.
+    #expect(CoverModel.designs.map(\.id) == ["meadow", "sunrise", "harbor", "brick", "blueprint", "night", "sand", "stripes"])
+    #expect(CoverModel.design("night")?.label == "Night sky")
+    #expect(CoverModel.design("nope") == nil)
+}
+
+@Test func invitationPushesOpenTheInvitation() {
+    #expect(NotificationTarget(eventID: nil, spaceID: "s1", kind: "group_invited") == .invitation("s1"))
 }

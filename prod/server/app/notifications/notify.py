@@ -203,6 +203,19 @@ def join_accepted(db: Session, space: Space, actor: Account, account_id: uuid.UU
     )
 
 
+def group_invited(db: Session, space: Space, actor: Account, account_id: uuid.UUID) -> None:
+    """A member invited you to a group (Cycle 17). It needs you: emailed
+    and pushed, as your settings allow, even if you've never been in it."""
+    _make(
+        db,
+        {account_id},
+        kind="group_invited",
+        actor=actor,
+        space=space,
+        text=f"{actor.name} invited you to {space.name}",
+    )
+
+
 # ─── Tasks ───────────────────────────────────────────────────────────────────
 
 

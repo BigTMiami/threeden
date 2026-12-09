@@ -27,7 +27,7 @@ from app.live import routes as live
 from app.live.hub import hub
 from app.notifications import routes as notifications
 from app.pages import routes as pages
-from app.spaces import joining, manage
+from app.spaces import invitations, joining, manage
 from app.spaces import routes as spaces
 from app.tasks import routes as tasks
 
@@ -85,6 +85,7 @@ app.include_router(me.people)
 app.include_router(spaces.router)
 app.include_router(manage.router)
 app.include_router(joining.router)
+app.include_router(invitations.router)
 app.include_router(events.router)
 app.include_router(events.in_spaces)
 app.include_router(home.router)

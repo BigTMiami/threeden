@@ -156,6 +156,8 @@ private struct Faces: View {
 enum NotificationTarget: Hashable {
     case event(String)
     case members(String)
+    /// An invitation to a group (Cycle 17): the group's id.
+    case invitation(String)
     case task(TaskPlace)
     case board(BoardPlace)
 
@@ -184,6 +186,8 @@ enum NotificationTarget: Hashable {
             self = .board(BoardPlace(spaceID: space.id, moduleID: moduleID, postID: line.postId, threadID: line.threadId))
         } else if line.kind == .joinRequested, let space = line.space {
             self = .members(space.id)
+        } else if line.kind == .groupInvited, let space = line.space {
+            self = .invitation(space.id)
         } else {
             return nil
         }
@@ -210,6 +214,9 @@ struct NotificationDestination: View {
             if case .board(let place) = target {
                 BoardOpener(place: place, meID: meID, api: api, onError: onError)
                     .onDisappear { onChange() }
+            } else if case .invitation(let spaceID) = target {
+                InvitationScreen(spaceID: spaceID, api: api, onError: onError)
+                    .onDisappear { onChange() }
             } else if let list, case .task(let place) = target {
                 TaskOpener(list: list, taskID: place.taskID, meID: meID, api: api, onError: onError)
                     .onDisappear { onChange() }
@@ -231,7 +238,7 @@ struct NotificationDestination: View {
                 switch target {
                 case .event(let id): event = try await api.event(id)
                 case .members(let id): space = try await api.space(id)
-                case .board: break  // BoardOpener loads it
+                case .board, .invitation: break  // BoardOpener and InvitationScreen load theirs
                 case .task(let place):
                     if let spaceID = place.spaceID {
                         list = try await api.taskLists(in: spaceID).first { $0.id == place.listID }

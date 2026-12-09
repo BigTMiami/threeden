@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.pages.clean import plain_text
 from app.pages.models import Page, PageModule
-from app.spaces.schemas import Person
+from app.spaces.schemas import Cover, Person
 
 TAB_ID = r"^[A-Za-z0-9_-]{1,40}$"
 MODULE_ID = r"^[A-Za-z0-9_.:-]{1,80}$"
@@ -27,31 +27,9 @@ class ModuleType(StrEnum):
     chat = "chat"  # a group's chat (Cycle 14)
 
 
-class CoverKind(StrEnum):
-    none = "none"
-    preset = "preset"
-    photo = "photo"  # an uploaded picture (Cycle 15)
-
-
-class CoverHeight(StrEnum):
-    short = "short"
-    tall = "tall"
-
-
 class Tab(BaseModel):
     id: str = Field(pattern=TAB_ID)
     name: str = Field(min_length=1, max_length=40)
-
-
-class Cover(BaseModel):
-    """The banner at the top of the page: none, one of the website's preset
-    pictures (web/js/groups/appearance.js, COVER_PRESETS), or an uploaded
-    photo (POST /spaces/{id}/cover/uploads; shown from /files/{id}/open)."""
-
-    kind: CoverKind = CoverKind.none
-    preset: str = Field(default="", pattern=r"^([a-z0-9-]{1,40})?$")
-    file_id: uuid.UUID | None = Field(default=None, description="The photo, when kind is photo")
-    height: CoverHeight = CoverHeight.short
 
 
 class ModuleIn(BaseModel):

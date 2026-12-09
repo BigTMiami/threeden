@@ -12,10 +12,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.pages.models import Page
 from app.spaces import permissions
-from app.spaces.models import Invite, JoinRequest, Membership, Space
+from app.spaces.models import Invite, JoinRequest, Membership, Space, SpaceInvitation
 from app.spaces.schemas import (
     Allowed,
+    Cover,
     InviteExpiry,
     Joining,
     Role,
@@ -128,9 +130,17 @@ def space_out(
             share_invite=can_share_invite(space, role),
             create_events=can(space, role, "createEvents"),
             edit_homepage=can(space, role, "editHomepage"),
+            customize_appearance=can(space, role, "customizeAppearance"),
             delete=role == "owner",
         ),
+        cover=cover_of(db, space.id) if role else Cover(),
     )
+
+
+def cover_of(db: Session, space_id: uuid.UUID) -> Cover:
+    """The group's cover (none until its page is made)."""
+    saved = db.scalar(select(Page.cover).where(Page.space_id == space_id))
+    return Cover(**saved) if saved else Cover()
 
 
 # ─── Invite links ──────────────────────────────────────────────────────────
@@ -182,10 +192,14 @@ def new_invite(db: Session, space: Space, created_by: uuid.UUID | None) -> Invit
 
 
 def add_member(db: Session, space: Space, account_id: uuid.UUID, role: str = "member") -> None:
-    """Make someone a member (if they aren't already) and clear their request."""
+    """Make someone a member (if they aren't already) and clear their
+    request and their invitation."""
     if role_in(db, space.id, account_id) is None:
         db.add(Membership(space_id=space.id, account_id=account_id, role=role))
-    request = db.get(JoinRequest, (space.id, account_id))
-    if request is not None:
-        db.delete(request)
+    for waiting in (
+        db.get(JoinRequest, (space.id, account_id)),
+        db.get(SpaceInvitation, (space.id, account_id)),
+    ):
+        if waiting is not None:
+            db.delete(waiting)
     db.flush()

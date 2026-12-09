@@ -29,6 +29,7 @@ KINDS = (
     "waitlist_promoted",  # a spot opened and you moved up
     "join_requested",  # someone asks to join a group you run
     "join_accepted",  # your request to join was accepted
+    "group_invited",  # a member invited you to a group (Cycle 17)
     "rsvp",  # someone answered your event (bell only)
     "task_assigned",  # someone asked you to do a task
     "task_declined",  # someone said no to a task you asked them to do (bell only)

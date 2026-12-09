@@ -17,10 +17,13 @@ from sqlalchemy.orm import Session
 
 from app.accounts.models import Account
 from app.auth.sessions import create_session
+from app.chat.models import Block
 from app.core import ratelimit
 from app.events.models import Event
+from app.live import changes
+from app.notifications.models import Notification
 from app.spaces.access import new_invite
-from app.spaces.models import AuditEntry, Invite, Membership, Space
+from app.spaces.models import AuditEntry, Invite, Membership, Space, SpaceInvitation
 
 API = "/api/v1"
 
@@ -123,6 +126,7 @@ def test_anyone_signed_in_makes_a_group_and_owns_it(client: TestClient, world: W
         "share_invite": True,
         "create_events": True,
         "edit_homepage": True,
+        "customize_appearance": True,
         "delete": True,
     }
     # It comes with an invite link, which lasts 30 days.
@@ -153,6 +157,7 @@ def test_reading_a_group(client: TestClient, world: World) -> None:
         "share_invite": True,  # invite only: every member shares the link
         "create_events": True,
         "edit_homepage": False,  # a member: making task lists is for admins
+        "customize_appearance": False,  # the cover is for admins too
         "delete": False,
     }
     # A public group, to someone not in it (even signed out); a private one is 404.
@@ -500,3 +505,112 @@ def test_access_changes_read_well(client: TestClient, world: World) -> None:
         "Leo made the group public and changed joining to “people ask to join” "
         "and made new invite links last a week"
     )
+
+
+# ─── Inviting people already on 3den (Cycle 17) ─────────────────────────────
+
+
+def invite(client: TestClient, world: World, who: str, space: Space, **body):
+    return client.post(f"{API}/spaces/{space.id}/invitations", json=body, headers=world.auth(who))
+
+
+def test_inviting_someone_on_3den(client: TestClient, world: World) -> None:
+    # Juniper is invite only, so Theo (a member) can invite. Any case, with or without @.
+    sent = ok(invite(client, world, "theo", world.juniper, username=" @Olive"), 201)
+    assert (sent["account"]["name"], sent["invited_by"]["name"]) == ("Olive", "Theo")
+    waiting = ok(
+        client.get(f"{API}/spaces/{world.juniper.id}/invitations", headers=world.auth("leo"))
+    )
+    assert [w["account"]["username"] for w in waiting] == ["olive"]
+    # Olive hears about it, and sees it with what she needs to decide.
+    world.db.expire_all()
+    note = world.db.scalar(
+        select(Notification).where(Notification.account_id == world.people["olive"].id)
+    )
+    assert note is not None
+    assert (note.kind, note.text, note.needs_you) == (
+        "group_invited",
+        "Theo invited you to 14 Juniper Lane",
+        True,
+    )
+    [mine] = ok(client.get(f"{API}/me/invitations", headers=world.auth("olive")))
+    assert (mine["space"]["name"], mine["member_count"], mine["invited_by"]["name"]) == (
+        "14 Juniper Lane",
+        3,
+        "Theo",
+    )
+    assert mine["cover"]["kind"] == "none"
+    # Saying yes: she's in, and the invitation is gone.
+    joined = ok(
+        client.post(f"{API}/me/invitations/{world.juniper.id}/accept", headers=world.auth("olive"))
+    )
+    assert (joined["role"], joined["member_count"]) == ("member", 4)
+    assert ok(client.get(f"{API}/me/invitations", headers=world.auth("olive"))) == []
+    assert (
+        ok(client.get(f"{API}/spaces/{world.juniper.id}/invitations", headers=world.auth("leo")))
+        == []
+    )
+    assert world.role(world.juniper, "olive") == "member"
+
+
+def test_who_can_be_invited_and_by_whom(client: TestClient, world: World) -> None:
+    assert "no one" in refused(invite(client, world, "leo", world.juniper, username="nobody"), 404)
+    assert "Say who" in refused(invite(client, world, "leo", world.juniper), 400)
+    assert "in the group already" in refused(
+        invite(client, world, "leo", world.juniper, username="maya"), 400
+    )
+    ok(invite(client, world, "leo", world.juniper, account_id=world.id("olive")), 201)
+    assert "invited already" in refused(
+        invite(client, world, "maya", world.juniper, username="olive"), 400
+    )
+    # Outsiders can't, and in a group that asks to join, only those who manage members can.
+    refused(invite(client, world, "olive", world.juniper, username="grace"), 404)
+    refused(invite(client, world, "leo", world.aid, username="olive"), 403)
+    # Someone who blocked you looks like no one at all.
+    world.db.add(Block(account_id=world.people["theo"].id, blocked_id=world.people["grace"].id))
+    world.db.commit()
+    refused(invite(client, world, "grace", world.aid, username="theo"), 404)
+    ok(invite(client, world, "grace", world.aid, username="maya"), 201)
+
+
+def test_cancelling_and_saying_no(client: TestClient, world: World) -> None:
+    gone = f"{API}/spaces/{world.juniper.id}/invitations/{world.id('olive')}"
+    ok(invite(client, world, "maya", world.juniper, username="olive"), 201)
+    # Theo didn't send it and doesn't manage members; Maya sent it.
+    assert "cancel" in refused(client.delete(gone, headers=world.auth("theo")), 403)
+    ok(client.delete(gone, headers=world.auth("maya")), 204)
+    refused(client.delete(gone, headers=world.auth("maya")), 404)
+    assert ok(client.get(f"{API}/me/invitations", headers=world.auth("olive"))) == []
+    # Invited again, and she says no.
+    ok(invite(client, world, "theo", world.juniper, username="olive"), 201)
+    mine = f"{API}/me/invitations/{world.juniper.id}"
+    ok(client.delete(mine, headers=world.auth("olive")), 204)
+    refused(client.post(f"{mine}/accept", headers=world.auth("olive")), 404)
+    assert world.role(world.juniper, "olive") is None
+
+
+def test_joining_by_link_clears_the_invitation(client: TestClient, world: World) -> None:
+    ok(invite(client, world, "theo", world.juniper, username="olive"), 201)
+    code = code_of(client, world, world.juniper)
+    ok(client.post(f"{API}/invites/{code}/accept", headers=world.auth("olive")))
+    assert ok(client.get(f"{API}/me/invitations", headers=world.auth("olive"))) == []
+
+
+def test_people_to_invite_come_from_your_other_groups(client: TestClient, world: World) -> None:
+    url = f"{API}/spaces/{world.juniper.id}/people-to-invite"
+    # Leo's other group is Eastside Mutual Aid: Grace is there, and not in Juniper.
+    assert [p["username"] for p in ok(client.get(url, headers=world.auth("leo")))] == ["grace"]
+    ok(invite(client, world, "leo", world.juniper, username="grace"), 201)
+    assert ok(client.get(url, headers=world.auth("leo"))) == []
+    # Theo's only group is Juniper: nobody to suggest.
+    assert ok(client.get(url, headers=world.auth("theo"))) == []
+    refused(client.get(url, headers=world.auth("olive")), 404)
+
+
+def test_invitations_are_live(world: World) -> None:
+    invitation = SpaceInvitation(space_id=world.juniper.id, account_id=world.people["olive"].id)
+    [key] = changes._keys(invitation)
+    assert key == ("space", str(world.juniper.id), world.id("olive"))
+    [(people, message)] = changes.messages(world.db, {key})
+    assert world.id("olive") in people and world.id("theo") in people
+    assert message == {"t": "space", "space": str(world.juniper.id)}

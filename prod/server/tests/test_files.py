@@ -7,6 +7,7 @@ Olive is in neither. Storage is a FakeStorage: "uploading" a file is
 putting its size in `fake.objects`.
 """
 
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
@@ -366,3 +367,58 @@ def test_live_messages(client: TestClient, world: World, fake: FakeStorage) -> N
     assert changes._keys(stored) == [("files", str(world.juniper.id), FILES)]
     cover = StoredFile(space_id=world.juniper.id, module_id=None)
     assert changes._keys(cover) == []
+
+
+def test_saving_just_the_cover(
+    client: TestClient, world: World, fake: FakeStorage, db: Session
+) -> None:
+    """PUT /spaces/{id}/cover (Cycle 17): for the phone, and for a cover
+    chosen while making a group. The group's cover then comes with it."""
+    url = f"{API}/spaces/{world.juniper.id}/cover"
+    made = client.post(
+        f"{API}/spaces/{world.juniper.id}/cover/uploads",
+        json={"name": "porch.jpg", "size": MB, "type": "image/jpeg"},
+        headers=world.auth("maya"),
+    )
+    photo = made.json()["file"]
+    fake.objects[_key(photo)] = MB
+    client.post(f"{API}/files/{photo['id']}/done", headers=world.auth("maya"))
+    saved = client.put(
+        url, json={"kind": "photo", "file_id": photo["id"]}, headers=world.auth("maya")
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["cover"]["file_id"] == photo["id"]
+    assert saved.json()["allowed"]["customize_appearance"] is True
+    mine = client.get(f"{API}/me/spaces", headers=world.auth("leo")).json()
+    juniper = next(s for s in mine if s["id"] == str(world.juniper.id))
+    assert juniper["cover"] == {
+        "kind": "photo",
+        "preset": "",
+        "file_id": photo["id"],
+        "height": "short",
+    }
+    # The page has it too, one version on.
+    page = client.get(f"{API}/spaces/{world.juniper.id}/page", headers=world.auth("leo")).json()
+    assert (page["cover"]["file_id"], page["version"]) == (photo["id"], 2)
+    # A ready-made design replaces it, and the photo goes.
+    preset = {"kind": "preset", "preset": "harbor", "height": "tall"}
+    assert client.put(url, json=preset, headers=world.auth("leo")).status_code == 200
+    assert db.get(StoredFile, photo["id"]) is None
+    # Not someone else's file; not without the permission; not outsiders.
+    assert (
+        client.put(
+            url, json={"kind": "photo", "file_id": str(uuid.uuid4())}, headers=world.auth("leo")
+        ).status_code
+        == 400
+    )
+    world.juniper.permissions = {"customizeAppearance": "owner"}
+    db.commit()
+    assert client.put(url, json={"kind": "none"}, headers=world.auth("maya")).status_code == 403
+    assert client.put(url, json={"kind": "none"}, headers=world.auth("olive")).status_code == 404
+    spaces = client.get(f"{API}/me/spaces", headers=world.auth("maya")).json()
+    assert (
+        next(s for s in spaces if s["id"] == str(world.juniper.id))["allowed"][
+            "customize_appearance"
+        ]
+        is False
+    )

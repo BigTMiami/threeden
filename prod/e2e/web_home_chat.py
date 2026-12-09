@@ -152,7 +152,8 @@ with sync_playwright() as p:
         # 4. The full Dashboard: hide Juniper's chat from Home, then show it again.
         leo.click(".dashboard__more:visible")
         leo.click(f"{chats} button:has-text('Choose groups')")
-        choice = f"{chats} .dashboard__choose-list label:has-text('14 Juniper Lane') input"
+        # By id: Juniper may have another Chat of its own, with the same name.
+        choice = f"{chats} .dashboard__choose-list input[data-conversation-id='{chat_id}']"
         leo.uncheck(choice)
         check("hiding it reaches the server", bool(wait_for(lambda: (c := leo_chat()) and c["on_home"] is False)))
         try:

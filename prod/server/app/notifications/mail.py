@@ -52,6 +52,8 @@ def link(notification: Notification, base: str) -> tuple[str, str]:
         # A Board or Forum's full page on the website (Cycle 13).
         place = "thread" if notification.data.get("thread_id") else "post"
         return f"{base}/#module-{notification.data['module_id']}", f"Open the {place}"
+    if notification.kind == "group_invited":
+        return f"{base}/#groups", "See the invitation"
     if notification.kind == "join_requested" and notification.space_id:
         return f"{base}/#settings-{notification.space_id}--members", "See who’s asking"
     if notification.space_id:
@@ -66,6 +68,8 @@ def why(notification: Notification) -> str:
         return "You got this because someone added you to an event on 3den."
     if notification.kind == "join_requested" and group:
         return f"You got this because you help run {group} on 3den."
+    if notification.kind == "group_invited":
+        return "You got this because someone in a group on 3den invited you to join it."
     if notification.kind == "join_accepted":
         return "You got this because you asked to join a group on 3den."
     if notification.kind == "task_due":

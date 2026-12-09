@@ -46,7 +46,7 @@ from app.files.models import Folder, StoredFile
 from app.forum.models import ForumReply, ForumThread
 from app.notifications.models import Notification
 from app.pages.models import Page, PageModule
-from app.spaces.models import JoinRequest, Membership, Space
+from app.spaces.models import JoinRequest, Membership, Space, SpaceInvitation
 from app.tasks.models import Task, TaskAssignee, TaskList
 
 CHANNEL = "live"
@@ -65,7 +65,7 @@ def _keys(obj: object) -> list[Key]:
             return [("event", str(obj.event_id))]
         case Notification():
             return [("bell", str(obj.account_id))]
-        case Membership() | JoinRequest():
+        case Membership() | JoinRequest() | SpaceInvitation():
             return [("space", str(obj.space_id), str(obj.account_id))]
         case Space():
             return [("space", str(obj.id), "")]

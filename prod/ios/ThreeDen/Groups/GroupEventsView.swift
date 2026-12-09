@@ -4,7 +4,8 @@ import SwiftUI
 /// the prototype's phone layout. Up next opens the next event; Upcoming
 /// events and Calendar open the events by day; Tasks opens its list; a
 /// Document opens to read. + makes an event; Tasks opens all the lists;
-/// Members (top right) opens who's in it.
+/// Members (top right) opens who's in it. The group's cover goes across the
+/// top (Cycle 17), with Change cover for those who can.
 ///
 /// On a server from before pages, it shows the events by day, as before.
 struct GroupEventsScreen: View {
@@ -15,13 +16,21 @@ struct GroupEventsScreen: View {
     private let onError: @MainActor (APIError) -> Void
     private let onGone: () -> Void
     @State private var making = false
+    @State private var changingCover = false
+    /// The covers' photos, shared with the Groups list (Cycle 17).
+    private let covers: CoverModel
+    /// Called after the cover changes, so the Groups list shows the new one.
+    private let onCoverChanged: () -> Void
 
     init(
-        space: Space, meID: String = "", api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void,
-        onGone: @escaping () -> Void = {}
+        space: Space, meID: String = "", api: EventsAPI, covers: CoverModel? = nil,
+        onError: @escaping @MainActor (APIError) -> Void,
+        onCoverChanged: @escaping () -> Void = {}, onGone: @escaping () -> Void = {}
     ) {
         _model = State(initialValue: GroupEventsModel(space: space, api: api, onError: onError))
         _page = State(initialValue: GroupPageModel(spaceID: space.id, api: api))
+        self.covers = covers ?? CoverModel(api: api)
+        self.onCoverChanged = onCoverChanged
         self.api = api
         self.meID = meID
         self.onError = onError
@@ -94,6 +103,12 @@ struct GroupEventsScreen: View {
         .sheet(isPresented: $making) {
             EventFormView(heading: "New event", draft: EventDraft()) { draft in await model.create(draft) }
         }
+        .sheet(isPresented: $changingCover) {
+            CoverSheet(space: model.space, current: cover, covers: covers) { _ in
+                Task { await page.load() }
+                onCoverChanged()
+            }
+        }
         .task { if !model.loaded { await load() } }
         .refreshable { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .liveSpaceChanged)) { note in
@@ -121,12 +136,43 @@ struct GroupEventsScreen: View {
         _ = await (events, cards)
     }
 
-    /// The tab picker (with more than one tab), then the shown tab's cards.
+    /// The group's cover: the page's (it updates live), or the one it came with.
+    private var cover: Cover? { page.page?.cover ?? model.space.cover }
+
+    /// Whether you can change the cover ("Change how the group looks").
+    private var canChangeCover: Bool {
+        page.page?.allowed.customize ?? model.space.allowed.customizeAppearance ?? false
+    }
+
+    /// The cover across the top, with Change cover for those who can; for
+    /// them, Add a cover when there's none.
+    @ViewBuilder private var coverRow: some View {
+        if let cover, cover.kind != CoverKind.none {
+            CoverBanner(cover: cover, covers: covers)
+                .overlay(alignment: .bottomTrailing) {
+                    if canChangeCover {
+                        Button("Change cover", systemImage: "photo") { changingCover = true }
+                            .font(.footnote.bold())
+                            .buttonStyle(.borderedProminent)
+                            .tint(.black.opacity(0.55))
+                            .foregroundStyle(.white)
+                            .padding(8)
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        } else if canChangeCover {
+            Button("Add a cover", systemImage: "photo.badge.plus") { changingCover = true }
+        }
+    }
+
+    /// The cover, the tab picker (with more than one tab), then the shown tab's cards.
     private var pageList: some View {
         List {
             if let error = model.error {
                 Text(error).foregroundStyle(.red)
             }
+            Section { coverRow }
             if page.tabs.count > 1 {
                 Picker("Tab", selection: $page.tabID) {
                     ForEach(page.tabs, id: \.id) { tab in Text(tab.name).tag(tab.id) }

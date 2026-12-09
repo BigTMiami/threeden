@@ -22,6 +22,13 @@
  *   leaveServerGroup(space), handOverServerGroup(space, memberId), deleteServerGroup(space)
  *   previewServerInvite(code), acceptServerInvite(code)    the invite page
  *   serverGroupHistory(space)          the audit log, for admins
+ *
+ * Covers and invitations (Cycle 17):
+ *   setServerCoverPhoto(spaceId, file)   upload a photo, then PUT /cover
+ *   inviteToServerGroup(space, who)      { username } or { accountId }
+ *   cancelServerInvitation(space, memberId)
+ *   peopleToInvite(space)                people in your other groups
+ *   answerServerInvitation(spaceId, yes) accept (true) or decline
  */
 
 import { api, ApiError } from './client.js';
@@ -29,6 +36,7 @@ import { syncFromServer } from './sync.js';
 import { changeState, getSpace } from '../state/store.js';
 import { updateAppearance } from '../state/groups.js';
 import { showToast } from '../ui/toast.js';
+import { sendFile } from './files-api.js';
 
 /** "m-<account id>" → the account id. */
 const accountIdOf = (memberId) => memberId.replace(/^m-/, '');
@@ -202,4 +210,65 @@ export async function serverGroupHistory(space) {
   } catch {
     return null;
   }
+}
+
+// ─── Covers and invitations (Cycle 17) ──────────────────────────────────────
+
+/**
+ * Make a photo the group's cover: upload it, then save just the cover
+ * (PUT /cover). Resolves true once it's saved.
+ * @param {string} spaceId
+ * @param {File} file  already shrunk (js/groups/appearance.js, readCoverImage)
+ */
+export async function setServerCoverPhoto(spaceId, file) {
+  const saved = await attempt(async () => {
+    const photo = await sendFile(`/v1/spaces/${spaceId}/cover/uploads`, file);
+    return api(`/v1/spaces/${spaceId}/cover`, { method: 'PUT', body: { kind: 'photo', file_id: photo.id } });
+  }, 'The cover photo wasn’t saved: the 3den server didn’t answer.');
+  if (saved) await resync();
+  return Boolean(saved);
+}
+
+/**
+ * Invite someone who's already on 3den. Resolves their name, or null (the
+ * server's reason is in a toast).
+ * @param {any} space
+ * @param {{ username?: string, accountId?: string }} who
+ */
+export async function inviteToServerGroup(space, { username, accountId }) {
+  const body = accountId ? { account_id: accountId } : { username };
+  const sent = await attempt(() => api(`/v1/spaces/${space.id}/invitations`, { method: 'POST', body }), 'The invitation wasn’t sent: the 3den server didn’t answer.');
+  if (!sent) return null;
+  await resync();
+  return sent.account.name;
+}
+
+/** Cancel an invitation that hasn't been answered. */
+export async function cancelServerInvitation(space, memberId) {
+  const done = await attempt(() => api(`/v1/spaces/${space.id}/invitations/${accountIdOf(memberId)}`, { method: 'DELETE' }), 'The invitation wasn’t cancelled: the 3den server didn’t answer.');
+  if (done) await resync();
+  return Boolean(done);
+}
+
+/**
+ * People in your other groups who aren't in this one or invited to it, for
+ * the suggestions under Invite people. Empty if the server didn't answer.
+ * @returns {Promise<{ id: string, name: string, username: string }[]>}
+ */
+export async function peopleToInvite(space) {
+  try {
+    return await api(`/v1/spaces/${space.id}/people-to-invite`);
+  } catch {
+    return [];
+  }
+}
+
+/** Say yes (you're in the group) or no to an invitation. */
+export async function answerServerInvitation(spaceId, yes) {
+  const path = `/v1/me/invitations/${spaceId}`;
+  const done = await attempt(
+    () => api(yes ? `${path}/accept` : path, { method: yes ? 'POST' : 'DELETE' }),
+    'That didn’t go through: the 3den server didn’t answer.');
+  if (done) await resync();
+  return Boolean(done);
 }

@@ -21,9 +21,10 @@
  *     (the owner hands the group on in General → Transfer ownership)
  *
  * A group on the 3den server (`space.server`, Cycle 6): the invite link,
- * join requests, roles and removals go through js/api/groups-api.js, the
- * link is the way in (adding by username waits for notifications), and
- * admins see the group's history (the server's audit log).
+ * join requests, roles and removals go through js/api/groups-api.js, and
+ * admins see the group's history (the server's audit log). Since Cycle 17,
+ * members who can share the link can also invite people who are already
+ * on 3den by username; they join when they say yes.
  */
 
 import { joiningOf } from '../state/group-access.js';
@@ -43,6 +44,7 @@ import { getDraft, setDraft } from './settings-drafts.js';
 import { openInviteQr } from './invite-qr.js';
 import {
   answerServerJoinRequest, newServerInviteLink, turnOffServerInviteLink, serverGroupHistory,
+  inviteToServerGroup, cancelServerInvitation, peopleToInvite,
 } from '../api/groups-api.js';
 
 /** Owners first, then admins, then members; A–Z within each. */
@@ -68,7 +70,7 @@ export function renderMembersTab(space, me, redraw, onDraftChange) {
   if (space.server) {
     return [
       canAddRemove ? renderJoinRequests(space, redraw) : null,
-      linkBlock ? section('Add people', 'Share the invite link: whoever opens it can join. (Adding people by username comes later.)', linkBlock) : null,
+      canInvite(space, me.id) ? renderServerInviteForm(space, me, redraw, linkBlock) : null,
       renderMemberList(space, me, members, canAddRemove, redraw, onDraftChange),
       canManageRoles(space, me.id) ? renderHistory(space) : null,
     ];
@@ -223,6 +225,64 @@ function renderAddForm(space, redraw, linkBlock = null) {
   );
 
   return section('Add people', 'Add someone who already has a 3den account. They’ll see the group in their Groups menu right away.', form, linkBlock);
+}
+
+/**
+ * A server group (Cycle 17): invite someone who's already on 3den, by
+ * username or picked from the suggestions (people in your other groups).
+ * They get a notification and say yes or no on their Groups page. Under
+ * it: who's invited and hasn't answered, each with Cancel.
+ */
+function renderServerInviteForm(space, me, redraw, linkBlock) {
+  const listId = `invite-options-${space.id}`;
+  const suggestions = h('datalist', { id: listId });
+  /** @type {{ id: string, name: string, username: string }[]} */
+  let people = [];
+  peopleToInvite(space).then((found) => {
+    people = found;
+    suggestions.replaceChildren(...found.map((p) => h('option', { value: `@${p.username}` }, p.name)));
+  });
+  const input = h('input', {
+    type: 'text', class: 'input', placeholder: '@username', list: listId, autocomplete: 'off', spellcheck: 'false',
+    'aria-label': 'Username of the person to invite',
+  });
+  const error = h('p', { class: 'form-error', role: 'alert' });
+  const button = h('button', { type: 'submit', class: 'button button--primary' }, icon('plus', 14), ' Invite');
+  const pending = (space.serverInvited ?? []).map((i) => ({ ...i, member: getMember(i.memberId) })).filter((i) => i.member);
+  const mayCancel = (invite) => invite.invitedBy === me.id || can(space, me.id, 'manageMembers');
+
+  const form = h('form', {
+    class: 'settings-form',
+    onSubmit: async (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      const typed = input.value.trim().replace(/^@/, '');
+      if (!typed) { error.textContent = 'Type their username.'; input.focus(); return; }
+      // Picked from the suggestions: send the id, so a name change can't get in the way.
+      const picked = people.find((p) => p.username === typed.toLowerCase());
+      button.disabled = true;
+      const name = await inviteToServerGroup(space, picked ? { accountId: picked.id } : { username: typed });
+      button.disabled = false;
+      if (!name) return;
+      showToast(`Invited ${name}. They’ll get a notification and can say yes on their Groups page.`);
+      redraw();
+    },
+  },
+    h('div', { class: 'form-row' }, input, button),
+    suggestions,
+    error,
+    pending.length ? h('ul', { class: 'members-list members-list--invites' }, pending.map((invite) => h('li', { class: 'members-list__row' },
+      avatar(invite.member, 28),
+      h('span', { class: 'members-list__text' },
+        h('strong', {}, invite.member.name),
+        h('span', { class: 'members-list__meta' }, `Invited by ${getMember(invite.invitedBy)?.name ?? 'someone'} · waiting for an answer`)),
+      mayCancel(invite) ? h('button', {
+        type: 'button', class: 'link-button',
+        onClick: async () => { if (await cancelServerInvitation(space, invite.memberId)) { showToast(`Cancelled the invitation to ${invite.member.name}.`); redraw(); } },
+      }, 'Cancel') : null,
+    ))) : null,
+  );
+  return section('Invite people', 'Invite someone who’s already on 3den. They join when they say yes. For anyone else, share the invite link.', form, linkBlock);
 }
 
 /** An Invite-only group: any member invites someone, who then accepts (or not). */

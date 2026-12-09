@@ -1,15 +1,22 @@
+import PhotosUI
 import SwiftUI
 
-/// Groups tab → + → New group: a name, a description, private or public.
+/// Groups tab → + → New group: a name, a description, a cover photo if you
+/// like (Cycle 17), private or public.
 /// It's invite only, like every new group on the web; that can be changed
 /// in the web app's Group settings.
 struct NewGroupSheet: View {
     @State private var model: NewGroupModel
+    let covers: CoverModel?
     let onCreated: (Space) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var picked: PhotosPickerItem?
+    @State private var preview: UIImage?
 
-    init(api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void, onCreated: @escaping (Space) -> Void) {
+    init(api: EventsAPI, covers: CoverModel? = nil, onError: @escaping @MainActor (APIError) -> Void,
+         onCreated: @escaping (Space) -> Void) {
         _model = State(initialValue: NewGroupModel(api: api, onError: onError))
+        self.covers = covers
         self.onCreated = onCreated
     }
 
@@ -20,6 +27,33 @@ struct NewGroupSheet: View {
                     TextField("Group name", text: $model.name)
                     TextField("What it’s for (optional)", text: $model.description, axis: .vertical)
                         .lineLimit(2...5)
+                }
+                Section {
+                    if let preview {
+                        Image(uiImage: preview)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(height: 110)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
+                            .listRowInsets(EdgeInsets())
+                            .accessibilityLabel("The cover photo")
+                    }
+                    let pickText = preview == nil ? "Add a cover photo" : "Choose another photo"
+                    PhotosPicker(selection: $picked, matching: .images) {
+                        Label(pickText, systemImage: "photo")
+                    }
+                    if preview != nil {
+                        Button("Remove the photo", role: .destructive) {
+                            picked = nil
+                            preview = nil
+                            model.coverPhoto = nil
+                        }
+                    }
+                } header: {
+                    Text("Cover (optional)")
+                } footer: {
+                    Text("The wide picture across the top of the group’s page.")
                 }
                 Section {
                     Picker("Who can see it", selection: $model.visibility) {
@@ -38,12 +72,22 @@ struct NewGroupSheet: View {
             }
             .navigationTitle("New group")
             .navigationBarTitleDisplayMode(.inline)
+            .disabled(model.working)
+            .overlay { if model.working { ProgressView() } }
+            .onChange(of: picked) { _, item in
+                guard let item else { return }
+                Task {
+                    guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { return }
+                    model.coverPhoto = data
+                    preview = image
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
                         Task {
-                            if let space = await model.create() {
+                            if let space = await model.create(covers: covers) {
                                 dismiss()
                                 onCreated(space)
                             }

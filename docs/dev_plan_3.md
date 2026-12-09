@@ -7,8 +7,11 @@ Status: **in progress** (Dec 9, 2026).
   for you to try it.
 - **Cycle 14 (Chat):** on the testing server and TestFlight in version
   0.16.0. It's waiting for you to try it (step 14.7).
-- **Cycle 16 (group chats on Home):** built through 16.4 on the Mac, in
-  version 0.17.0. It's waiting for you to try it (step 16.5).
+- **Cycle 16 (group chats on Home):** on the testing server and TestFlight
+  in version 0.17.0. It's waiting for you to try it (step 16.5).
+- **Cycle 17 (group covers and inviting people):** built, in version
+  0.18.0. It's in TestFlight; it goes on the testing server once it's
+  committed (step 17.5). Then it's waiting for you to try it (step 17.6).
 Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
@@ -28,7 +31,8 @@ anything in AWS or your Apple account. Each cycle starts with a design note
 that waits for your OK, and ends with "try it" and "review and commit".
 File paths are relative to `prod/` unless they say otherwise. Progress:
 change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exceptions
-are Cycle 14, which is 0.16.x, and Cycle 16, which is 0.17.x. Cycle 14 was
+are Cycle 14, which is 0.16.x, Cycle 16, which is 0.17.x, and Cycle 17,
+which is 0.18.x. Cycle 14 was
 built after Cycle 15 (0.15.x), and TestFlight won't take a lower version
 than one it already has.
 
@@ -1177,6 +1181,196 @@ editing**. For two groups' chats, do the same on another group Leo is in.
    Send it, and check that it shows in the chat.
 8. Tap **Choose groups** (or **See all**, then **Choose groups**) and
    turn a group off.
+
+## Cycle 17: Group covers and inviting people
+
+**Started Dec 9.** You asked for three things after making a new group:
+
+1. Making a group didn't ask for a picture. A group's cover (the wide
+   picture at the top of its page) could only be added later, in Group
+   settings on the website.
+2. The iPhone app didn't show covers, and couldn't change them.
+3. There was no way to add someone who already has a 3den account. The
+   only way in was the invite link.
+
+**Done when:** Leo makes a group on the website with a cover photo, and the
+cover shows on the group's page and on its tile in Groups. On his phone,
+the group's screen shows the cover across the top, and the Groups list
+shows it next to the name. He changes the cover from the phone. Then he
+invites Maya by her username. Maya gets a notification, sees the invitation
+on her Groups page, and accepts. She's in the group.
+
+**In this cycle:**
+
+- **A cover photo when you make a group,** on the website and the phone.
+  It's optional.
+- **Covers on the phone:** across the top of a group's screen, and as a
+  small picture on each group in the Groups list. People who are allowed
+  to change the cover can do it from the phone: a photo, one of the
+  ready-made designs, or none.
+- **Invite people who are already on 3den,** by username, or picked from
+  a list of people in your other groups. They get a notification and
+  accept or decline it. Members see who's been invited, and can cancel an
+  invitation.
+
+**Not in this cycle:** inviting by email address (it would tell anyone
+whether an email has an account); adding someone straight into a group
+without asking them first; a cover on the website's "Create a group" form
+that's one of the ready-made designs (the photo is enough to start; the
+designs stay in Group settings).
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **17.1** Design note | 🤖 Claude | Note written |
+| ✅ | **17.2** Server: groups come with their cover; saving just the cover; invitations | 🤖 Claude | `make test` passes |
+| ✅ | **17.3** Website: a cover photo on "Create a group"; Invite people in Members; Invitations on the Groups page | 🤖 Claude | A browser check: Leo invites Maya, and she accepts |
+| ✅ | **17.4** iPhone app: covers, a cover photo on New group, Invite people, and Invitations | 🤖 Claude | Builds; tests pass |
+| ⬜ | **17.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.18.0 on both (TestFlight ✅; the server waits for the commit) |
+| ⬜ | **17.6** Try it: on the website and the phone | 🧑 You | Works |
+| ⬜ | **17.7** Review and commit | 🧑 You | Reviewed |
+
+### Design note (step 17.1)
+
+Written Dec 9. You asked Claude to build and deploy it straight away, so
+you review the note and the build together at 17.6.
+
+**Invite, not add.** Someone you invite has to say yes before they're in
+the group. That's how the prototype works for invite-only groups, and every
+new group is invite-only. It means nobody ends up in a group, or gets its
+notifications, without choosing to. **Who can invite:** the same people who
+can share the invite link. In an invite-only group that's every member;
+otherwise, the people who manage members.
+
+**Server:**
+
+- **Groups come with their cover.** Each group in `GET /me/spaces` (and
+  the other places a group is sent) now has `cover`: none, a ready-made
+  design, or a photo. So the Groups lists can show covers without loading
+  each group's page.
+- **`PUT /spaces/{id}/cover`** saves just the cover. It needs the "Change
+  how the group looks" permission, like the cover in Group settings. It
+  saves the cover without sending the whole page, which is what the phone
+  and the new-group form need. A group's `allowed` gains
+  `customize_appearance`, so the apps know whether to offer it.
+- **Invitations**, in a new table, `space_invitations` (the group, the
+  person, who invited them, and when):
+  - `POST /spaces/{id}/invitations` with a `username` or an `account_id`.
+    It says so if there's no one with that username, if they're in the
+    group already, or if they're invited already. Someone who blocked you,
+    or whom you blocked, looks the same as no one with that username.
+  - `GET /spaces/{id}/invitations`: who's been invited and is still
+    deciding.
+  - `DELETE /spaces/{id}/invitations/{account id}`: cancel one. The
+    person who sent it, or anyone who manages members, can.
+  - `GET /spaces/{id}/people-to-invite`: people in your other groups who
+    aren't in this one or invited to it. This is the "pick from a list"
+    choice.
+  - `GET /me/invitations`: your invitations, each with the group, its
+    description and member count, and who invited you.
+  - `POST /me/invitations/{group id}/accept` puts you in the group;
+    `DELETE /me/invitations/{group id}` says no. Whoever invited you
+    isn't told you said no.
+  - Joining another way (the invite link) clears your invitation.
+- **A new notification,** "Leo invited you to 14 Juniper Lane". It counts
+  as "needs you", so it's emailed and pushed, as your settings allow. It
+  opens the invitation.
+- **Live updates:** an invitation sends `{"t":"space"}` to the group's
+  members and to the person invited, so open Members screens and Groups
+  pages update.
+
+**Website:**
+
+- **"Create a group"** gets an optional **Cover photo**. After the group
+  is made, the photo is uploaded and set as its cover.
+- **Group settings → Members** gets **Invite people:** a box for a
+  username, with suggestions from your other groups as you type, and the
+  list of people invited who haven't answered yet, each with **Cancel**.
+- **The Groups page** gets **Invitations**, above your groups, with
+  **Accept** and **Decline**.
+- **The Groups page's tiles** show each server group's cover straight
+  away (before, a tile showed it only after the group's page had been
+  opened on that computer).
+
+**iPhone app:**
+
+- **New group** gets **Add a cover photo**.
+- **A group's screen** shows the cover across the top. If you're allowed
+  to change it, **Change cover** offers: choose a photo, one of the
+  ready-made designs, or no cover.
+- **The Groups list** shows each group's cover as its small picture, in
+  place of its initials.
+- **Members** gets **Invite people:** type a username, or pick someone
+  from your other groups; and who's been invited, with Cancel.
+- **The Groups tab** shows **Invitations** at the top, with Accept and
+  Decline. Tapping the notification opens the Groups tab.
+
+### How Cycle 17 was built (Dec 9)
+
+What changed from the design note while building it:
+
+- **The Groups page's tiles already showed covers** on the website, since
+  the website loads each group's page when it syncs. Nothing needed to
+  change there.
+- **If the cover photo fails while making a group** (on the website or the
+  phone), the group is still made and opened. The website says the photo
+  wasn't saved; on the phone, the group's screen offers **Add a cover**, so
+  it can be tried again there.
+- **On the phone, Change cover sits on the cover itself,** at its bottom
+  right. A group with no cover shows **Add a cover** at the top instead,
+  for those who can change it.
+- **The phone draws the ready-made designs as simple gradients.** The
+  website's Brick, Blueprint, Night sky and Stripes have patterns (bricks,
+  grid lines, stars, stripes); on the phone they're plain colors close to
+  the website's.
+- **A fix to last cycle's browser check:** Leo had added a Chat to
+  Juniper's page on the Mac, so during the check Juniper had two chats with
+  the same name in **Choose groups**, and the check unticked the wrong one.
+  It now picks the chat by its id. (Two chats in one group look the same in
+  Choose groups; that's rare, so it's left as it is.)
+- **For looking at screens in the Simulator,** the app (only when run from
+  Xcode) can be told which group to open when it starts.
+
+Checked:
+- **Server:** 309 tests pass, 7 of them new.
+- **iPhone app:** 138 tests pass, 8 of them new. The Groups tab, an
+  invitation, and a group's screen with its cover were also looked at in
+  the Simulator.
+- **Browser checks:** all 206 pass, including the new
+  `web_invite_people.py`. In it, Leo makes a group with a cover photo, and
+  the group's page and its tile show it. Maya has her Groups page open;
+  Leo invites her by username, and her page shows the invitation with no
+  reload. She accepts, and she's in the group.
+
+### Trying it (step 17.6)
+
+Version 0.18.0, on the testing server (testing.threeden.com, once it's
+deployed) and in TestFlight. Reload any website tab left open from before.
+
+**On the website:**
+
+1. As Leo, click **Create a group**. Give it a name, and under **Cover
+   photo** choose a photo. Create it: the photo is across the top of its
+   page, and on its tile on the Groups page.
+2. Open its **Settings**, then **Members**. Under **Invite people**, type
+   `@maya` (suggestions from your other groups show as you type) and click
+   **Invite**. Maya shows under it, "waiting for an answer".
+3. As Maya, in another browser: the bell has "Leo invited you to …", and
+   the **Groups** page has it under **Invitations**. Click **Accept**: the
+   group opens, and you're in it.
+
+**On the phone:**
+
+4. On the **Groups** tab, each group with a cover shows it as its small
+   picture.
+5. Open a group you run. The cover is across the top. Tap **Change cover**
+   (or **Add a cover**), and pick a photo or one of the designs.
+6. Tap **+**, then **New group**. Tap **Add a cover photo**, pick one, and
+   create the group: it opens with the cover.
+7. In a group, tap **Members**. Under **Invite people**, tap someone from
+   your other groups, or type a username and tap **Invite**.
+8. As the person invited (on the website, or another phone): the
+   invitation is at the top of the Groups tab, with **Accept** and
+   **Decline**. Tapping the notification opens it too.
 
 ---
 

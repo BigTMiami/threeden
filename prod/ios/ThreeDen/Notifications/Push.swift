@@ -112,8 +112,9 @@ final class Push {
 }
 
 extension NotificationTarget {
-    /// From a push's fields: an event, a task, or (someone asking to join)
-    /// the group's members. Other pushes just open the app.
+    /// From a push's fields: an event, a task, (someone asking to join) the
+    /// group's members, or (Cycle 17) an invitation to a group. Other pushes
+    /// just open the app.
     init?(
         eventID: String?, spaceID: String?, kind: String?, taskID: String? = nil, taskListID: String? = nil,
         moduleID: String? = nil, postID: String? = nil, threadID: String? = nil
@@ -126,6 +127,8 @@ extension NotificationTarget {
             self = .board(BoardPlace(spaceID: spaceID, moduleID: moduleID, postID: postID, threadID: threadID))
         } else if kind == "join_requested", let spaceID {
             self = .members(spaceID)
+        } else if kind == "group_invited", let spaceID {
+            self = .invitation(spaceID)
         } else {
             return nil
         }

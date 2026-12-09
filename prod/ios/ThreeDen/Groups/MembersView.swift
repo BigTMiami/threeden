@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A group's Members screen (from its page's toolbar): the invite link to
-/// share, people asking to join, everyone's role, and leaving, handing over,
+/// A group's Members screen (from its page's toolbar): inviting people who
+/// are already on 3den (Cycle 17), the invite link to share, people asking
+/// to join, everyone's role, and leaving, handing over,
 /// or deleting the group. Like the prototype's Settings › Members.
 struct MembersScreen: View {
     @State private var model: MembersModel
@@ -23,7 +24,11 @@ struct MembersScreen: View {
             if let error = model.error {
                 Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red) }
             }
-            if model.space.allowed.shareInvite { inviteSection }
+            if model.space.allowed.shareInvite {
+                invitePeopleSection
+                if !model.invited.isEmpty { invitedSection }
+                inviteSection
+            }
             if !model.requests.isEmpty { requestsSection }
             membersSection
             if model.loaded { endSection }
@@ -81,9 +86,63 @@ struct MembersScreen: View {
                 }
             }
         } header: {
-            Text("Invite")
+            Text("Invite link")
         } footer: {
             Text("Anyone with the link can join, so share it only with people you want in.")
+        }
+    }
+
+    /// Invite someone who's already on 3den: type a username, or pick
+    /// someone from your other groups (Cycle 17).
+    private var invitePeopleSection: some View {
+        Section {
+            HStack {
+                TextField("@username", text: $model.inviteText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.send)
+                    .onSubmit { Task { await model.invite() } }
+                Button("Invite") { Task { await model.invite() } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.inviteText.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            if let note = model.sentNote {
+                Label(note, systemImage: "checkmark.circle").foregroundStyle(.green)
+            }
+            ForEach(model.matchingSuggestions.prefix(8), id: \.id) { person in
+                Button {
+                    Task { await model.invite(person) }
+                } label: {
+                    HStack {
+                        PersonText(name: person.name, username: person.username)
+                        Spacer()
+                        Image(systemName: "plus.circle").accessibilityLabel("Invite \(person.name)")
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
+        } header: {
+            Text("Invite people")
+        } footer: {
+            Text(model.suggestions.isEmpty
+                 ? "Invite someone who’s already on 3den. They join when they say yes."
+                 : "Invite someone who’s already on 3den, or pick someone from your other groups. They join when they say yes.")
+        }
+    }
+
+    private var invitedSection: some View {
+        Section("Invited, waiting for an answer") {
+            ForEach(model.invited, id: \.account.id) { invitation in
+                HStack {
+                    PersonText(name: invitation.account.name, username: invitation.account.username)
+                    Spacer()
+                    if model.canCancel(invitation) {
+                        Button("Cancel") { Task { await model.cancel(invitation) } }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
         }
     }
 

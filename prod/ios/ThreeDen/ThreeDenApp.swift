@@ -20,7 +20,15 @@ struct ThreeDenApp: App {
         }
         #endif
         let api = APIClient(baseURL: AppConfig.apiBaseURL, tokens: tokens)
-        _session = State(initialValue: SessionModel(api: api))
+        let session = SessionModel(api: api)
+        #if DEBUG
+        // Development only: open the Groups tab at a group (or, with an id
+        // that isn't one of yours, just the Groups tab).
+        if let group = ProcessInfo.processInfo.environment["THREEDEN_DEV_OPEN_GROUP"], !group.isEmpty {
+            session.openGroupID = group
+        }
+        #endif
+        _session = State(initialValue: session)
         _hello = State(initialValue: HelloModel(api: api))
         events = EventsAPI(api: api) {
             Task { @MainActor in await Push.shared.askAfterGoing() }
