@@ -8,6 +8,9 @@
  *   For you (what needs you)
  *     ✉ Iris invited you to Juniper Supper Club        [Answer]
  *     2 unread messages · 3 notifications
+ *   Group chats (signed in to the server; Cycle 16)
+ *     ● Maya in 14 Juniper Lane · 5 min ago                    [Reply]
+ *       Who’s around Saturday?
  *   Your tasks
  *     ☐ Deep clean the kitchen · 14 Juniper Lane · due Nov 17
  *     ☐ Bring the extension cords · Porch Lights · overdue
@@ -19,6 +22,12 @@
  * tasks: to-dos assigned to you in your groups plus your own list's
  * (myTasks); tick one off right here. Friends' posts aren't here: that's
  * what the Feed is for.
+ *
+ * Group chats: the newest messages from all your groups' chats together
+ * (js/api/messages-api.js), each with its group. Reply opens a box under a
+ * message; the reply goes to that group's chat and quotes it. Seeing a
+ * message here doesn't mark it read: opening the chat or replying does. The
+ * full page adds Show earlier, and Choose groups (which chats show here).
  *
  * The card shows a few of each; the full page shows them all and adds
  * Your groups. Nothing is saved: it reads straight from everything else.
@@ -48,14 +57,17 @@ import { eventHref } from '../../events/event-details.js';
 import { applyRsvp, occurrenceTimeLabel } from '../calendar/calendar-data.js';
 import { needsYou, groupUpdates, myUpcoming, myTasks } from './dashboard-data.js';
 import { dueLabel, isOverdue, applyTaskChanges } from '../todo/todo-data.js';
-import { getModule, updateModuleData } from '../../state/store.js';
+import { getModule, getSpace, updateModuleData } from '../../state/store.js';
 import { monthName } from '../../utils/dates.js';
 import { colorValue } from '../calendar/calendar-data.js';
 import { toggleNotifications } from '../../editor/notification-bell.js';
 import { availabilityChip } from '../../ui/availability-chip.js';
+import { avatar } from '../../ui/avatar.js';
+import { getState, subscribe } from '../../state/store.js';
+import { loadHomeMessages, loadEarlierHomeMessages, replyFromHome, showChatOnHome } from '../../api/messages-api.js';
 
 /** How many of each list the card shows (the full page shows all). */
-const CARD_LIMITS = { rsvps: 2, groups: 4, events: 4, tasks: 4 };
+const CARD_LIMITS = { rsvps: 2, groups: 4, events: 4, tasks: 4, chats: 4 };
 
 export const dashboardModule = {
   type: 'dashboard',
@@ -82,9 +94,10 @@ function renderDashboard(container, context, isFullPage) {
     return raw ? [...new Set(raw.flatMap((part) => (part === 'friends' ? ['events', 'tasks'] : [part])))] : null;
   };
   // Parts of 3den turned off in Account settings leave the Dashboard too.
-  const turnedOff = { groups: !uses(me, 'groups') };
-  const DEFAULT_PARTS = ['events', 'needs', 'tasks'];
-  const ALL_PARTS = ['events', 'needs', 'tasks', 'groups'];
+  // Group chats are the server's: they show only when you're signed in to it.
+  const turnedOff = { groups: !uses(me, 'groups'), chats: !me.server || !uses(me, 'groups') };
+  const DEFAULT_PARTS = ['events', 'needs', 'chats', 'tasks'];
+  const ALL_PARTS = ['events', 'needs', 'chats', 'tasks', 'groups'];
   // A chosen set (Customize) applies to the card and the full page; otherwise the card shows three, the page all four.
   const shows = (part) => !turnedOff[part] && (chosenSections() ?? (isFullPage ? ALL_PARTS : DEFAULT_PARTS)).includes(part);
   const order = () => {
@@ -104,13 +117,13 @@ function renderDashboard(container, context, isFullPage) {
     replaceChildren(root,
       isFullPage && !context.isVisitor ? renderCustomize() : null,
       // Coming up first (left on a wide page), then For you, then Your tasks (Leo, Nov 14), unless Customize changed it.
-      order().map((part) => (shows(part) ? { events: renderComingUp, needs: renderNeedsYou, tasks: renderTasks, groups: renderGroups }[part]() : null)),
+      order().map((part) => (shows(part) ? { events: renderComingUp, needs: renderNeedsYou, chats: renderGroupChats, tasks: renderTasks, groups: renderGroups }[part]() : null)),
       isFullPage ? null : h('button', { type: 'button', class: 'link-button dashboard__more', onClick: () => context.openFullPage() }, 'Open the full dashboard →'));
   }
 
   /** Full page: "Customize" — which parts show (on the card too), and in what order. */
   function renderCustomize() {
-    const LABELS = { events: 'Coming up', needs: 'For you', tasks: 'Your tasks', groups: 'Your groups' };
+    const LABELS = { events: 'Coming up', needs: 'For you', chats: 'Group chats', tasks: 'Your tasks', groups: 'Your groups' };
     const parts = order().filter((p) => !turnedOff[p]);
     const save = (next) => { context.saveData({ ...(context.getData() ?? {}), sections: next }); draw(); };
     const shown = parts.filter((p) => shows(p));
@@ -169,6 +182,118 @@ function renderDashboard(container, context, isFullPage) {
         rows.length ? h('ul', { class: 'dashboard__list' }, rows) : null,
         counts.length ? h('p', { class: 'dashboard__note' }, counts.flatMap((c, i) => (i ? [' · ', c] : [c]))) : null,
       ] : h('p', { class: 'module-empty' }, 'Nothing waiting on you. Nice.'));
+  }
+
+  // ─── Group chats (Cycle 16) ───────────────────────────────────────────────────
+
+  // The part draws itself again when messages change, without the rest.
+  const chats = h('section', { class: 'dashboard__section dashboard__section--chats' });
+  let replyingTo = null; // the message whose Reply box is open
+  let draft = '';
+  let sending = false;
+  let choosing = false; // full page: the Choose groups list
+  let waiting = false; // a redraw put off while you type
+  let asked = false;
+  const stopChats = !turnedOff.chats ? subscribe('messages', () => {
+    if (!container.isConnected) { stopChats?.(); return; }
+    if (chats.contains(document.activeElement) && document.activeElement?.tagName === 'TEXTAREA') { waiting = true; return; }
+    drawChats();
+  }) : null;
+
+  function renderGroupChats() {
+    if (!asked) {
+      asked = true;
+      loadHomeMessages().catch(() => {});
+    }
+    drawChats();
+    return chats;
+  }
+
+  function drawChats() {
+    waiting = false;
+    const home = getState().homeMessages;
+    const groupChats = (getState().conversations ?? []).filter((c) => c.server && c.serverKind === 'group');
+    const shown = home ? limit(home.messages, 'chats') : [];
+    let body;
+    if (!home) body = h('p', { class: 'module-empty' }, 'Loading your groups’ chats…');
+    else if (!home.messages.length) {
+      body = h('p', { class: 'module-empty' }, groupChats.length
+        ? 'No messages in your groups’ chats yet.'
+        : 'When one of your groups adds a Chat to its page, its messages show here.');
+    } else body = h('ul', { class: 'dashboard__list dashboard__list--chats' }, shown.map(renderChatRow));
+    replaceChildren(chats,
+      h('h3', { class: 'dashboard__title' }, icon('chat', 14), ' Group chats'),
+      body,
+      !isFullPage && home && home.messages.length > shown.length
+        ? h('button', { type: 'button', class: 'link-button dashboard__note', onClick: () => context.openFullPage() }, 'More from your groups’ chats')
+        : null,
+      isFullPage && home?.more
+        ? h('button', { type: 'button', class: 'button button--small dashboard__earlier', onClick: () => loadEarlierHomeMessages().catch(() => showToast('Earlier messages didn’t load.')) }, 'Show earlier')
+        : null,
+      isFullPage && groupChats.length ? renderChooseGroups(groupChats) : null);
+  }
+
+  function renderChatRow(message) {
+    const author = getMember(message.authorId);
+    const open = replyingTo === message.id;
+    return h('li', { class: `dashboard__row dashboard__row--chat${message.unread ? ' is-unread' : ''}`, 'data-message-id': message.id },
+      author ? avatar(author, 28) : h('span', { class: 'dashboard__icon', 'aria-hidden': 'true' }, icon('chat', 14)),
+      h('span', { class: 'dashboard__text' },
+        h('span', { class: 'dashboard__chat-head' },
+          message.unread ? h('span', { class: 'dashboard__unread-dot', role: 'img', 'aria-label': 'Unread' }) : null,
+          h('strong', {}, author?.name ?? 'Someone'), ' in ',
+          h('a', { class: 'dashboard__chat-group', href: `#messages-${message.conversationId}` }, message.spaceName),
+          h('span', { class: 'dashboard__meta' }, ` · ${timeAgo(message.createdAt)}`)),
+        message.quote ? h('span', { class: 'dashboard__chat-quote' }, `↩ ${getMember(message.quote.authorId)?.name.split(' ')[0] ?? 'Someone'}: ${message.quote.deleted ? 'Message deleted' : message.quote.body}`) : null,
+        h('span', { class: 'dashboard__chat-body' }, message.body),
+        open ? renderReplyBox(message) : null),
+      open ? null : h('button', {
+        type: 'button', class: 'button button--small dashboard__reply', 'aria-label': `Reply to ${author?.name ?? 'this message'} in ${message.spaceName}`,
+        onClick: () => { replyingTo = message.id; draft = ''; drawChats(); chats.querySelector('.dashboard__reply-box textarea')?.focus(); },
+      }, 'Reply'));
+  }
+
+  function renderReplyBox(message) {
+    const close = () => { replyingTo = null; draft = ''; drawChats(); };
+    const box = h('textarea', {
+      class: 'dashboard__reply-text', rows: '2', maxlength: '4000', placeholder: `Reply in ${message.spaceName}`, 'aria-label': `Reply in ${message.spaceName}`,
+      onInput: (event) => { draft = event.target.value; },
+      onBlur: () => { if (waiting) setTimeout(() => { if (!chats.contains(document.activeElement)) drawChats(); }, 0); },
+      onKeydown: (event) => {
+        if (event.key === 'Escape') close();
+        if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); submit(); }
+      },
+    });
+    box.value = draft;
+    async function submit() {
+      if (sending || !draft.trim()) return;
+      sending = true;
+      const ok = await replyFromHome(message, draft);
+      sending = false;
+      if (ok) { showToast(`Sent to ${message.spaceName}’s chat.`); close(); }
+    }
+    return h('form', { class: 'dashboard__reply-box', onSubmit: (event) => { event.preventDefault(); submit(); } },
+      box,
+      h('span', { class: 'dashboard__reply-actions' },
+        h('button', { type: 'submit', class: 'button button--small button--primary' }, 'Send'),
+        h('button', { type: 'button', class: 'link-button', onClick: close }, 'Cancel')));
+  }
+
+  /** Full page: which groups' chats show here (your choice alone). */
+  function renderChooseGroups(groupChats) {
+    const toggle = h('button', {
+      type: 'button', class: 'link-button', 'aria-expanded': String(choosing),
+      onClick: () => { choosing = !choosing; drawChats(); },
+    }, choosing ? 'Done choosing' : 'Choose groups');
+    if (!choosing) return h('div', { class: 'dashboard__choose' }, toggle);
+    return h('div', { class: 'dashboard__choose is-open' },
+      h('p', { class: 'dashboard__note' }, 'Show these groups’ chats on your Home:'),
+      h('ul', { class: 'dashboard__choose-list' }, groupChats.map((c) => h('li', {},
+        h('label', {}, h('input', {
+          type: 'checkbox', checked: c.onHome !== false,
+          onChange: (event) => showChatOnHome(c.id, event.target.checked),
+        }), ` ${getSpace(c.spaceId)?.name ?? 'A group'}`)))),
+      toggle);
   }
 
   // ─── Your groups ───────────────────────────────────────────────────────────

@@ -86,6 +86,8 @@ struct MainTabs: View {
     /// Messages (Cycle 14): your conversations, and the open one.
     @State private var conversations: ConversationsModel
     @State private var messagesPath: [MessagesRoute] = []
+    /// Group chats on Home (Cycle 16).
+    @State private var groupChats: GroupChatsModel
     @State private var tab = AppTab.home
     /// Live updates while the app is open (Live/LiveConnection.swift).
     @State private var live: LiveConnection?
@@ -104,6 +106,7 @@ struct MainTabs: View {
         _notifications = State(initialValue: NotificationsModel(api: events) { error in session.handle(error) })
         _notificationSettings = State(initialValue: NotificationSettingsModel(api: events))
         _conversations = State(initialValue: ConversationsModel(api: events, meID: meID) { error in session.handle(error) })
+        _groupChats = State(initialValue: GroupChatsModel(api: events, meID: meID) { error in session.handle(error) })
     }
 
     /// The number on the app's icon: the bell's unread, plus unread messages.
@@ -112,7 +115,11 @@ struct MainTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house", value: AppTab.home) {
-                HomeView(model: home, upcoming: upcoming, notifications: notifications) { tab = .groups }
+                HomeView(model: home, upcoming: upcoming, notifications: notifications, groupChats: groupChats,
+                         onOpenChat: { id in
+                             tab = .messages
+                             messagesPath = [.conversation(id)]
+                         }) { tab = .groups }
             }
             Tab("Groups", systemImage: "person.3", value: AppTab.groups) {
                 GroupsView(model: groups)
@@ -137,6 +144,7 @@ struct MainTabs: View {
             if tab == .home && home.loaded { Task { await home.load() } }
             Task { await notifications.refreshCount() }  // back in front: the bell's number
             Task { await conversations.load() }  // and the Messages tab's
+            if groupChats.loaded { Task { await groupChats.load() } }  // and Home's group chats
         }
         .task { await Push.shared.signedIn(events) }
         .task { await conversations.load() }
@@ -229,12 +237,14 @@ extension MainTabs {
         case .chat(let conversation):
             NotificationCenter.default.post(name: .liveChatChanged, object: conversation)
             Task { await conversations.load() }
+            if groupChats.loaded { Task { await groupChats.load() } }
         case .chats:
             Task { await conversations.load() }
         case .reconnected:
             reloadSoon()
             Task { await notifications.refreshCount() }
             Task { await conversations.load() }
+            if groupChats.loaded { Task { await groupChats.load() } }
         }
     }
 

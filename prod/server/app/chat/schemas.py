@@ -11,6 +11,7 @@ from app.spaces.schemas import Person, SpaceBrief
 MAX_TEXT = 4_000
 MAX_PEOPLE = 20  # in a small conversation, counting you
 PAGE = 50
+HOME_PAGE = 20  # group messages on Home (Cycle 16)
 
 
 class ConversationKind(StrEnum):
@@ -77,6 +78,10 @@ class BlockIn(BaseModel):
     blocked: bool
 
 
+class HomeIn(BaseModel):
+    shown: bool = Field(description="False hides this group's chat from your Home")
+
+
 class Quote(BaseModel):
     """The message a reply quotes, cut short."""
 
@@ -133,6 +138,9 @@ class ConversationBrief(BaseModel):
     unread: int = Field(description="Messages from others since you last read it")
     read_at: datetime | None = Field(description="How far you've read")
     blocked_by_me: bool = Field(description="A direct conversation with someone you blocked")
+    on_home: bool = Field(
+        description="A group's chat: shown on your Home (you can hide it). False for the others"
+    )
     allowed: ConversationAllowed
 
 
@@ -160,3 +168,18 @@ class ReadOut(BaseModel):
 
 class BlocksOut(BaseModel):
     people: list[Person] = Field(description="Who you blocked")
+
+
+class HomeMessage(MessageOut):
+    """A message from one of your groups' chats, for Home (Cycle 16)."""
+
+    space: SpaceBrief = Field(description="Its group")
+    module_id: str = Field(description="Its group's Chat module")
+    unread: bool = Field(description="From someone else, and you haven't read it yet")
+
+
+class HomeMessages(BaseModel):
+    messages: list[HomeMessage] = Field(
+        description=f"The newest {HOME_PAGE}, newest first, from the group chats on your Home"
+    )
+    more: bool = Field(description="There are earlier ones (ask with `before`)")

@@ -44,7 +44,7 @@ export const STARTER_LAYOUTS = {
     description: 'What’s new in your groups, and their events',
     // The Dashboard first, focused on their group while they're new.
     modules: () => [
-      module('dashboard', 'Dashboard', 12, 18, { sections: ['needs', 'groups'] }),
+      module('dashboard', 'Dashboard', 12, 18, { sections: ['needs', 'chats', 'groups'] }),
       module('events', 'Upcoming events', 12, 10, { events: [], ownEvents: false }),
     ],
   },
@@ -61,7 +61,7 @@ export const STARTER_LAYOUTS = {
     note: 'your conversations',
     description: 'What’s waiting for you',
     modules: () => [
-      module('dashboard', 'Dashboard', 12, 12, { sections: ['needs'] }),
+      module('dashboard', 'Dashboard', 12, 12, { sections: ['needs', 'chats'] }),
     ],
   },
   organized: {

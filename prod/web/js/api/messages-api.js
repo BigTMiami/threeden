@@ -16,6 +16,14 @@
  *   startServerConversation(memberIds, name)   New message
  *   loadBlocks()                 who you blocked (Account → Blocked)
  *
+ * Group chats on Home (Cycle 16), for the Dashboard's Group chats part:
+ *
+ *   loadHomeMessages()           the newest messages from all your groups'
+ *                                chats together, into state.homeMessages
+ *   loadEarlierHomeMessages()    the next page of them
+ *   replyFromHome(message, text) a reply in that message's chat, quoting it
+ *   showChatOnHome(id, shown)    show or hide a group's chat on your Home
+ *
  * and, through the hooks in js/state/messages.js and js/state/blocks.js,
  * sends what you do: a message, an edit, a delete, a reaction, "read", a
  * rename, leaving, and blocking. The server's answer replaces the local
@@ -33,7 +41,7 @@ import { api, ApiError } from './client.js';
 import { putPeople, memberIdOf, accountIdOf } from './sync.js';
 import { newId } from './events-api.js';
 import { isServerPage, whenPageSaved } from './page-api.js';
-import { changeState, getCurrentUser, getModule, getSpace } from '../state/store.js';
+import { changeState, getCurrentUser, getModule, getSpace, getState } from '../state/store.js';
 import { connectMessagesServer, getConversation } from '../state/messages.js';
 import { connectBlocksServer } from '../state/blocks.js';
 import { showToast } from '../ui/toast.js';
@@ -100,6 +108,7 @@ function toLocalConversation(c, before = null) {
     serverLast: c.last_message ? toLocalMessage(c.last_message) : null,
     serverAllowed: c.allowed,
     blockedByMe: c.blocked_by_me,
+    onHome: c.on_home,
   };
   if (c.messages) {
     // The newest page; earlier pages already loaded stay above it.
@@ -234,6 +243,7 @@ export async function refreshConversation(conversationId) {
   if (!signedIn()) return;
   if (getConversation(conversationId)?.loaded) await loadConversation(conversationId).catch(() => {});
   loadConversationsSoon();
+  if (getState().homeMessages) loadHomeMessagesSoon();
 }
 
 /** A live message: you blocked or unblocked someone (on another screen). */
@@ -241,6 +251,88 @@ export function refreshAllConversations() {
   if (!signedIn()) return;
   loadBlocks().catch(() => {});
   loadConversationsSoon();
+}
+
+// ─── Group chats on Home (Cycle 16) ─────────────────────────────────────────
+
+/** A message for Home: its chat's group, and whether it's unread. */
+function toHomeMessage(m) {
+  return {
+    ...toLocalMessage(m),
+    conversationId: m.conversation_id,
+    spaceId: m.space.id,
+    spaceName: m.space.name,
+    unread: m.unread,
+  };
+}
+
+/** The newest messages from your groups' chats, into state.homeMessages. */
+export async function loadHomeMessages() {
+  if (!signedIn()) return;
+  const meId = getCurrentUser()?.id;
+  const found = await api('/v1/me/group-messages');
+  if (getCurrentUser()?.id !== meId) return;
+  changeState((state) => {
+    putPeople(state, peopleOf({ messages: found.messages }));
+    // Earlier pages already loaded stay below the newest page.
+    const page = found.messages.map(toHomeMessage);
+    const last = page.at(-1)?.createdAt ?? -Infinity;
+    const earlier = (state.homeMessages?.messages ?? []).filter((m) => m.createdAt < last);
+    state.homeMessages = { messages: [...page, ...earlier], more: earlier.length ? state.homeMessages.more : found.more };
+  }, 'messages');
+}
+
+let homeTimer = null;
+/** Home's list again, once for several live messages close together. */
+function loadHomeMessagesSoon() {
+  clearTimeout(homeTimer);
+  homeTimer = setTimeout(() => loadHomeMessages().catch(() => {}), LIST_AFTER_MS);
+}
+
+/** The messages before the oldest one on Home. */
+export async function loadEarlierHomeMessages() {
+  const last = getState().homeMessages?.messages.at(-1);
+  if (!last) return;
+  const found = await api(`/v1/me/group-messages?${new URLSearchParams({ before: last.id })}`);
+  changeState((state) => {
+    if (!state.homeMessages) return;
+    putPeople(state, peopleOf({ messages: found.messages }));
+    const have = new Set(state.homeMessages.messages.map((m) => m.id));
+    state.homeMessages.messages.push(...found.messages.map(toHomeMessage).filter((m) => !have.has(m.id)));
+    state.homeMessages.more = found.more;
+  }, 'messages');
+}
+
+/**
+ * Reply from Home: a message in the same group's chat, quoting it. Sending
+ * marks the chat read up to the reply. Resolves to true once it's sent.
+ */
+export async function replyFromHome(message, text) {
+  try {
+    const sent = await api(`/v1/conversations/${message.conversationId}/messages`, {
+      method: 'POST', body: { id: newId(), body: text.trim(), reply_to_id: message.id },
+    });
+    changeState((state) => { putMessage(state, sent); }, 'messages');
+  } catch (error) {
+    failed(error, 'Your reply wasn’t sent');
+    return false;
+  }
+  await Promise.all([loadHomeMessages(), loadConversations()].map((p) => p.catch(() => {})));
+  return true;
+}
+
+/** Show a group's chat on your Home, or hide it. */
+export async function showChatOnHome(conversationId, shown) {
+  try {
+    const answer = await api(`/v1/conversations/${conversationId}/home`, { method: 'PUT', body: { shown } });
+    changeState((state) => { put(state, answer); }, 'messages');
+  } catch (error) {
+    failed(error, shown ? 'Not shown on Home' : 'Not hidden from Home');
+    return;
+  }
+  // Hiding takes its messages away; showing brings them back.
+  changeState((state) => { if (state.homeMessages) state.homeMessages = { messages: [], more: false }; });
+  await loadHomeMessages().catch(() => {});
 }
 
 // ─── Starting one ───────────────────────────────────────────────────────────

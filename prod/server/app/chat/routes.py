@@ -14,8 +14,10 @@
     GET    /spaces/{id}/chats/{module}             a group's chat (made the first time)
     GET    /me/blocks                              who you blocked
     PUT    /me/blocks/{account_id}                 block or unblock someone
+    GET    /me/group-messages?before=…             your groups' chats, together, for Home
+    PUT    /conversations/{id}/home                show or hide a group's chat on Home
 
-docs/dev_plan_3.md, Cycle 14's design note, has the rest.
+docs/dev_plan_3.md, Cycle 14's design note, has the rest (and Cycle 16's, for Home).
 """
 
 import uuid
@@ -33,6 +35,7 @@ from app.auth.sessions import CurrentAuth
 from app.chat import people as chat_people
 from app.chat.models import Block, Conversation, ConversationMember, Message, MessageReaction
 from app.chat.schemas import (
+    HOME_PAGE,
     PAGE,
     BlockIn,
     BlocksOut,
@@ -43,6 +46,9 @@ from app.chat.schemas import (
     ConversationKind,
     ConversationList,
     ConversationOut,
+    HomeIn,
+    HomeMessage,
+    HomeMessages,
     MessageAllowed,
     MessageChanges,
     MessageIn,
@@ -85,6 +91,7 @@ ONLY_SMALL_LEAVE = (
 TAKEN = "There’s already a conversation (or message) with that id."
 NO_ONE = "There’s no such person."
 NOT_YOURSELF = "You can’t block yourself."
+ONLY_GROUP_HOME = "Only a group’s chat is shown on Home."
 
 
 # ─── Finding things ──────────────────────────────────────────────────────────
@@ -224,6 +231,7 @@ def brief(db: Session, found: Found) -> ConversationBrief:
         unread=chat_people.unread(db, conversation, me),
         read_at=row.read_at if row else None,
         blocked_by_me=found.blocked_by_me,
+        on_home=conversation.kind == "group" and (row is None or row.on_home),
         allowed=ConversationAllowed(send=found.may_send, rename=small, leave=small),
     )
 
@@ -400,6 +408,81 @@ def read_conversation(
         unread=chat_people.unread(db, found.conversation, me),
         total=chat_people.total_unread(db, me),
     )
+
+
+# ─── Group chats on Home (Cycle 16) ──────────────────────────────────────────
+
+
+@router.get("/me/group-messages", responses=errors(401, 404))
+def group_messages(
+    auth: CurrentAuth,
+    db: DB,
+    before: Annotated[uuid.UUID | None, Query(description="A message id: those before it")] = None,
+) -> HomeMessages:
+    """The newest messages from all your groups' chats together, newest first,
+    for Home. Leaves out deleted messages and the chats you hid from Home."""
+    me = auth.account.id
+    mark = _message(db, before, me)[0] if before is not None else None
+    hidden = set(
+        db.scalars(
+            select(ConversationMember.conversation_id).where(
+                ConversationMember.account_id == me, ConversationMember.on_home.is_(False)
+            )
+        )
+    )
+    chats = {
+        c.id: c
+        for c in chat_people.my_conversations(db, me)
+        if c.kind == "group" and c.id not in hidden
+    }
+    if not chats:
+        return HomeMessages(messages=[], more=False)
+    query = select(Message).where(Message.conversation_id.in_(chats), Message.deleted_at.is_(None))
+    if mark is not None:
+        query = query.where(
+            tuple_(Message.created_at, Message.id) < tuple_(mark.created_at, mark.id)
+        )
+    rows = list(
+        db.scalars(
+            query.order_by(Message.created_at.desc(), Message.id.desc()).limit(HOME_PAGE + 1)
+        )
+    )
+    found: dict[uuid.UUID, Found] = {}
+    read_from: dict[uuid.UUID, datetime | None] = {}
+    out: list[HomeMessage] = []
+    for message in rows[:HOME_PAGE]:
+        chat = chats[message.conversation_id]
+        if chat.id not in found:
+            found[chat.id] = Found(db, chat, me)
+            read_from[chat.id] = chat_people.read_from(db, chat, me)
+        since = read_from[chat.id]
+        out.append(
+            HomeMessage(
+                **message_out(message, found[chat.id]).model_dump(),
+                space=SpaceBrief.model_validate(found[chat.id].space),
+                module_id=chat.module_id or "",
+                unread=message.author_id != me and (since is None or message.created_at > since),
+            )
+        )
+    return HomeMessages(messages=out, more=len(rows) > HOME_PAGE)
+
+
+@router.put("/conversations/{conversation_id}/home", responses=errors(400, 401, 404))
+def show_on_home(
+    conversation_id: uuid.UUID, body: HomeIn, auth: CurrentAuth, db: DB
+) -> ConversationBrief:
+    """Show a group's chat on your Home, or hide it. It's your choice alone."""
+    me = auth.account.id
+    found = _conversation(db, conversation_id, me)
+    if found.conversation.kind != "group":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=ONLY_GROUP_HOME)
+    row = db.get(ConversationMember, (conversation_id, me))
+    if row is None:  # a group's chat: your row holds only your own choices
+        row = ConversationMember(conversation_id=conversation_id, account_id=me)
+        db.add(row)
+    row.on_home = body.shown
+    db.commit()
+    return brief(db, found)
 
 
 # ─── A group's chat ──────────────────────────────────────────────────────────

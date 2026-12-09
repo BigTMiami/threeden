@@ -119,6 +119,20 @@ and member lists don't change with blocking yet.
 
 **When:** before the pilot, if someone in it needs to block someone.
 
+### What's new in your groups, on Home
+
+*Added Dec 9, 2026 (Cycle 16).*
+
+**What:** let Home's Group chats grow into a "what's new in your groups"
+list: new Board posts and Forum threads too, each with its group's name.
+
+**Why it matters:** with several groups, Board and Forum posts are only on
+each group's own page, so they get buried. Cycle 16 fixed this for chat
+only.
+
+**When:** after you've used Group chats on Home for a while. If it works
+well, it's a candidate for the next plan.
+
 ---
 
 ## Closed

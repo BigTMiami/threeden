@@ -1,12 +1,14 @@
 # 3den: development plan 3
 
-Status: **in progress** (Dec 8, 2026).
+Status: **in progress** (Dec 9, 2026).
 - **On the testing server and TestFlight (0.15.0):** Cycles 11 (tasks), 12
   (the group's page) and 13 (Board and Forum), and Cycle 15 (Files). Files
   has its own plan, [dev_plan_files.md](dev_plan_files.md), and is waiting
   for you to try it.
-- **Cycle 14 (Chat):** built through 14.6 on the Mac, in version 0.16.0.
-  It's waiting for you to try it (step 14.7).
+- **Cycle 14 (Chat):** on the testing server and TestFlight in version
+  0.16.0. It's waiting for you to try it (step 14.7).
+- **Cycle 16 (group chats on Home):** built through 16.4 on the Mac, in
+  version 0.17.0. It's waiting for you to try it (step 16.5).
 Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
@@ -25,9 +27,10 @@ commits only when you ask, and asks before creating, changing or deleting
 anything in AWS or your Apple account. Each cycle starts with a design note
 that waits for your OK, and ends with "try it" and "review and commit".
 File paths are relative to `prod/` unless they say otherwise. Progress:
-change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exception
-is Cycle 14, which is 0.16.x: it was built after Cycle 15 (0.15.x), and
-TestFlight won't take a lower version than one it already has.
+change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exceptions
+are Cycle 14, which is 0.16.x, and Cycle 16, which is 0.17.x. Cycle 14 was
+built after Cycle 15 (0.15.x), and TestFlight won't take a lower version
+than one it already has.
 
 ---
 
@@ -1037,6 +1040,143 @@ you have a tab open from before, reload it first.
 **Moved to its own plan (Dec 8):** [dev_plan_files.md](dev_plan_files.md).
 It has the steps, the design note, how files get to and from S3, what
 SeaweedFS is for, and how to make the bucket. Step numbers stay 15.x.
+
+## Cycle 16: Group chats on Home
+
+**Started Dec 9,** after Cycle 14. You asked for it after trying the
+group chats: each group's chat lives on its own page, so with several
+groups you have to visit each one to see what's new.
+
+Home gets one place that shows the newest messages from **all your
+groups' chats** together, each labeled with its group. You can reply right
+there, and the reply goes to that group's chat. It isn't a new chat room
+that spans groups: that would put people from different groups in one
+conversation, and 3den only lets you message people you share a group with.
+
+**Done when:** Leo has Home open on the website. Maya writes in Juniper's
+chat, and Leo's Home shows her message, marked unread, with no reload. He
+replies from Home: the reply shows in Juniper's chat, quoting her message,
+and the chat is no longer unread for him. On his phone, Home shows the same
+message, and he can hide Juniper's chat from Home.
+
+**In this cycle:**
+
+- **Group chats on Home:** the newest messages from all your groups' chats,
+  newest first, with the group's name on each. Unread ones stand out.
+- **Reply from Home.** The reply box says where it goes ("Reply in 14
+  Juniper Lane"), and the reply quotes the message.
+- **Show or hide each group's chat on Home.** It's a choice for each person.
+  A busy group can't push the quiet ones out of sight.
+- **Open the full chat** from a message's group name.
+
+**Not in this cycle:** direct and small conversations on Home (the Messages
+tab has those); board and forum posts on Home (a "what's new in your groups"
+feed, maybe in the next plan).
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **16.1** Design note | 🤖 Claude | Note written |
+| ✅ | **16.2** Server: the newest messages across your group chats, a page at a time, and showing or hiding a group's chat on Home | 🤖 Claude | `make test` passes |
+| ✅ | **16.3** Website: Group chats on the Dashboard, with replies and the show-or-hide choice | 🤖 Claude | A browser check: Leo sees Maya's message on Home and replies |
+| ✅ | **16.4** iPhone app: Group chats on the Home tab | 🤖 Claude | Builds; tests pass |
+| ⬜ | **16.5** Try it: on the website and the phone | 🧑 You | Works |
+| ⬜ | **16.6** Review and commit | 🧑 You | Committed; CI green |
+
+### Design note (step 16.1)
+
+Written Dec 9. You asked Claude to go straight on to building it, so you
+review the note and the build together at 16.5.
+
+**What counts as read.** Seeing a message on Home doesn't mark it read: you
+might just scroll past it. It's read once you open the group's chat or
+reply from Home. (Replying marks everything up to your reply as read, as
+sending in the chat always has.)
+
+**Server:**
+
+- `GET /me/group-messages?before=<message id>`: the newest 20 messages
+  from your groups' chats, newest first, and whether there are earlier ones.
+  Each message comes with its group (id and name), its Chat module, and
+  whether it's unread for you. Deleted messages are left out, and so are
+  chats you hid from Home and chats whose module was taken off the page.
+- `PUT /conversations/{id}/home` with `{"shown": false}` hides a group's
+  chat from your Home; `true` shows it again. It's saved in a new column,
+  `conversation_members.on_home`, which defaults to shown. Only a group's
+  chat can be hidden, since only group chats are on Home.
+- The conversation list gains `on_home` for each group chat, so apps can
+  show the choice.
+- **Live updates:** nothing new. A new message in a group's chat already
+  sends `{"t":"chat"}` to the group's members, and Home reloads its list
+  when one comes. Hiding a chat sends `{"t":"chat"}` to you alone, so your
+  other open screens catch up.
+
+**Website:** a new part of the Dashboard on your homepage, **Group chats**,
+after For you. The card shows the newest 4; the full Dashboard page shows 20
+at a time, with **Show earlier**, and a **Choose groups** list with a
+checkbox for each group's chat. Each message has a **Reply** button that
+opens a box under it. The part only shows when you're signed in to the
+server.
+
+**iPhone app:** a **Group chats** section on the Home tab, after For you,
+with the newest 5. Tapping a message opens its chat in the Messages tab;
+**Reply** opens a sheet that says where the reply goes. **See all** opens
+the full list, with **Show earlier** and **Choose groups**.
+
+### How Cycle 16 was built (Dec 9)
+
+What changed from the design note while building it:
+
+- **The "For groups" and "For messages" starting homepages** pick only
+  some Dashboard parts. Group chats was added to both. The usual starting
+  homepage shows every part, so it has Group chats too. A homepage whose
+  Dashboard was customized before keeps its own choice: add Group chats
+  under the full Dashboard's **Customize**.
+- **On the phone, the link under the section says "Choose groups"** when
+  all the messages already fit on Home, and "See all" when there are more.
+- **The section stays hidden on the phone** until one of your groups has a
+  Chat. On the website, the Dashboard part says so instead.
+
+Checked:
+- **Server:** 302 tests pass, 3 of them new.
+- **iPhone app:** 130 tests pass, 3 of them new. Home was also looked at in
+  the Simulator: the section shows Maya's message, unread, with Reply.
+- **Browser checks:** all 191 pass, including the new
+  `web_home_chat.py`. In it, Maya writes in Juniper's chat, and Leo's open
+  Dashboard shows the message, unread, with no reload. Leo replies from
+  Home, and the server has the reply in Juniper's chat, quoting Maya's
+  message. Then he hides Juniper's chat from Home and shows it again.
+
+### Trying it (step 16.5)
+
+Version 0.17.0, on the Mac for now. Open `http://afmstudio.local:8080`,
+and run the app from Xcode on your phone. Reload any website tab left open
+from before.
+
+**Getting ready (on the website, as Maya):** open 14 Juniper Lane, click
+**Edit**, then **Edit this page**, and add a **Chat**. Click **Done
+editing**. For two groups' chats, do the same on another group Leo is in.
+
+**On the website (as Leo):**
+
+1. Open your homepage. The Dashboard has a new part, **Group chats**.
+2. In another window, as Maya, write "Who's around Saturday?" in Juniper's
+   Chat card. Leo's Dashboard shows it, with a blue dot (unread), and with
+   no reload.
+3. Click **Reply** next to it. The box says "Reply in 14 Juniper Lane".
+   Write "Me!" and press Enter. In Juniper's chat, Leo's reply shows Maya's
+   message quoted above it, and the dot is gone.
+4. Click **Open the full dashboard**, then **Choose groups**. Untick 14
+   Juniper Lane: its messages leave Group chats. Tick it again.
+
+**On the phone (as Leo):**
+
+5. The Home tab has a **Group chats** section, after For you. (On a small
+   phone, scroll down.)
+6. Tap a message: its chat opens in the Messages tab.
+7. Back on Home, tap **Reply**. The sheet says "Reply in 14 Juniper Lane".
+   Send it, and check that it shows in the chat.
+8. Tap **Choose groups** (or **See all**, then **Choose groups**) and
+   turn a group off.
 
 ---
 

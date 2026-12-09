@@ -357,3 +357,103 @@ def test_live_messages(client: TestClient, world: World, db: Session) -> None:
     chat = group_chat(client, world, "leo", world.juniper)["id"]
     [(members, _)] = changes.messages(db, {("chat", chat)})
     assert len(members) == 2
+
+
+# ─── Group chats on Home (Cycle 16) ──────────────────────────────────────────
+
+
+def on_home(client: TestClient, world: World, who: str, before: str | None = None) -> dict:
+    query = f"?before={before}" if before else ""
+    response = client.get(f"{API}/me/group-messages{query}", headers=world.auth(who))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_group_chats_together_on_home(client: TestClient, world: World) -> None:
+    add_module(client, world, "maya", world.juniper, CHAT, "chat")
+    add_module(client, world, "grace", world.aid, CHAT, "chat")
+    juniper = group_chat(client, world, "maya", world.juniper)["id"]
+    aid = group_chat(client, world, "grace", world.aid)["id"]
+    hello = sent(client, world, "maya", juniper, "Who's around Saturday?")
+    gone = sent(client, world, "maya", juniper, "Oops")
+    client.delete(f"{API}/messages/{gone['id']}", headers=world.auth("maya"))
+    sent(client, world, "grace", aid, "Pantry needs hands")
+    sent(client, world, "leo", aid, "I can come")
+    sent(client, world, "maya", direct(client, world, "maya", "leo"), "Just for you")
+
+    # Leo is in both groups: their chats together, newest first, with each group.
+    found = on_home(client, world, "leo")
+    assert [(m["body"], m["space"]["name"], m["unread"]) for m in found["messages"]] == [
+        ("I can come", "Eastside Mutual Aid", False),  # his own
+        ("Pantry needs hands", "Eastside Mutual Aid", False),  # read when he wrote
+        ("Who's around Saturday?", "14 Juniper Lane", True),
+    ]
+    assert found["more"] is False
+    assert found["messages"][2]["module_id"] == CHAT
+    # Maya sees only Juniper's; Olive, in neither group, sees nothing.
+    assert [m["body"] for m in on_home(client, world, "maya")["messages"]] == [hello["body"]]
+    assert on_home(client, world, "olive")["messages"] == []
+
+    # Replying from Home quotes the message, and reads the chat.
+    send(client, world, "leo", juniper, "Me!", reply_to_id=hello["id"])
+    now = on_home(client, world, "leo")["messages"]
+    reply, first = now[0], next(m for m in now if m["id"] == hello["id"])
+    assert reply["reply_to"]["body"] == hello["body"] and reply["space"]["id"] == str(
+        world.juniper.id
+    )
+    assert first["unread"] is False
+
+
+def test_group_messages_a_page_at_a_time(client: TestClient, world: World) -> None:
+    add_module(client, world, "maya", world.juniper, CHAT, "chat")
+    chat = group_chat(client, world, "maya", world.juniper)["id"]
+    for n in range(25):
+        sent(client, world, "maya", chat, f"Message {n}")
+    first = on_home(client, world, "leo")
+    assert len(first["messages"]) == 20 and first["more"] is True
+    assert first["messages"][0]["body"] == "Message 24"
+    rest = on_home(client, world, "leo", before=first["messages"][-1]["id"])
+    assert [m["body"] for m in rest["messages"]] == [f"Message {n}" for n in range(4, -1, -1)]
+    assert rest["more"] is False
+    # Olive can't page from a message she can't see.
+    olive = client.get(
+        f"{API}/me/group-messages?before={first['messages'][0]['id']}", headers=world.auth("olive")
+    )
+    assert olive.status_code == 404
+
+
+def test_hiding_a_groups_chat_from_home(client: TestClient, world: World, db: Session) -> None:
+    add_module(client, world, "maya", world.juniper, CHAT, "chat")
+    add_module(client, world, "grace", world.aid, CHAT, "chat")
+    juniper = group_chat(client, world, "maya", world.juniper)["id"]
+    aid = group_chat(client, world, "grace", world.aid)["id"]
+    sent(client, world, "maya", juniper, "From Juniper")
+    sent(client, world, "grace", aid, "From the pantry")
+    talk = direct(client, world, "maya", "leo")
+
+    def hide(who: str, conversation: str, shown: bool = False):
+        return client.put(
+            f"{API}/conversations/{conversation}/home",
+            json={"shown": shown},
+            headers=world.auth(who),
+        )
+
+    hidden = hide("leo", aid)
+    assert hidden.status_code == 200 and hidden.json()["on_home"] is False
+    assert [m["body"] for m in on_home(client, world, "leo")["messages"]] == ["From Juniper"]
+    shown = {c["id"]: c["on_home"] for c in listing(client, world, "leo")["conversations"]}
+    assert shown == {juniper: True, aid: False, talk: False}
+    # It's Leo's choice alone, and the chat is still unread in Messages.
+    assert [m["body"] for m in on_home(client, world, "grace")["messages"]] == ["From the pantry"]
+    assert listing(client, world, "leo")["unread"] == 2
+    # Only a group's chat is on Home; only its members may choose.
+    assert hide("leo", talk).status_code == 400
+    assert hide("olive", juniper).status_code == 404
+    # Leo's other screens hear about it (and no one else).
+    leo = str(world.people["leo"].id)
+    assert changes.messages(db, {("chatread", aid, leo)}) == [
+        ([leo], {"t": "chat", "conversation": aid})
+    ]
+
+    assert hide("leo", aid, shown=True).json()["on_home"] is True
+    assert len(on_home(client, world, "leo")["messages"]) == 2

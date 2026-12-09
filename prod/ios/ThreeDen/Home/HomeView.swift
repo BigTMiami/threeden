@@ -8,6 +8,8 @@ import SwiftUI
 ///       ┌DEC┐ Jam Blast · Sat · 8:00 PM · Tony Group!
 ///       └ 5 ┘ [👍 Going] [🤔 Maybe] [😢 Can't go]
 ///       👥 2 people want to join Tony Group!       ›
+///     GROUP CHATS (Cycle 16: Home/GroupChatsViews.swift)
+///       ● Maya in 14 Juniper Lane · 5 minutes ago      [Reply]
 ///     COMING UP
 ///       ┌DEC┐ House meeting · Wed · 7:00 PM       You're going
 ///       All events in your groups                  ›
@@ -18,10 +20,15 @@ struct HomeView: View {
     let upcoming: UpcomingModel
     /// The bell (top right) and its list.
     let notifications: NotificationsModel
+    /// Group chats (Cycle 16): the newest messages from your groups' chats.
+    let groupChats: GroupChatsModel
+    /// Open a conversation in the Messages tab.
+    let onOpenChat: (String) -> Void
     /// "See your groups", when there's nothing coming up.
     let onShowGroups: () -> Void
 
     @State private var path = NavigationPath()
+    @State private var replying: HomeMessage?
     @State private var showAll = false
     @State private var making: NewEventIn?
 
@@ -43,6 +50,7 @@ struct HomeView: View {
                 }
                 if model.loaded {
                     forYou
+                    GroupChatsSection(model: groupChats, onOpen: onOpenChat, replying: $replying)
                     yourTasks
                     comingUp
                 }
@@ -83,6 +91,8 @@ struct HomeView: View {
                     }
                     // Back from accepting or declining: the counts change.
                     .onDisappear { Task { await model.load() } }
+                case .groupChats:
+                    GroupChatsScreen(model: groupChats, onOpen: onOpenChat)
                 case .notifications:
                     NotificationsList(model: notifications) { path.append(HomeRoute.notification($0)) }
                 case .task(let place):
@@ -97,6 +107,9 @@ struct HomeView: View {
                         onDone: { path = NavigationPath() })
                 }
             }
+            .sheet(item: $replying) { message in
+                GroupChatReplySheet(message: message, model: groupChats)
+            }
             .sheet(item: $making) { place in
                 EventFormView(heading: "New event in \(place.space.name)", draft: EventDraft()) { draft in
                     await model.create(draft, in: place.space.id)
@@ -106,6 +119,7 @@ struct HomeView: View {
                 if !model.loaded { await model.load() }
                 await notifications.refreshCount()
             }
+            .task { if !groupChats.loaded { await groupChats.load() } }
             .onChange(of: Push.shared.tapped, initial: true) { _, target in
                 // A tapped push: open what it's about.
                 guard let target else { return }
@@ -116,6 +130,7 @@ struct HomeView: View {
             .refreshable {
                 await model.load()
                 await notifications.refreshCount()
+                await groupChats.load()
             }
         }
     }
@@ -269,6 +284,7 @@ struct HomeView: View {
 /// Where Home goes besides an event's page.
 enum HomeRoute: Hashable {
     case allEvents
+    case groupChats
     case members(Space)
     case notifications
     case notification(NotificationTarget)

@@ -394,11 +394,12 @@ export function forgetServerData() {
   groupNotThere.clear();
   const state = getState();
   if (!state.spaces.some((s) => s.server) && !state.members.some((m) => m.serverPerson)
-    && !(state.conversations ?? []).some((c) => c.server)) return;
+    && !(state.conversations ?? []).some((c) => c.server) && !state.homeMessages) return;
   changeState((s) => {
     s.spaces = s.spaces.filter((space) => !space.server);
     s.members = s.members.filter((m) => !m.serverPerson);
     s.conversations = (s.conversations ?? []).filter((c) => !c.server);
+    delete s.homeMessages;
   }, 'account', 'space', 'layout', 'messages');
 }
 

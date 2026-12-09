@@ -18,6 +18,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -26,6 +27,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -85,6 +87,8 @@ class ConversationMember(Base):
     left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # How far they've read: the newest message they've seen's created_at.
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A group's chat: shown on their Home (Cycle 16). They can hide it.
+    on_home: Mapped[bool] = mapped_column(Boolean, server_default=true(), default=True)
 
     conversation: Mapped[Conversation] = relationship(back_populates="members")
     account: Mapped[Account] = relationship(lazy="joined")

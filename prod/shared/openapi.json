@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.16.0"
+    "version": "0.17.0"
   },
   "paths": {
     "/api/health": {
@@ -4297,6 +4297,156 @@
         }
       }
     },
+    "/api/v1/me/group-messages": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Group Messages",
+        "description": "The newest messages from all your groups' chats together, newest first,\nfor Home. Leaves out deleted messages and the chats you hid from Home.",
+        "operationId": "group_messages",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "A message id: those before it",
+              "title": "Before"
+            },
+            "description": "A message id: those before it"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeMessages"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/home": {
+      "put": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Show On Home",
+        "description": "Show a group's chat on your Home, or hide it. It's your choice alone.",
+        "operationId": "show_on_home",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationBrief"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/spaces/{space_id}/chats/{module_id}": {
       "get": {
         "tags": [
@@ -8483,6 +8633,11 @@
             "title": "Blocked By Me",
             "description": "A direct conversation with someone you blocked"
           },
+          "on_home": {
+            "type": "boolean",
+            "title": "On Home",
+            "description": "A group's chat: shown on your Home (you can hide it). False for the others"
+          },
           "allowed": {
             "$ref": "#/components/schemas/ConversationAllowed"
           }
@@ -8496,6 +8651,7 @@
           "created_at",
           "unread",
           "blocked_by_me",
+          "on_home",
           "allowed"
         ],
         "title": "ConversationBrief",
@@ -8637,6 +8793,11 @@
             "title": "Blocked By Me",
             "description": "A direct conversation with someone you blocked"
           },
+          "on_home": {
+            "type": "boolean",
+            "title": "On Home",
+            "description": "A group's chat: shown on your Home (you can hide it). False for the others"
+          },
           "allowed": {
             "$ref": "#/components/schemas/ConversationAllowed"
           },
@@ -8663,6 +8824,7 @@
           "created_at",
           "unread",
           "blocked_by_me",
+          "on_home",
           "allowed",
           "messages",
           "more"
@@ -9724,6 +9886,121 @@
           "latest"
         ],
         "title": "HelloOut"
+      },
+      "HomeIn": {
+        "properties": {
+          "shown": {
+            "type": "boolean",
+            "title": "Shown",
+            "description": "False hides this group's chat from your Home"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shown"
+        ],
+        "title": "HomeIn"
+      },
+      "HomeMessage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body",
+            "description": "Empty once deleted"
+          },
+          "reply_to": {
+            "$ref": "#/components/schemas/Quote"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Edited At"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/ReactionOut"
+            },
+            "type": "array",
+            "title": "Reactions"
+          },
+          "allowed": {
+            "$ref": "#/components/schemas/MessageAllowed"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceBrief",
+            "description": "Its group"
+          },
+          "module_id": {
+            "type": "string",
+            "title": "Module Id",
+            "description": "Its group's Chat module"
+          },
+          "unread": {
+            "type": "boolean",
+            "title": "Unread",
+            "description": "From someone else, and you haven't read it yet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "conversation_id",
+          "body",
+          "created_at",
+          "deleted",
+          "reactions",
+          "allowed",
+          "space",
+          "module_id",
+          "unread"
+        ],
+        "title": "HomeMessage",
+        "description": "A message from one of your groups' chats, for Home (Cycle 16)."
+      },
+      "HomeMessages": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/HomeMessage"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "The newest 20, newest first, from the group chats on your Home"
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "There are earlier ones (ask with `before`)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages",
+          "more"
+        ],
+        "title": "HomeMessages"
       },
       "HomeOut": {
         "properties": {

@@ -26,7 +26,7 @@ struct ChatTests {
         """
     }
 
-    nonisolated static let allowed = #""allowed":{"send":true,"rename":false,"leave":false}"#
+    nonisolated static let allowed = #""on_home":false,"allowed":{"send":true,"rename":false,"leave":false}"#
 
     nonisolated static var conversationJSON: String {
         """
@@ -56,6 +56,31 @@ struct ChatTests {
         """
     }
 
+    nonisolated static let juniper = #"{"id":"s1","slug":null,"kind":"group","name":"14 Juniper Lane","visibility":"private"}"#
+
+    /// Home's group chats (Cycle 16): Leo's reply, quoting Maya's unread message.
+    nonisolated static var homeJSON: String {
+        """
+        {"more":true,"messages":[
+         {"id":"m8","conversation_id":"c2","author":\(person(me, "Leo Lane")),"body":"Me!",
+          "reply_to":{"id":"m7","author":\(person(maya, "Maya Okafor")),"body":"Who's around Saturday?","deleted":false},
+          "created_at":"2026-12-09T15:01:00Z","edited_at":null,"deleted":false,"reactions":[],
+          "allowed":{"edit":true,"delete":true},"space":\(juniper),"module_id":"mod-chat","unread":false},
+         {"id":"m7","conversation_id":"c2","author":\(person(maya, "Maya Okafor")),"body":"Who's around Saturday?",
+          "reply_to":null,"created_at":"2026-12-09T15:00:00Z","edited_at":null,"deleted":false,"reactions":[],
+          "allowed":{"edit":false,"delete":false},"space":\(juniper),"module_id":"mod-chat","unread":true}
+        ]}
+        """
+    }
+
+    nonisolated static func juniperChat(onHome: Bool) -> String {
+        """
+        {"id":"c2","kind":"group","name":"","space":\(juniper),"module_id":"mod-chat","people":[],
+         "created_at":"2026-12-08T14:00:00Z","last_message":null,"unread":0,"read_at":null,"blocked_by_me":false,
+         "on_home":\(onHome),"allowed":{"send":true,"rename":false,"leave":false}}
+        """
+    }
+
     /// A fake server, with a log of what it was sent.
     final class Fake: @unchecked Sendable {
         private let lock = NSLock()
@@ -77,6 +102,10 @@ struct ChatTests {
                 case ("POST", "/api/v1/conversations/\(ChatTests.direct)/messages"):
                     (201, ChatTests.message("d0000000-0000-7000-8000-000000000002", by: ChatTests.me, "Leo Lane", "Soup!"))
                 case ("PATCH", "/api/v1/me/notification-settings"): (200, #"{"email":"on","push":"needs","messages":"off"}"#)
+                case ("GET", "/api/v1/me/group-messages"): (200, ChatTests.homeJSON)
+                case ("POST", "/api/v1/conversations/c2/messages"):
+                    (201, ChatTests.message("m9", by: ChatTests.me, "Leo Lane", "Me!"))
+                case ("PUT", "/api/v1/conversations/c2/home"): (200, ChatTests.juniperChat(onHome: false))
                 default: (404, #"{"detail":"Not found."}"#)
                 }
                 let response = HTTPURLResponse(
@@ -160,5 +189,47 @@ struct ChatTests {
         let patch = try #require(fake.sent.first { $0.0 == "PATCH" })
         let sent = try #require(try JSONSerialization.jsonObject(with: Data(patch.2.utf8)) as? [String: Any])
         #expect(sent as? [String: String] == ["messages": "off"])  // only what changes
+    }
+
+    // MARK: Group chats on Home (Cycle 16)
+
+    @Test func groupChatsOnHome() async {
+        let model = GroupChatsModel(api: Fake().client(), meID: Self.me.uppercased())
+        await model.load()
+        #expect(model.messages.map(\.body) == ["Me!", "Who's around Saturday?"])
+        #expect(model.messages.map(\.unread) == [false, true])
+        #expect(model.more)
+        let headings = model.messages.map { GroupChatsModel.heading($0, meID: model.meID) }
+        #expect(headings == ["You in 14 Juniper Lane", "Maya Okafor in 14 Juniper Lane"])
+        #expect(GroupChatsModel.quote(model.messages[0]) == "↩ Maya: Who's around Saturday?")
+        #expect(GroupChatsModel.quote(model.messages[1]) == nil)
+        #expect(model.chats.map(\.id) == ["c2"])  // only the group's chat, for Choose groups
+    }
+
+    @Test func replyingFromHomeQuotesTheMessage() async throws {
+        let fake = Fake()
+        let model = GroupChatsModel(api: fake.client(), meID: Self.me)
+        await model.load()
+        let maya = try #require(model.messages.last)
+        #expect(await model.reply(to: maya, "   ") == "Write something first.")
+        #expect(await model.reply(to: maya, " Me! ") == nil)
+        let post = try #require(fake.sent.first { $0.0 == "POST" })
+        #expect(post.1 == "/api/v1/conversations/c2/messages")  // the group's chat
+        let body = try #require(try JSONSerialization.jsonObject(with: Data(post.2.utf8)) as? [String: Any])
+        #expect(body["body"] as? String == "Me!")
+        #expect(body["reply_to_id"] as? String == "m7")
+    }
+
+    @Test func hidingAGroupsChatFromHome() async throws {
+        let fake = Fake()
+        let model = GroupChatsModel(api: fake.client(), meID: Self.me)
+        await model.load()
+        let chat = try #require(model.chats.first)
+        await model.show(chat, false)
+        let put = try #require(fake.sent.first { $0.0 == "PUT" })
+        #expect(put.1 == "/api/v1/conversations/c2/home")
+        let sent = try #require(try JSONSerialization.jsonObject(with: Data(put.2.utf8)) as? [String: Bool])
+        #expect(sent == ["shown": false])
+        #expect(model.chats.first?.onHome == false)
     }
 }

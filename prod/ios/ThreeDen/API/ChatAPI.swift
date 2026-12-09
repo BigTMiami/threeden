@@ -8,6 +8,8 @@ typealias Conversation = Components.Schemas.ConversationOut
 typealias ChatMessage = Components.Schemas.MessageOut
 typealias ChatReaction = Components.Schemas.Reaction
 typealias ReadState = Components.Schemas.ReadOut
+/// A message from one of your groups' chats, for Home (Cycle 16).
+typealias HomeMessage = Components.Schemas.HomeMessage
 
 extension EventsAPI {
     // MARK: Conversations
@@ -88,6 +90,22 @@ extension EventsAPI {
     func react(to id: String, with emoji: ChatReaction, on: Bool) async throws(APIError) -> ChatMessage {
         try await call {
             try await client.react(path: .init(messageId: id), body: .json(.init(emoji: emoji, on: on))).ok.body.json
+        }
+    }
+
+    // MARK: Group chats on Home (Cycle 16)
+
+    /// The newest messages from all your groups' chats together, newest
+    /// first, 20 at a time: those before `before` if it's given.
+    func groupMessages(before: String? = nil) async throws(APIError) -> Components.Schemas.HomeMessages {
+        try await call { try await client.groupMessages(query: .init(before: before)).ok.body.json }
+    }
+
+    /// Show a group's chat on your Home, or hide it.
+    func showOnHome(_ conversationID: String, _ shown: Bool) async throws(APIError) -> ConversationBrief {
+        try await call {
+            try await client.showOnHome(path: .init(conversationId: conversationID), body: .json(.init(shown: shown)))
+                .ok.body.json
         }
     }
 
