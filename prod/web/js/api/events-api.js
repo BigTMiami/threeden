@@ -42,6 +42,8 @@ import { rememberSavedId } from '../state/events.js';
 import { showToast } from '../ui/toast.js';
 import { openModal } from '../ui/modal.js';
 import { h } from '../ui/dom.js';
+import { normalizeCover } from '../events/event-cover.js';
+import { sendCoverPhoto } from './covers-api.js';
 
 // ─── Times ───────────────────────────────────────────────────────────────────
 
@@ -101,7 +103,51 @@ export function serverFields(raw) {
     capacity: isEvent && e.capacity ? Number(e.capacity) : null,
     cohosts: isEvent ? accountIds((e.cohostIds ?? []).filter((id) => id !== e.createdBy)) : [],
     invitees: isEvent ? accountIds(e.inviteeIds) : [],
+    cover: serverCover(e.cover),
   };
+}
+
+/**
+ * An event's cover as the server takes it (Cycle 18). A photo picked here
+ * and not uploaded yet (a data URL) gets `pending`, so it counts as a
+ * change; it's uploaded just before sending (withCoverUploaded).
+ */
+function serverCover(raw) {
+  const cover = normalizeCover(raw);
+  if (cover.kind !== 'image' || !cover.image) return { kind: 'none' };
+  const framing = {
+    width: Math.round(cover.width || 0), height: Math.round(cover.height || 0),
+    x: round(cover.x), y: round(cover.y), zoom: round(cover.zoom || 1),
+  };
+  if (!cover.fileId) return { kind: 'photo', pending: cover.image.length, ...framing };
+  return { kind: 'photo', file_id: cover.fileId, small_file_id: cover.smallFileId ?? null, ...framing };
+}
+
+/** Two places after the point, as the server keeps them. */
+const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * Upload a cover photo picked here (and its small square), and point the
+ * event's cover at them. Returns the item to send, or null if the upload
+ * failed (a toast says so; the rest of the change is still sent).
+ */
+async function withCoverUploaded(spaceId, raw) {
+  const cover = normalizeCover(raw.cover);
+  if (cover.kind !== 'image' || !cover.image || cover.fileId || !cover.image.startsWith('data:')) return raw;
+  try {
+    const { photo, small } = await sendCoverPhoto(`/v1/spaces/${spaceId}/event-covers/uploads`, cover.image, cover);
+    return { ...raw, cover: { ...cover, fileId: photo.id, smallFileId: small?.id ?? null } };
+  } catch (error) {
+    showToast(error instanceof ApiError ? `The cover photo wasn’t saved: ${error.message}` : 'The cover photo wasn’t saved.');
+    return null;
+  }
+}
+
+/** An edit's fields with the cover uploaded first. A failed upload leaves the cover as it was. */
+async function readyToSend(spaceId, mine, groupIds) {
+  if (!groupIds.includes('cover')) return { ready: mine, groups: groupIds };
+  const ready = await withCoverUploaded(spaceId, mine);
+  return ready ? { ready, groups: groupIds } : { ready: mine, groups: groupIds.filter((g) => g !== 'cover') };
 }
 
 /** The fields, in the groups people think of them in (and the conflict dialog shows). */
@@ -116,6 +162,7 @@ const FIELDS = [
   { id: 'invitees', label: 'Invited', keys: ['invitees'] },
   { id: 'kind', label: 'Kind', keys: ['kind'] },
   { id: 'color', label: 'Color', keys: ['color'] },
+  { id: 'cover', label: 'Cover photo', keys: ['cover'] },
 ];
 
 const valueOf = (fields, group) => JSON.stringify(group.keys.map((k) => fields[k]));
@@ -151,6 +198,7 @@ function describe(groupId, raw) {
     case 'cohosts': return names(e.cohostIds ?? []);
     case 'invitees': return names(e.inviteeIds ?? []);
     case 'kind': return e.kind === 'event' ? 'Event' : 'Calendar entry';
+    case 'cover': return normalizeCover(e.cover).kind === 'image' ? 'A cover photo' : 'No cover photo';
     default: return String(e[groupId] ?? '');
   }
 }
@@ -198,7 +246,8 @@ function sendNew(moduleId, spaceId, raw) {
   const answer = raw.kind === 'event' ? rsvpOf(normalizeEvent(raw), me?.id) : null;
   inTurn(raw.id, async () => {
     try {
-      const saved = await api(`/v1/spaces/${spaceId}/events`, { method: 'POST', body: { id: raw.id, ...serverFields(raw) } });
+      const ready = (await withCoverUploaded(spaceId, raw)) ?? { ...raw, cover: null };
+      const saved = await api(`/v1/spaces/${spaceId}/events`, { method: 'POST', body: { id: raw.id, ...serverFields(ready) } });
       // Edits made while it was on its way are sent after this (same queue), from version 1.
       putSaved(moduleId, saved);
       if (answer) await sendAnswer(moduleId, saved.id, answer, saved.version);
@@ -214,7 +263,9 @@ function sendEdit(moduleId, base, mine, groupIds) {
   inTurn(mine.id, async () => {
     const version = versionFor(mine.id, base.version);
     try {
-      const saved = await api(`/v1/events/${mine.id}`, { method: 'PATCH', body: { version, ...bodyFor(groupIds, mine) } });
+      const { ready, groups } = await readyToSend(getSpaceOfModule(moduleId)?.id, mine, groupIds);
+      if (!groups.length) { putEvent(moduleId, base); return; }
+      const saved = await api(`/v1/events/${mine.id}`, { method: 'PATCH', body: { version, ...bodyFor(groups, ready) } });
       remember(mine.id, version, saved.version);
       putSaved(moduleId, saved);
     } catch (error) {
@@ -232,7 +283,9 @@ function sendEdit(moduleId, base, mine, groupIds) {
 async function sendOnTop(moduleId, mine, groupIds, theirs) {
   if (!groupIds.length) { putSaved(moduleId, theirs); return; }
   try {
-    const saved = await api(`/v1/events/${mine.id}`, { method: 'PATCH', body: { version: theirs.version, ...bodyFor(groupIds, mine) } });
+    const { ready, groups } = await readyToSend(theirs.space.id, mine, groupIds);
+    if (!groups.length) { putSaved(moduleId, theirs); return; }
+    const saved = await api(`/v1/events/${mine.id}`, { method: 'PATCH', body: { version: theirs.version, ...bodyFor(groups, ready) } });
     remember(mine.id, theirs.version, saved.version);
     putSaved(moduleId, saved);
   } catch (error) {

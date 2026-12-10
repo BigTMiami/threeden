@@ -66,6 +66,10 @@ private struct ConversationRow: View {
 
     var body: some View {
         HStack(alignment: .top) {
+            if brief.kind == .group {
+                // A group's chat: the group's small picture (Cycle 18).
+                MiniPicture(space: brief.space)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ConversationsModel.title(brief, meID: meID))
                     .font(brief.unread > 0 ? .headline : .body)

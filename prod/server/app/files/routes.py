@@ -6,12 +6,16 @@
     DELETE /folders/{id}                            moderate, or its maker if all inside is theirs
     POST   /spaces/{id}/files/{module}/uploads      createInVault: an upload link
     POST   /spaces/{id}/cover/uploads               customizeAppearance: one for the cover
+    POST   /spaces/{id}/event-covers/uploads        createEvents: one for an event's cover
     POST   /files/{id}/done                         its uploader, once it's in storage
     PATCH  /files/{id}                              createInVault (rename, move)
     PUT    /files/{id}/move, /folders/{id}/move     createInVault (move; the app's way)
     DELETE /files/{id}                              its uploader, or moderate
     GET    /files/{id}/link                         any member: a download link (the app)
     GET    /files/{id}/open                         any member: sent on to one (the website)
+
+An event's cover can be opened by anyone who can see the event, members
+or not (Cycle 18).
 
 docs/dev_plan_files.md has the design: files go straight between the app
 and storage, with short-lived links signed here.
@@ -29,6 +33,7 @@ from sqlalchemy.orm import Session
 from app.auth.sessions import CurrentAuth
 from app.core.db import get_db
 from app.core.ids import uuid7
+from app.files import covers
 from app.files.models import MAX_FILE_BYTES, MAX_GROUP_BYTES, Folder, StoredFile
 from app.files.schemas import (
     CoverUploadIn,
@@ -47,7 +52,7 @@ from app.files.schemas import (
 )
 from app.files.storage import DOWNLOAD_SECONDS, UPLOAD_SECONDS, Storage, get_storage, key_for
 from app.pages.models import PageModule
-from app.spaces.access import can, require, space_for
+from app.spaces.access import can, require, role_in, space_for
 from app.spaces.models import Space
 from app.spaces.schemas import Person, errors
 
@@ -65,6 +70,7 @@ CANT_ADD = "Only some members can add files and folders here."
 CANT_DELETE = "Only whoever uploaded it, or a moderator, can delete it."
 CANT_DELETE_FOLDER = "Only a moderator can delete a folder with other people’s files in it."
 CANT_COVER = "Only some members can change this group’s cover."
+CANT_EVENT_COVER = "Only some members can add events to this group, or change their covers."
 INTO_ITSELF = "A folder can’t go inside itself."
 TAKEN = "There’s already a file or folder with that id."
 NOT_ARRIVED = "The file didn’t arrive. Try uploading it again."
@@ -116,6 +122,17 @@ def _file(db: Session, file_id: uuid.UUID, me: uuid.UUID) -> tuple[StoredFile, F
     if stored is None or role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
     return stored, Found(space, role, me)  # type: ignore[arg-type]
+
+
+def _viewable_file(db: Session, file_id: uuid.UUID, me: uuid.UUID) -> StoredFile:
+    """A file to open: one of your group's, or the cover of an event you can
+    see. 404 otherwise."""
+    stored = db.get(StoredFile, file_id)
+    if stored is not None:
+        member = role_in(db, stored.space_id, me) is not None
+        if member or covers.seen_with_event(db, stored, me):
+            return stored
+    raise HTTPException(status.HTTP_404_NOT_FOUND, detail=NOT_FOUND)
 
 
 def _folder(db: Session, folder_id: uuid.UUID, me: uuid.UUID) -> tuple[Folder, Found]:
@@ -425,6 +442,29 @@ def start_cover_upload(
     return _start_upload(db, found, None, body, None, _storage(storage), request)
 
 
+@router.post(
+    "/spaces/{space_id}/event-covers/uploads",
+    status_code=status.HTTP_201_CREATED,
+    responses=errors(400, 401, 403, 404, 409, 503),
+)
+def start_event_cover_upload(
+    space_id: uuid.UUID,
+    body: CoverUploadIn,
+    request: Request,
+    auth: CurrentAuth,
+    db: DB,
+    storage: MaybeStorage,
+) -> UploadOut:
+    """An upload link for an event's cover photo, or its small square
+    (Cycle 18). It works before the event is made. Once it's done, send it
+    as the event's `cover`. If it isn't used within a day, it's deleted."""
+    found = _member(db, space_id, auth.account.id)
+    require(can(found.space, found.role, "createEvents"), CANT_EVENT_COVER)
+    if body.type not in COVER_TYPES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=NOT_A_PICTURE)
+    return _start_upload(db, found, None, body, None, _storage(storage), request)
+
+
 @router.post("/files/{file_id}/done", responses=errors(400, 401, 403, 404, 503))
 def finish_upload(file_id: uuid.UUID, auth: CurrentAuth, db: DB, storage: MaybeStorage) -> FileOut:
     """The upload is finished: checked in storage, then shown to the group."""
@@ -497,8 +537,9 @@ def _link(stored: StoredFile, storage: Storage | None, request: Request) -> str:
 def file_link(
     file_id: uuid.UUID, request: Request, auth: CurrentAuth, db: DB, storage: MaybeStorage
 ) -> LinkOut:
-    """A download link that works for 10 minutes (members only)."""
-    stored, _ = _file(db, file_id, auth.account.id)
+    """A download link that works for 10 minutes (members, and anyone who
+    can see the event it's the cover of)."""
+    stored = _viewable_file(db, file_id, auth.account.id)
     return LinkOut(
         url=_link(stored, storage, request),
         expires_at=datetime.now(UTC) + timedelta(seconds=DOWNLOAD_SECONDS),
@@ -516,7 +557,7 @@ def open_file(
 ) -> RedirectResponse:
     """Sends the browser on to a fresh download link, so pages can show
     pictures and link to files without holding links that run out."""
-    stored, _ = _file(db, file_id, auth.account.id)
+    stored = _viewable_file(db, file_id, auth.account.id)
     response = RedirectResponse(_link(stored, storage, request), status.HTTP_302_FOUND)
     # The browser may reuse this for 5 minutes; the link it points at lasts 10.
     response.headers["Cache-Control"] = "private, max-age=300"

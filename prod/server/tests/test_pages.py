@@ -61,7 +61,13 @@ def test_a_new_page_has_todays_three_modules(client: TestClient, world: World) -
         ("calendar", "Calendar", 4),
     ]
     assert found["modules"][2]["id"] == f"{world.juniper.id}--calendar"
-    assert found["cover"] == {"kind": "none", "preset": "", "file_id": None, "height": "short"}
+    assert found["cover"] == {
+        "kind": "none",
+        "preset": "",
+        "file_id": None,
+        "small_file_id": None,
+        "height": "short",
+    }
     assert found["allowed"] == {"edit": True, "customize": True}
 
 
@@ -163,6 +169,7 @@ def test_the_cover_needs_customize_appearance(
         "kind": "preset",
         "preset": "meadow",
         "file_id": None,
+        "small_file_id": None,
         "height": "tall",
     }
     world.juniper.permissions = {"customizeAppearance": "owner"}

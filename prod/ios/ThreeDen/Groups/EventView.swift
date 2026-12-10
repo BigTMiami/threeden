@@ -31,6 +31,7 @@ struct EventView: View {
     var meID = ""
     @State private var editing: EventDraft?
     @State private var confirmingDelete = false
+    @Environment(\.groupPictures) private var pictures
     private var event: Event { model.event }
 
     var body: some View {
@@ -45,6 +46,14 @@ struct EventView: View {
                     }
                 } footer: {
                     Text("It’s gone for everyone. Undo puts it back.")
+                }
+            }
+
+            if let pictures, event.cover.kind == .photo {
+                // The cover across the top (Cycle 18).
+                Section {
+                    EventCoverBanner(cover: event.cover, covers: pictures.covers)
+                        .listRowInsets(EdgeInsets())
                 }
             }
 

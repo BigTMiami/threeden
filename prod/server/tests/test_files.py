@@ -395,6 +395,7 @@ def test_saving_just_the_cover(
         "kind": "photo",
         "preset": "",
         "file_id": photo["id"],
+        "small_file_id": None,
         "height": "short",
     }
     # The page has it too, one version on.

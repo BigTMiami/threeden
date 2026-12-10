@@ -94,6 +94,15 @@ struct NotificationRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Faces(people: line.actors)
+                .overlay(alignment: .bottomTrailing) {
+                    // Which group it's about (Cycle 18), on the faces' corner.
+                    if let space = line.space {
+                        MiniPicture(space: space, size: 18)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(.background, lineWidth: 1.5))
+                            .offset(x: 5, y: 5)
+                    }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(line.text)
                     .font(.subheadline)

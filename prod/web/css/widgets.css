@@ -172,3 +172,40 @@ html.mobile-editing #homepage-grid { display: none; }
 .mobile-editor--phone .mwidget__move,
 .mobile-editor--phone .mwidget__remove { width: 36px; height: 36px; }
 .mobile-editor--phone .mwidget__size { height: 32px; }
+
+/* ─── Small group and event pictures (Cycle 18, js/ui/mini-picture.js) ───── */
+
+.mini-picture {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background-color: var(--color-border);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  color: #fff;
+  font-family: var(--font-serif);
+  line-height: 1;
+}
+
+.mini-picture--photo {
+  background-size: cover;
+}
+
+/* The pair: an event's picture (or someone's face) with its group's circle on the corner. */
+.mini-picture-pair {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.mini-picture--corner {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-surface, #fff);
+}

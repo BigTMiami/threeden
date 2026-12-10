@@ -171,7 +171,15 @@ struct TaskRow: View {
     let task: TaskItem
     let meID: String
     var list: String?
+    /// The group's small picture, where tasks from several groups show (Cycle 18).
+    var picture: Picture?
     let onTick: () -> Void
+
+    /// Which small picture: the group's, or yours for your own list.
+    struct Picture {
+        let space: SpaceBrief?
+        static func from(_ space: SpaceBrief?) -> Picture { Picture(space: space) }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -182,6 +190,9 @@ struct TaskRow: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(task.done ? "Done; tick to undo" : "Tick off")
+            if let picture {
+                MiniPicture(space: picture.space)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(task.text)
                     .strikethrough(task.done)

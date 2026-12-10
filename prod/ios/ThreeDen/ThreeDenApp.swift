@@ -120,6 +120,14 @@ struct MainTabs: View {
     /// The number on the app's icon: the bell's unread, plus unread messages.
     private var badge: Int { notifications.unread + conversations.unread }
 
+    /// Each group's small picture, for lists that show more than one group
+    /// (Cycle 18): from the groups' covers, with your name for your own items.
+    private var pictures: GroupPictures {
+        let covers = groups.spaces.compactMap { space in space.cover.map { (space.id.lowercased(), $0) } }
+        return GroupPictures(
+            covers: groups.covers, coverByID: Dictionary(covers) { first, _ in first }, myName: account.name)
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house", value: AppTab.home) {
@@ -142,6 +150,8 @@ struct MainTabs: View {
                 }
             }
         }
+        .environment(\.groupPictures, pictures)
+        .task { if !groups.loaded { await groups.load() } }  // their covers, for the small pictures
         .onChange(of: tab) { old, new in
             // Leaving Home settles what you answered there; coming back reloads it.
             if old == .home { home.settle() }

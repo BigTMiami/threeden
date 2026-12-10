@@ -23,8 +23,9 @@
 import { h } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
 import { avatar } from '../ui/avatar.js';
+import { cornerMini } from '../ui/mini-picture.js';
 import { timeAgo } from '../utils/dates.js';
-import { changeState, getMember, getModule, getSpaceOfModule } from '../state/store.js';
+import { changeState, getMember, getModule, getSpace, getSpaceOfModule } from '../state/store.js';
 import { getModuleType } from '../modules/registry.js';
 import { getNotifications, unreadCount, markRead, markAllRead, actorOf, canAnswerAssignment, answerAssignment } from '../state/notifications.js';
 import { showToast } from '../ui/toast.js';
@@ -178,6 +179,20 @@ function groupText(group) {
   return `${lead.name.split(' ')[0]}${others}${rest}`;
 }
 
+/**
+ * The faces, with the group's small picture on their corner when the
+ * notification is about a group (Cycle 18), so you can tell which group at
+ * a glance.
+ */
+function withGroup(group, faces) {
+  const line = group.serverLine;
+  const spaceId = line?.space?.id ?? group.first.spaceId;
+  if (!spaceId) return faces;
+  const space = getSpace(spaceId) ?? { id: spaceId, name: line?.space?.name ?? '?' };
+  if (space.kind === 'personal') return faces;
+  return cornerMini(space, faces, 26);
+}
+
 function renderNotification(group, setOpen) {
   const notification = group.first;
   const unread = group.all.some((n) => !n.read);
@@ -208,9 +223,9 @@ function renderNotification(group, setOpen) {
         openNotification(notification);
       },
     },
-      faces.length > 1
+      withGroup(group, faces.length > 1
         ? h('span', { class: 'notifications-menu__faces' }, faces.map((a) => avatar(a, 22)))
-        : faces[0] ? avatar(faces[0], 26) : h('span', { class: 'avatar avatar--empty' }),
+        : faces[0] ? avatar(faces[0], 26) : h('span', { class: 'avatar avatar--empty' })),
       h('span', { class: 'notifications-menu__text' },
         groupText(group),
         h('span', { class: 'notifications-menu__time' }, ` · ${timeAgo(notification.createdAt)}${notification.texted ? ' · 📱 also texted' : ''}${notification.emailed ? ' · ✉ also emailed' : ''}`)),

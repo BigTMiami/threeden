@@ -18,6 +18,37 @@ struct CoverBanner: View {
     }
 }
 
+/// An event's cover across the top of its screen (Cycle 18), framed as on
+/// the website: `x` and `y` (0–100) pick which part shows, `zoom` how far
+/// it's zoomed in.
+struct EventCoverBanner: View {
+    let cover: EventCover
+    let covers: CoverModel
+    var height: CGFloat = 180
+
+    var body: some View {
+        GeometryReader { frame in
+            if let id = cover.fileId, let image = covers.image(id) {
+                let box = frame.size
+                let scale = max(box.width / max(image.size.width, 1), box.height / max(image.size.height, 1))
+                    * max(1, cover.zoom ?? 1)
+                let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                Image(uiImage: image)
+                    .resizable()
+                    .frame(width: drawn.width, height: drawn.height)
+                    .offset(x: -(drawn.width - box.width) * (cover.x ?? 50) / 100,
+                            y: -(drawn.height - box.height) * (cover.y ?? 50) / 100)
+            } else {
+                Rectangle().fill(.quaternary)  // while it downloads
+            }
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .accessibilityHidden(true)
+    }
+}
+
 /// A group's small picture in the Groups list: its cover, or its initials.
 struct CoverThumb: View {
     let name: String
@@ -63,7 +94,7 @@ private struct CoverFill: View {
     }
 }
 
-private struct DesignFill: View {
+struct DesignFill: View {
     let design: CoverModel.Design
 
     var body: some View {

@@ -1,4 +1,4 @@
 {
-  "about": "3den's version, shown by the web app (page footer), the API (/api/health), and the iOS app (Me tab). Bump it with every change you hand over, so you can tell which one is running. 0.15.x is Cycle 15 (Files). 0.16.x is Cycle 14 (Chat), built after Cycle 15: TestFlight won't take a version lower than one it already has. 0.17.x is Cycle 16 (group chats on Home). 0.18.x is Cycle 17 (group covers and inviting people).",
-  "version": "0.18.0"
+  "about": "3den's version, shown by the web app (page footer), the API (/api/health), and the iOS app (Me tab). Bump it with every change you hand over, so you can tell which one is running. 0.15.x is Cycle 15 (Files). 0.16.x is Cycle 14 (Chat), built after Cycle 15: TestFlight won't take a version lower than one it already has. 0.17.x is Cycle 16 (group chats on Home). 0.18.x is Cycle 17 (group covers and inviting people). 0.19.x is Cycle 18 (small group and event pictures).",
+  "version": "0.19.0"
 }

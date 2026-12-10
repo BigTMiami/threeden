@@ -155,14 +155,15 @@ struct HomeView: View {
                 let words = waiting.count == 1 ? "1 person wants" : "\(waiting.count) people want"
                 if let space = model.space(waiting.space.id) {
                     NavigationLink(value: HomeRoute.members(space)) {
-                        Label("\(words) to join \(waiting.space.name)", systemImage: "person.badge.plus")
+                        Label { Text("\(words) to join \(waiting.space.name)") } icon: { MiniPicture(space: waiting.space, size: 26) }
                     }
                 } else {
-                    Label("\(words) to join \(waiting.space.name)", systemImage: "person.badge.plus")
+                    Label { Text("\(words) to join \(waiting.space.name)") } icon: { MiniPicture(space: waiting.space, size: 26) }
                 }
             }
             ForEach(model.tasksToTake, id: \.task.id) { item in
                 HStack(alignment: .top) {
+                    MiniPicture(space: item.space)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.task.text)
                         Text([item.space?.name ?? "", item.task.dueText].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -190,6 +191,7 @@ struct HomeView: View {
             } label: {
                 HStack(alignment: .top, spacing: 12) {
                     DateTile(event: event)
+                    MiniPicture(space: event.space, eventCover: event.cover)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(event.title).font(.headline)
                         Text(details(event)).font(.subheadline).foregroundStyle(.secondary)
@@ -223,7 +225,8 @@ struct HomeView: View {
         if !model.myTasks.isEmpty {
             Section("Your tasks · \(model.myTasks.count)") {
                 ForEach(model.myTasks, id: \.task.id) { item in
-                    TaskRow(task: item.task, meID: model.meID, list: item.space?.name ?? item.listName) {
+                    TaskRow(task: item.task, meID: model.meID, list: item.space?.name ?? item.listName,
+                            picture: .from(item.space)) {
                         Task { await model.tick(item) }
                     }
                     .background(NavigationLink("", value: HomeRoute.task(
@@ -260,6 +263,7 @@ struct HomeView: View {
     private func comingUpRow(_ event: Event) -> some View {
         HStack(alignment: .top, spacing: 12) {
             DateTile(event: event)
+            MiniPicture(space: event.space, eventCover: event.cover)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title)
                     .font(event.isEvent ? .headline : .body)

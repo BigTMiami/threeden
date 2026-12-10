@@ -17,7 +17,8 @@ Deleting sets `deleted_at` (Cycle 7): the event disappears everywhere
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.accounts.models import Account
@@ -52,6 +53,11 @@ class Event(Base):
     color: Mapped[str] = mapped_column(String(20), default="blue")
     visibility: Mapped[str] = mapped_column(String(10), default="group")
     capacity: Mapped[int | None]
+    # A cover photo (Cycle 18): {"kind": "none"} or {"kind": "photo", "file_id", ...}.
+    # schemas.EventCover has its fields.
+    cover: Mapped[dict] = mapped_column(
+        JSONB, default=lambda: {"kind": "none"}, server_default=text('\'{"kind": "none"}\'')
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("accounts.id", ondelete="SET NULL")
     )

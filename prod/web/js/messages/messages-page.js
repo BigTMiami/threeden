@@ -29,7 +29,7 @@ import { avatar, avatarStack } from '../ui/avatar.js';
 import { showToast } from '../ui/toast.js';
 import { createPeopleSearch } from '../ui/people-search.js';
 import { timeAgo } from '../utils/dates.js';
-import { groupInitials } from '../utils/initials.js';
+import { groupMini } from '../ui/mini-picture.js';
 import { getCurrentUser, getMember, getSpace, subscribe } from '../state/store.js';
 import {
   getConversation, getConversationsFor, conversationTitle, conversationMemberIds, lastMessage, messagePreview, unreadCount,
@@ -159,8 +159,8 @@ function conversationPicture(conversation, me) {
     return avatar(getMember(otherId), 36);
   }
   if (conversation.spaceId) {
-    const space = getSpace(conversation.spaceId);
-    return h('span', { class: 'conversation-row__badge', 'aria-hidden': 'true' }, groupInitials(space?.name ?? '?'));
+    // The group's small picture (Cycle 18): its cover, or its initials.
+    return groupMini(getSpace(conversation.spaceId) ?? { id: conversation.spaceId, name: '?' }, { size: 36 });
   }
   const others = conversationMemberIds(conversation).filter((id) => id !== me.id).map(getMember).filter(Boolean);
   return h('span', { class: 'conversation-row__stack' }, avatarStack(others, 24, 2));

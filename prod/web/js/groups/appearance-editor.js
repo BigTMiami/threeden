@@ -31,7 +31,8 @@ import { getDraft, setDraft } from './settings-drafts.js';
 import { COVER_PRESETS, normalizeAppearance, coverStyle, readCoverImage } from './appearance.js';
 import { section, lockedNote } from './settings-page.js';
 import { isServerPage } from '../api/page-api.js';
-import { sendFile, openUrl } from '../api/files-api.js';
+import { openUrl } from '../api/files-api.js';
+import { sendCoverPhoto } from '../api/covers-api.js';
 
 /** Data URLs longer than this probably won't fit in browser storage with everything else. */
 const MAX_COVER_DATA_URL_LENGTH = 1_500_000;
@@ -70,9 +71,9 @@ export function renderAppearanceEditor(space, me, onDraftChange = () => {}) {
         // cover points at it. It's used once "Save changes" saves the page.
         if (isServerPage(space)) {
           showToast('Uploading the photo…');
-          const blob = await (await fetch(image)).blob();
-          const saved = await sendFile(`/v1/spaces/${space.id}/cover/uploads`, new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
-          save({ cover: { kind: 'image', image: openUrl(saved.id), fileId: saved.id, focus: 50 } });
+          // With a small square for lists (Cycle 18).
+          const { photo, small } = await sendCoverPhoto(`/v1/spaces/${space.id}/cover/uploads`, image);
+          save({ cover: { kind: 'image', image: openUrl(photo.id), fileId: photo.id, smallFileId: small?.id ?? null, focus: 50 } });
           return;
         }
         if (image.length > MAX_COVER_DATA_URL_LENGTH) {

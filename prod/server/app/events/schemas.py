@@ -36,6 +36,40 @@ class EventVisibility(StrEnum):
     public = "public"
 
 
+class EventCoverKind(StrEnum):
+    none = "none"
+    photo = "photo"
+
+
+class EventCover(BaseModel):
+    """An event's cover photo (Cycle 18), uploaded from
+    POST /spaces/{id}/event-covers/uploads, and how it's framed: which part
+    shows (`x`, `y`: 0 is the left or top, 100 the right or bottom) and how
+    far it's zoomed in (1 just fills the banner)."""
+
+    kind: EventCoverKind = EventCoverKind.none
+    file_id: uuid.UUID | None = Field(default=None, description="The photo, when kind is photo")
+    small_file_id: uuid.UUID | None = Field(
+        default=None, description="A small square cut from the photo (128 px), for lists"
+    )
+    width: int = Field(default=0, ge=0, le=100_000, description="The photo's size in pixels")
+    height: int = Field(default=0, ge=0, le=100_000)
+    x: float = Field(default=50, ge=0, le=100)
+    y: float = Field(default=50, ge=0, le=100)
+    zoom: float = Field(default=1, ge=1, le=3)
+
+    def saved(self) -> dict:
+        """As it's kept: no cover keeps nothing else."""
+        if self.kind == EventCoverKind.none or self.file_id is None:
+            return {"kind": "none"}
+        return self.model_dump(mode="json")
+
+
+def saved_cover(cover: dict | None) -> dict:
+    """A cover as it's kept in the database, tidied the same way."""
+    return EventCover(**(cover or {})).saved()
+
+
 class RsvpOut(BaseModel):
     account: Person
     answer: Answer
@@ -72,6 +106,7 @@ class EventOut(BaseModel):
     color: str
     visibility: EventVisibility
     capacity: int | None
+    cover: EventCover
     host: Person | None
     cohosts: list[Person]
     version: int = Field(
@@ -144,6 +179,7 @@ class EventIn(BaseModel):
     )
     cohosts: list[uuid.UUID] = Field(default=[], max_length=200, description="Group members")
     invitees: list[uuid.UUID] = Field(default=[], max_length=200, description="Anyone")
+    cover: EventCover = EventCover()
 
     _check_title = field_validator("title")(_title)
     _check_zone = field_validator("time_zone")(_time_zone)
@@ -168,6 +204,7 @@ class EventChanges(BaseModel):
     capacity: int | None = Field(default=None, ge=1, le=100_000)
     cohosts: list[uuid.UUID] | None = Field(default=None, max_length=200)
     invitees: list[uuid.UUID] | None = Field(default=None, max_length=200)
+    cover: EventCover | None = Field(default=None, description='`{"kind": "none"}` removes it')
     clear: list[Literal["ends_at", "capacity"]] = Field(
         default=[],
         description="Fields to empty (no end time, no limit), for apps that can't send null",
@@ -203,6 +240,7 @@ def event_out(event: Event, account_id: uuid.UUID | None, allowed: EventAllowed)
         color=event.color,
         visibility=EventVisibility(event.visibility),
         capacity=event.capacity,
+        cover=EventCover(**event.cover),
         host=Person.model_validate(event.host) if event.host else None,
         cohosts=[Person.model_validate(c.account) for c in event.cohosts],
         version=event.version,

@@ -63,6 +63,11 @@ class Cover(BaseModel):
     kind: CoverKind = CoverKind.none
     preset: str = Field(default="", pattern=r"^([a-z0-9-]{1,40})?$")
     file_id: uuid.UUID | None = Field(default=None, description="The photo, when kind is photo")
+    small_file_id: uuid.UUID | None = Field(
+        default=None,
+        description="A small square cut from the photo (128 px), for lists that show many "
+        "groups at once (Cycle 18). Uploaded like the photo. Older covers have none.",
+    )
     height: CoverHeight = CoverHeight.short
 
 

@@ -95,10 +95,13 @@ final class GroupEventsModel {
 
     private let api: EventsAPI
     private let onError: @MainActor (APIError) -> Void
+    /// Uploads a new event's cover photo (Cycle 18).
+    private let covers: CoverModel
 
-    init(space: Space, api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
+    init(space: Space, api: EventsAPI, covers: CoverModel? = nil, onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
         self.space = space
         self.api = api
+        self.covers = covers ?? CoverModel(api: api)
         self.onError = onError
     }
 
@@ -132,10 +135,13 @@ final class GroupEventsModel {
     /// May you add events here? (The group's createEvents permission.)
     var canCreate: Bool { space.allowed.createEvents }
 
-    /// New event: returns why not, or nil when it's made.
+    /// New event: returns why not, or nil when it's made. A cover photo that
+    /// doesn't go doesn't stop it: `error` then says so.
     func create(_ draft: EventDraft) async -> String? {
+        let (ready, photoProblem) = await covers.prepare(draft, in: space.id)
         do {
-            replace(try await api.create(draft.newEvent(), in: space.id))
+            replace(try await api.create(ready.newEvent(), in: space.id))
+            error = photoProblem
             return nil
         } catch {
             onError(error)
@@ -201,14 +207,17 @@ final class EventModel {
     private let onError: @MainActor (APIError) -> Void
     private let onChange: @MainActor (Event) -> Void
     private let onRemove: @MainActor (String) -> Void
+    /// Uploads a cover photo picked in Edit (Cycle 18).
+    private let covers: CoverModel
 
     init(
-        event: Event, api: EventsAPI, onError: @escaping @MainActor (APIError) -> Void = { _ in },
+        event: Event, api: EventsAPI, covers: CoverModel? = nil, onError: @escaping @MainActor (APIError) -> Void = { _ in },
         onChange: @escaping @MainActor (Event) -> Void = { _ in },
         onRemove: @escaping @MainActor (String) -> Void = { _ in }
     ) {
         self.event = event
         self.api = api
+        self.covers = covers ?? CoverModel(api: api)
         self.onError = onError
         self.onChange = onChange
         self.onRemove = onRemove
@@ -253,9 +262,15 @@ final class EventModel {
     /// Save the Edit form: only the fields you changed, from the version you
     /// opened. Returns why not, or nil (also when someone else's change needs
     /// your choice: `conflict` is then set).
-    func save(_ mine: EventDraft, from base: EventDraft) async -> String? {
+    func save(_ picked: EventDraft, from base: EventDraft) async -> String? {
+        guard !picked.changed(from: base).isEmpty else { return nil }
+        // A photo picked for the cover goes up first; if it doesn't, the rest still saves.
+        let (mine, photoProblem) = await covers.prepare(picked, from: base, in: event.space.id)
         let fields = mine.changed(from: base)
-        guard !fields.isEmpty else { return nil }
+        guard !fields.isEmpty else {
+            message = photoProblem
+            return nil
+        }
         do {
             switch try await api.update(event.id, mine.changes(fields, version: event.version)) {
             case .saved(let saved):
@@ -263,7 +278,7 @@ final class EventModel {
             case .conflict(let theirs):
                 try await resolve(base: base, mine: mine, fields: fields, theirs: theirs)
             }
-            message = nil
+            message = photoProblem
             return nil
         } catch {
             onError(error)

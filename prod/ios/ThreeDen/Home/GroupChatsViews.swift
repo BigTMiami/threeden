@@ -54,6 +54,7 @@ struct GroupChatRow: View {
                         .frame(width: 8, height: 8)
                         .padding(.top, 6)
                         .accessibilityHidden(true)
+                    MiniPicture(space: message.space)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(GroupChatsModel.heading(message, meID: meID))
                             .font(.subheadline.bold())

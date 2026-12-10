@@ -143,7 +143,7 @@ private final class FakeEventsServer: @unchecked Sendable {
              "starts_at":"2026-12-01T00:00:00Z","ends_at":"2026-12-01T01:30:00Z","all_day":false,
              "time_zone":"America/New_York","location":"\(location)","notes":"Agenda is in the note.",
              "color":"blue","visibility":"group","capacity":\(capacity.map(String.init) ?? "null"),
-             "host":\(Self.maya),"cohosts":[],"version":\(version),
+             "cover":{"kind":"none"},"host":\(Self.maya),"cohosts":[],"version":\(version),
              "updated_by":\(updatedBy == "maya" ? Self.maya : Self.leo),"updated_at":"2026-11-29T10:00:00Z",
              "deleted_at":\(deleted ? #""2026-11-29T11:00:00Z""# : "null"),
              "counts":{"going":\(count("going")),"maybe":\(count("maybe")),"no":\(count("no")),
@@ -159,7 +159,7 @@ private final class FakeEventsServer: @unchecked Sendable {
         {"id":"\(rent)","space":\(space),"kind":"entry","title":"Rent due",
          "starts_at":"2026-12-15T05:00:00Z","ends_at":"2026-12-16T05:00:00Z","all_day":true,
          "time_zone":"America/New_York","location":"","notes":"","color":"red","visibility":"group",
-         "capacity":null,"host":null,"cohosts":[],"version":1,"updated_by":null,
+         "capacity":null,"cover":{"kind":"none"},"host":null,"cohosts":[],"version":1,"updated_by":null,
          "updated_at":"2026-11-20T10:00:00Z","deleted_at":null,"counts":{"going":0,"maybe":0,"no":0,"waitlist":0},
          "my_answer":null,"rsvps":[],"waitlist":[],"invitees":[],"allowed":{"edit":true,"delete":true}}
         """

@@ -1,8 +1,9 @@
 import Foundation
 
 // Group covers and inviting people who are already on 3den (Cycle 17;
-// docs/dev_plan_3.md).
+// docs/dev_plan_3.md), and event covers (Cycle 18).
 typealias Cover = Components.Schemas.Cover
+typealias EventCover = Components.Schemas.EventCover
 typealias Invitation = Components.Schemas.InvitationOut
 typealias MyInvitation = Components.Schemas.MyInvitation
 
@@ -10,12 +11,24 @@ extension EventsAPI {
     // MARK: Covers
 
     /// An upload link for a cover photo (for those who can change the cover).
-    func startCoverUpload(size: Int, in spaceID: String) async throws(APIError) -> UploadTicket {
+    func startCoverUpload(size: Int, in spaceID: String, name: String = "cover.jpg") async throws(APIError) -> UploadTicket {
         let id = UUID().uuidString.lowercased()
         return try await call {
             try await client.startCoverUpload(
                 path: .init(spaceId: spaceID),
-                body: .json(.init(id: id, name: "cover.jpg", size: size, _type: "image/jpeg"))
+                body: .json(.init(id: id, name: name, size: size, _type: "image/jpeg"))
+            ).created.body.json
+        }
+    }
+
+    /// An upload link for an event's cover photo (Cycle 18), for those who can
+    /// add events to the group. It works before the event is made.
+    func startEventCoverUpload(size: Int, in spaceID: String, name: String = "cover.jpg") async throws(APIError) -> UploadTicket {
+        let id = UUID().uuidString.lowercased()
+        return try await call {
+            try await client.startEventCoverUpload(
+                path: .init(spaceId: spaceID),
+                body: .json(.init(id: id, name: name, size: size, _type: "image/jpeg"))
             ).created.body.json
         }
     }

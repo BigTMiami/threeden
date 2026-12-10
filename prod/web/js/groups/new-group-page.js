@@ -83,7 +83,7 @@ export function renderNewGroupPage(container) {
         });
         if (!id) { button.disabled = false; return; }
         // The cover photo, if one was picked (Cycle 17): uploaded once the group exists.
-        const coverSaved = cover.image() ? await setServerCoverPhoto(id, dataUrlToFile(cover.image())) : true;
+        const coverSaved = cover.image() ? await setServerCoverPhoto(id, cover.image()) : true;
         button.disabled = false;
         goTo(spaceHref(id));
         showToast(coverSaved
@@ -190,12 +190,4 @@ function coverField() {
     h('div', { class: 'form-row' }, choose, remove, input),
     h('span', { class: 'settings-field__hint' }, 'The wide picture across the top of the group’s page. You can change it later in Group settings › Cover.'));
   return { element, image: () => image };
-}
-
-/** A shrunk photo ("data:image/jpeg;…") as a file to upload. */
-function dataUrlToFile(dataUrl) {
-  const [head, body] = dataUrl.split(',');
-  const type = head.match(/data:([^;]+)/)?.[1] ?? 'image/jpeg';
-  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
-  return new File([bytes], 'cover.jpg', { type });
 }

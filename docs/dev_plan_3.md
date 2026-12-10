@@ -1,6 +1,6 @@
 # 3den: development plan 3
 
-Status: **in progress** (Dec 9, 2026).
+Status: **in progress** (Dec 10, 2026).
 - **On the testing server and TestFlight (0.15.0):** Cycles 11 (tasks), 12
   (the group's page) and 13 (Board and Forum), and Cycle 15 (Files). Files
   has its own plan, [dev_plan_files.md](dev_plan_files.md), and is waiting
@@ -9,9 +9,11 @@ Status: **in progress** (Dec 9, 2026).
   0.16.0. It's waiting for you to try it (step 14.7).
 - **Cycle 16 (group chats on Home):** on the testing server and TestFlight
   in version 0.17.0. It's waiting for you to try it (step 16.5).
-- **Cycle 17 (group covers and inviting people):** built, in version
-  0.18.0. It's in TestFlight; it goes on the testing server once it's
-  committed (step 17.5). Then it's waiting for you to try it (step 17.6).
+- **Cycle 17 (group covers and inviting people):** on the testing server
+  and TestFlight in version 0.18.0. It's waiting for you to try it (step
+  17.6).
+- **Cycle 18 (small group and event pictures):** built and checked on the
+  Mac (version 0.19.0). Not yet on the testing server or TestFlight.
 Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
@@ -31,8 +33,8 @@ anything in AWS or your Apple account. Each cycle starts with a design note
 that waits for your OK, and ends with "try it" and "review and commit".
 File paths are relative to `prod/` unless they say otherwise. Progress:
 change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exceptions
-are Cycle 14, which is 0.16.x, Cycle 16, which is 0.17.x, and Cycle 17,
-which is 0.18.x. Cycle 14 was
+are Cycle 14, which is 0.16.x, Cycle 16, which is 0.17.x, Cycle 17,
+which is 0.18.x, and Cycle 18, which is 0.19.x. Cycle 14 was
 built after Cycle 15 (0.15.x), and TestFlight won't take a lower version
 than one it already has.
 
@@ -1225,7 +1227,7 @@ designs stay in Group settings).
 | ✅ | **17.2** Server: groups come with their cover; saving just the cover; invitations | 🤖 Claude | `make test` passes |
 | ✅ | **17.3** Website: a cover photo on "Create a group"; Invite people in Members; Invitations on the Groups page | 🤖 Claude | A browser check: Leo invites Maya, and she accepts |
 | ✅ | **17.4** iPhone app: covers, a cover photo on New group, Invite people, and Invitations | 🤖 Claude | Builds; tests pass |
-| ⬜ | **17.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.18.0 on both (TestFlight ✅; the server waits for the commit) |
+| ✅ | **17.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.18.0 on both |
 | ⬜ | **17.6** Try it: on the website and the phone | 🧑 You | Works |
 | ⬜ | **17.7** Review and commit | 🧑 You | Reviewed |
 
@@ -1343,8 +1345,8 @@ Checked:
 
 ### Trying it (step 17.6)
 
-Version 0.18.0, on the testing server (testing.threeden.com, once it's
-deployed) and in TestFlight. Reload any website tab left open from before.
+Version 0.18.0, on the testing server (testing.threeden.com) and in
+TestFlight. Reload any website tab left open from before.
 
 **On the website:**
 
@@ -1371,6 +1373,244 @@ deployed) and in TestFlight. Reload any website tab left open from before.
 8. As the person invited (on the website, or another phone): the
    invitation is at the top of the Groups tab, with **Accept** and
    **Decline**. Tapping the notification opens it too.
+
+---
+
+## Cycle 18: Small group and event pictures
+
+**Planned Dec 10.** After trying Cycle 17, you asked for two things:
+
+1. **A small picture for each group, made from its cover.** It goes next
+   to tasks, chats and events wherever more than one group can show up,
+   such as Home. Today those places show the group's name in small
+   gray text, or its initials.
+2. **Event covers that stick.** "Create an event" asks for a cover photo,
+   but on the testing site the photo is never saved to the server. It
+   shows in that browser until the page reloads, then it's gone. The
+   phone never sees it. Events should keep their cover, show it, and get
+   a small picture too. When an event has its own picture, it shows with
+   the group's small picture.
+
+**Done when:** Chaz is in PBallers and Endless Tigers, and both groups
+have a cover. He makes an event in each one, one with a cover photo and
+one without. Home on the website and on his phone shows a small picture
+next to each event, task and group chat. You can tell which group each
+item is from without reading its name. The event with a cover shows its
+own small picture, with the group's on its corner. The event page on the
+website, and the event's screen on the phone, show the cover across the
+top. It's still there after a reload, and on the other device.
+
+**In this cycle:**
+
+- **A small picture for each group**, from its cover:
+  - **A photo cover:** a small square cut from the photo.
+  - **One of the ready-made designs:** a small square of that design.
+  - **No cover:** the group's initials on a colored square, as Home's
+    Groups list shows today.
+- **Event covers saved on the server**, so they last and show on every
+  device. The phone shows them, and can add or change one.
+- **A small picture for each event that has a cover.** It's cut from the
+  cover, with the group's small picture on its corner.
+- **Where the small pictures go**, on the website and the phone:
+  - Home: **Needs you**, **Coming up**, **Your tasks** and **Group
+    chats**.
+  - The **Messages** list, next to each group chat.
+  - The bell's list of notifications.
+
+  Inside one group (its page, its calendar), items don't get the group's
+  small picture, since they're all from the same group.
+
+**Not in this cycle:**
+
+- **A group picture separate from its cover.** The small picture is always
+  made from the cover. Choosing a different one could come later.
+- **An emoji for an event.** The website's form has one, but like the
+  cover, it's never saved to the server. It stays that way for now.
+- **Small pictures in other places,** such as Explore, search, and
+  people's own pictures.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **18.1** Design note | 🤖 Claude | Your OK |
+| ✅ | **18.2** Server: small cover pictures; event covers | 🤖 Claude | `make test` passes |
+| ✅ | **18.3** Website: small pictures on Home, Messages and the bell; event covers saved | 🤖 Claude | A browser check: an event's cover is still there after a reload, and Home shows the small pictures |
+| ✅ | **18.4** iPhone app: small pictures; event covers shown, added and changed | 🤖 Claude | Builds; tests pass |
+| ⬜ | **18.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.19.0 on both |
+| ⬜ | **18.6** Try it, with PBallers and Endless Tigers | 🧑 You | Works |
+| ⬜ | **18.7** Review and commit | 🧑 You | Reviewed |
+
+### Design note (step 18.1)
+
+Written Dec 10. You OK'd it the same day: the corner circle, with the
+group's name kept alongside the picture.
+
+**What it looks like.** The small picture is a rounded square, about the
+height of two lines of text, at the start of the row.
+
+- **A task or a group chat** shows the group's small picture.
+- **An event with a cover** shows the event's small picture. The group's
+  small picture sits on its bottom-right corner as a small circle with a
+  white ring, like the "online" dot on a profile picture.
+- **An event with no cover** shows just the group's small picture.
+- **Your own items** ("My calendar", "My list") show your initials.
+
+The group's name stays in the line under the item's title, for screen
+readers and for anyone who doesn't know the pictures yet.
+
+```
+ ┌────┐
+ │ 🏀 │  Pickup game            Sat 10am · PBallers
+ └──◉─┘     ← the event's photo, with the PBallers circle on its corner
+ ┌────┐
+ │ 🐯 │  Bring the cones        Due Fri · Endless Tigers
+ └────┘     ← a task: just the group's small picture
+```
+
+**Why save a separate small picture.** A cover photo is up to 1600 pixels
+wide. Home might show 20 rows, and loading 20 full-size photos to show 20
+thumbnails would be slow on a phone. So when someone picks a cover photo,
+the website or phone also cuts a 128 × 128 pixel square from it and
+uploads that too. The square comes from the part of the photo that shows
+in the banner. The website and the phone already shrink photos before
+uploading, so the server needs no new image software.
+
+**Covers picked before this cycle** don't have a small picture yet. They
+show the full photo shrunk down. That works, but it's slower. Picking the
+cover again makes the small one.
+
+**Server:**
+
+- **A group's `cover`** gains `small_file_id`, the small square. `PUT
+  /spaces/{id}/cover` takes it with the photo.
+- **Events get a `cover`:** none, or a photo. It includes the photo's
+  framing (which part shows, and how far it's zoomed in, as the
+  website's cover editor already saves) and its small square. It's in
+  every event the server sends, and saving it works like any other change
+  to the event. If two people change the cover at once, the second gets
+  the usual "this changed" message.
+- **`POST /events/{id}/cover/uploads`** gives an upload link for an event
+  cover or its small square. Whoever can edit the event can use it. The
+  file counts toward the group's storage, like every file.
+- **Who can see an event's cover:** anyone who can see the event. That
+  includes people invited who aren't in the group. Today only a group's
+  members can open its files.
+- **Clean-up:** the nightly clean-up already removes cover photos that
+  were uploaded but never used. It now also counts event covers and small
+  squares as in use.
+
+**Website:**
+
+- **The event cover is saved.** "Create an event" and **Customize page**
+  upload the photo and its small square, then save the cover on the event.
+  The Feed, the event card and the event page already show covers. Now
+  they show the server's cover, and it lasts.
+- **Group covers:** choosing a cover photo in Group settings, or on
+  **Create a group**, also uploads the small square.
+- **The small pictures** go on Home, the Messages list and the bell, as
+  described above.
+
+**iPhone app:**
+
+- **An event's screen** shows its cover across the top. The event form
+  gets **Add a cover photo** and **Remove**. It only lets you pick the
+  photo, not frame it; it uses the middle of the photo. Framing stays on
+  the website.
+- **Change cover** on a group's screen, and **New group**, also upload the
+  small square.
+- **The small pictures** go on Home (Coming up, Needs you, Your tasks,
+  Group chats), the Messages tab and the notifications list.
+- **Pictures are saved on the phone** after they first load, so scrolling
+  Home doesn't load them again.
+
+**Your answers (Dec 10):**
+
+1. **Both pictures:** the corner circle, as drawn above.
+2. **The gray group name** stays, alongside the small picture.
+
+### How Cycle 18 was built (Dec 10)
+
+What changed from the design note while building it:
+
+- **The upload link for an event's cover belongs to the group,** not the
+  event: `POST /spaces/{id}/event-covers/uploads`. On the website, an
+  event and its cover photo are made together, so the photo has to go up
+  before the event exists. Anyone who can add events to the group can use
+  it. A photo that isn't used within a day is deleted, as with group
+  covers.
+- **A server event's cover can be changed on the website.** Before, the
+  event page hid **Customize page** for events saved on the server. Now
+  they get **Change cover**, which changes only the cover. The page's
+  other sections aren't saved on the server yet.
+- **Moving or zooming an event's photo later** (on the website) doesn't
+  remake its small square. The square stays cut from where the photo was
+  when it was first added.
+- **Where the small picture sits:**
+  - **Home's Coming up:** just after each event's date square.
+  - **Group chats on Home (website):** the group's picture starts the row,
+    and the writer's small face is next to their name.
+  - **The bell (website and phone):** the group's picture is a small
+    circle on the corner of the people's faces, not a square of its own.
+  - **Messages:** only group chats get one. One-to-one and small chats
+    keep their people's faces.
+- **Groups with no cover** show their initials on one of seven colors.
+  A group always gets the same color, on the website and the phone.
+- **If a cover photo doesn't upload,** the event is still saved, and a
+  message says the photo wasn't. If only the small square fails, the
+  cover is saved without it.
+- **On the phone,** only events get a cover photo, not calendar entries.
+  The photo is used as it is: moving and zooming it stays on the website.
+  Pictures are kept in memory once loaded, so each one loads only once
+  while the app is open.
+- **Release order:** the 0.19 iPhone app expects each event to come with
+  its cover, so it can't load events from a 0.18 server. The testing
+  server goes to 0.19.0 before TestFlight testers get the new app.
+
+Checked:
+- **Server:** 315 tests pass, 6 of them new. They cover a group's small
+  square, an event keeping its cover, who can upload one, someone invited
+  from outside the group seeing it, and the clean-up keeping covers in
+  use.
+- **iPhone app:** 148 tests pass, 10 of them new. Home's small pictures
+  were also looked at in the Simulator.
+- **Browser checks:** all 222 pass, including the new `web_small_pictures.py`.
+  In it, Leo makes a group with a cover photo and adds an event with
+  **Change cover**. The server keeps both covers and their small squares,
+  and the event's cover is still there after a reload. Home shows the
+  event's small picture with the group's circle on its corner, and
+  initials for a group with no cover.
+
+### Trying it (step 18.6)
+
+Version 0.19.0, on the testing server (testing.threeden.com) and in
+TestFlight. Use an account that's in both **PBallers** and **Endless
+Tigers**. If it's only in one, invite it to the other with **Invite
+people** (Cycle 17).
+
+**On the website:**
+
+1. Open each group's **Settings**, then **Cover**, and choose a photo.
+   Use two photos that look different. (A cover chosen before 0.19.0
+   still works, but choosing it again makes its small square, so Home
+   loads faster.)
+2. In **PBallers**, make an event with a cover photo. In **Endless
+   Tigers**, make one with no cover. Add a task in each group, and send a
+   message in each group's chat.
+3. Reload the event in PBallers. The cover is still there. Tap **Change
+   cover** on the event's page to move or zoom the photo, or pick
+   another one.
+4. Go to **Home**. Each event, task and group chat has a small picture.
+   The PBallers event shows its own photo, with the PBallers circle on its
+   corner. The Endless Tigers items show the Endless Tigers picture.
+5. Open **Messages** and the bell. Each group's items show that group's
+   small picture.
+
+**On the phone:**
+
+6. **Home** shows the same small pictures.
+7. Open the PBallers event. Its cover is across the top.
+8. Edit the Endless Tigers event, tap **Add a cover photo**, and save.
+   Home shows its new small picture, and the website does too after it
+   updates.
 
 ---
 

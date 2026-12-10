@@ -16,13 +16,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import CurrentAuth
 from app.core.db import get_db
-from app.files.models import StoredFile
+from app.files import covers
 from app.pages.clean import clean_html
 from app.pages.models import HOME, Page, PageModule
 from app.pages.schemas import (
@@ -206,18 +206,19 @@ def _check(db: Session, space: Space, body: PageIn, current: dict[str, PageModul
 
 
 def _check_cover(db: Session, space: Space, cover: Cover) -> None:
-    """A photo cover is a finished upload of this group's, from the cover's
-    upload link (not a file from a Files module)."""
+    """A photo cover (and its small square, if it has one) is a finished
+    upload of this group's, from the cover's upload link."""
     if cover.kind != "photo":
         return
-    stored = db.get(StoredFile, cover.file_id) if cover.file_id else None
-    if (
-        stored is None
-        or stored.space_id != space.id
-        or stored.module_id is not None
-        or stored.status != "ready"
-    ):
+    if not covers.ready(db, space.id, cover.file_id):
         raise _bad(NO_COVER_PHOTO)
+    if cover.small_file_id and not covers.ready(db, space.id, cover.small_file_id):
+        raise _bad(NO_COVER_PHOTO)
+
+
+def _saved_cover(cover: dict) -> dict:
+    """A cover as the database has it, with every field (older ones lack some)."""
+    return Cover(**cover).model_dump(mode="json")
 
 
 def _live(page: Page) -> list[PageModule]:
@@ -281,7 +282,7 @@ def save_page(space_id: uuid.UUID, body: PageIn, auth: CurrentAuth, db: DB) -> P
     live = _live(page)
     layout_changed = _layout(page.tabs, live) != _wanted(body)
     cover = body.cover.model_dump(mode="json")
-    before = {"kind": "none", "preset": "", "file_id": None, "height": "short", **page.cover}
+    before = _saved_cover(page.cover)
     cover_changed = cover != before
     if not (layout_changed or cover_changed):
         return _out(db, space, role, page)
@@ -324,9 +325,8 @@ def save_page(space_id: uuid.UUID, body: PageIn, auth: CurrentAuth, db: DB) -> P
 
 def _set_cover(db: Session, page: Page, before: dict, cover: dict) -> None:
     page.cover = cover
-    if before.get("file_id") and before["file_id"] != cover.get("file_id"):
-        # A replaced photo goes (its stored copy follows: app/files/tidy.py).
-        db.execute(delete(StoredFile).where(StoredFile.id == uuid.UUID(before["file_id"])))
+    # A replaced photo goes (its stored copy follows: app/files/tidy.py).
+    covers.drop_replaced(db, before, cover)
 
 
 @router.put("/spaces/{space_id}/cover", responses=errors(400, 401, 403, 404))
@@ -341,7 +341,7 @@ def save_cover(space_id: uuid.UUID, body: Cover, auth: CurrentAuth, db: DB) -> S
     page = db.scalar(select(Page).where(Page.space_id == space.id).with_for_update())
     assert page is not None
     cover = body.model_dump(mode="json")
-    before = {"kind": "none", "preset": "", "file_id": None, "height": "short", **page.cover}
+    before = _saved_cover(page.cover)
     if cover != before:
         _check_cover(db, space, body)
         _set_cover(db, page, before, cover)

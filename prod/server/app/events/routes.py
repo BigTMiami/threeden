@@ -21,12 +21,15 @@ from app.events.models import Event, EventCohost, EventInvitee, EventRsvp
 from app.events.schemas import (
     EventChanges,
     EventConflictOut,
+    EventCover,
     EventIn,
     EventOut,
     RsvpIn,
     event_out,
+    saved_cover,
 )
 from app.events.visibility import visible_to
+from app.files import covers
 from app.notifications import notify
 from app.spaces.access import refuse, require, role_in, space_for
 from app.spaces.models import Membership
@@ -47,6 +50,7 @@ CANT_EDIT = "Only its hosts and the group’s admins can change this event."
 CANT_CREATE = "Only some members can add events to this group’s calendar."
 ENDS_FIRST = "It ends before it starts."
 TAKEN = "There’s already an event with that id."
+NO_COVER_PHOTO = "That cover photo isn’t there. Upload it again."
 
 
 def _visible_event(
@@ -150,6 +154,23 @@ def _set_invitees(db: Session, event: Event, ids: list[uuid.UUID]) -> bool:
     return True
 
 
+def _set_cover(db: Session, event: Event, cover: EventCover) -> bool:
+    """Give the event this cover. Its photos are finished cover uploads of
+    the event's group. A photo it no longer uses is deleted. True if the
+    cover changed."""
+    after = cover.saved()
+    before = saved_cover(event.cover)
+    if after == before:
+        return False
+    for field in covers.FILE_FIELDS:
+        file_id = after.get(field)
+        if file_id and not covers.ready(db, event.space_id, uuid.UUID(file_id)):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=NO_COVER_PHOTO)
+    covers.drop_replaced(db, before, after)
+    event.cover = after
+    return True
+
+
 def _settle(event: Event) -> bool:
     """Make the event's fields agree: entries are group items with no limit,
     all-day items run midnight to midnight, and it can't end before it starts.
@@ -204,6 +225,7 @@ def create_event(space_id: uuid.UUID, body: EventIn, auth: CurrentAuth, db: DB) 
     )
     event.space = space
     _settle(event)
+    _set_cover(db, event, body.cover)
     db.add(event)
     db.flush()
     _set_cohosts(db, event, body.cohosts)
@@ -289,6 +311,8 @@ def update_event(event_id: uuid.UUID, body: EventChanges, auth: CurrentAuth, db:
         changed |= _set_cohosts(db, event, body.cohosts)
     if body.invitees is not None:
         changed |= _set_invitees(db, event, body.invitees)
+    if body.cover is not None:
+        changed |= _set_cover(db, event, body.cover)
     promoted = rules.promote_waitlist(event)  # a higher capacity (or none) lets people in
 
     if changed:

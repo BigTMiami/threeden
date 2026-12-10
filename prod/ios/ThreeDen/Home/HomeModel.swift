@@ -30,9 +30,14 @@ final class HomeModel {
     let meID: String
     let onError: @MainActor (APIError) -> Void
 
-    init(api: EventsAPI, meID: String = "", onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
+    /// Uploads a new event's cover photo (Cycle 18).
+    let covers: CoverModel
+
+    init(api: EventsAPI, meID: String = "", covers: CoverModel? = nil,
+         onError: @escaping @MainActor (APIError) -> Void = { _ in }) {
         self.api = api
         self.meID = meID.lowercased()
+        self.covers = covers ?? CoverModel(api: api)
         self.onError = onError
     }
 
@@ -169,8 +174,10 @@ final class HomeModel {
 
     /// New event: returns why not, or nil when it's made (you host it, so it's coming up).
     func create(_ draft: EventDraft, in spaceID: String) async -> String? {
+        let (ready, photoProblem) = await covers.prepare(draft, in: spaceID)
         do {
-            put(try await api.create(draft.newEvent(), in: spaceID), in: &comingUp)
+            put(try await api.create(ready.newEvent(), in: spaceID), in: &comingUp)
+            error = photoProblem
             return nil
         } catch {
             onError(error)

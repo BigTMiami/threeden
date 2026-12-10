@@ -47,7 +47,7 @@ import { AVATAR_COLORS, initialsFor } from '../state/accounts.js';
 import { upNextStarter } from '../data/starters.js';
 import { applyPage, pageBusy } from './page-api.js';
 import { loadBoards } from './boards-api.js';
-import { loadFiles } from './files-api.js';
+import { loadFiles, openUrl } from './files-api.js';
 import { loadChats, loadConversations, loadBlocks } from './messages-api.js';
 import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
@@ -110,7 +110,27 @@ export function toLocalEvent(e) {
     rsvps,
     attendeeIds: Object.keys(rsvps).filter((id) => rsvps[id] === 'going'),
     waitlist: (e.waitlist ?? []).map((p) => memberIdOf(p.id)),
+    cover: localEventCover(e.cover),
   });
+}
+
+/**
+ * An event's cover from the server (Cycle 18), in the shape
+ * js/events/event-cover.js draws: the photo from its address here.
+ */
+function localEventCover(cover) {
+  if (cover?.kind !== 'photo' || !cover.file_id) return null;
+  return {
+    kind: 'image',
+    image: openUrl(cover.file_id),
+    fileId: cover.file_id,
+    smallFileId: cover.small_file_id ?? null,
+    width: cover.width ?? 0,
+    height: cover.height ?? 0,
+    x: cover.x ?? 50,
+    y: cover.y ?? 50,
+    zoom: cover.zoom ?? 1,
+  };
 }
 
 /** Everyone a server reply mentions, for their names and faces. */

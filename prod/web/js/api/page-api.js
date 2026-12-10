@@ -126,16 +126,16 @@ function putDocument(module, doc, { force = false } = {}) {
 function localCover(server, before = {}) {
   if (server.kind === 'preset') return { ...before, kind: 'preset', preset: server.preset, height: server.height };
   if (server.kind === 'photo' && server.file_id) {
-    return { ...before, kind: 'image', image: openUrl(server.file_id), fileId: server.file_id, height: server.height };
+    return { ...before, kind: 'image', image: openUrl(server.file_id), fileId: server.file_id, smallFileId: server.small_file_id ?? null, height: server.height };
   }
-  return { ...before, kind: 'none', image: null, fileId: null };
+  return { ...before, kind: 'none', image: null, fileId: null, smallFileId: null };
 }
 
 /** The cover as the server takes it. */
 function serverCover(cover) {
   const height = cover.height === 'tall' ? 'tall' : 'short';
-  if (cover.kind === 'preset') return { kind: 'preset', preset: cover.preset ?? '', file_id: null, height };
-  if (cover.kind === 'image' && cover.fileId) return { kind: 'photo', preset: '', file_id: cover.fileId, height };
+  if (cover.kind === 'preset') return { kind: 'preset', preset: cover.preset ?? '', file_id: null, small_file_id: null, height };
+  if (cover.kind === 'image' && cover.fileId) return { kind: 'photo', preset: '', file_id: cover.fileId, small_file_id: cover.smallFileId ?? null, height };
   return NO_COVER;
 }
 
@@ -157,7 +157,7 @@ function pageOf(copy) {
   };
 }
 
-const NO_COVER = { kind: 'none', preset: '', file_id: null, height: 'short' };
+const NO_COVER = { kind: 'none', preset: '', file_id: null, small_file_id: null, height: 'short' };
 
 /** The same shape, from the server's page. */
 function sentFrom(page) {

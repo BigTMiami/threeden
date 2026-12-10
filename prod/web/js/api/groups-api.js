@@ -24,7 +24,7 @@
  *   serverGroupHistory(space)          the audit log, for admins
  *
  * Covers and invitations (Cycle 17):
- *   setServerCoverPhoto(spaceId, file)   upload a photo, then PUT /cover
+ *   setServerCoverPhoto(spaceId, image)  upload a photo (and its small square), then PUT /cover
  *   inviteToServerGroup(space, who)      { username } or { accountId }
  *   cancelServerInvitation(space, memberId)
  *   peopleToInvite(space)                people in your other groups
@@ -36,7 +36,7 @@ import { syncFromServer } from './sync.js';
 import { changeState, getSpace } from '../state/store.js';
 import { updateAppearance } from '../state/groups.js';
 import { showToast } from '../ui/toast.js';
-import { sendFile } from './files-api.js';
+import { sendCoverPhoto } from './covers-api.js';
 
 /** "m-<account id>" → the account id. */
 const accountIdOf = (memberId) => memberId.replace(/^m-/, '');
@@ -218,12 +218,13 @@ export async function serverGroupHistory(space) {
  * Make a photo the group's cover: upload it, then save just the cover
  * (PUT /cover). Resolves true once it's saved.
  * @param {string} spaceId
- * @param {File} file  already shrunk (js/groups/appearance.js, readCoverImage)
+ * @param {string} image  a data URL, already shrunk (js/groups/appearance.js, readCoverImage)
  */
-export async function setServerCoverPhoto(spaceId, file) {
+export async function setServerCoverPhoto(spaceId, image) {
   const saved = await attempt(async () => {
-    const photo = await sendFile(`/v1/spaces/${spaceId}/cover/uploads`, file);
-    return api(`/v1/spaces/${spaceId}/cover`, { method: 'PUT', body: { kind: 'photo', file_id: photo.id } });
+    // With a small square for lists (Cycle 18).
+    const { photo, small } = await sendCoverPhoto(`/v1/spaces/${spaceId}/cover/uploads`, image);
+    return api(`/v1/spaces/${spaceId}/cover`, { method: 'PUT', body: { kind: 'photo', file_id: photo.id, small_file_id: small?.id ?? null } });
   }, 'The cover photo wasn’t saved: the 3den server didn’t answer.');
   if (saved) await resync();
   return Boolean(saved);

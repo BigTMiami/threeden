@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "3den API",
-    "version": "0.18.0"
+    "version": "0.19.0"
   },
   "paths": {
     "/api/health": {
@@ -7877,6 +7877,120 @@
         }
       }
     },
+    "/api/v1/spaces/{space_id}/event-covers/uploads": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Start Event Cover Upload",
+        "description": "An upload link for an event's cover photo, or its small square\n(Cycle 18). It works before the event is made. Once it's done, send it\nas the event's `cover`. If it isn't used within a day, it's deleted.",
+        "operationId": "start_event_cover_upload",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Space Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoverUploadIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/{file_id}/done": {
       "post": {
         "tags": [
@@ -8230,7 +8344,7 @@
           "files"
         ],
         "summary": "File Link",
-        "description": "A download link that works for 10 minutes (members only).",
+        "description": "A download link that works for 10 minutes (members, and anyone who\ncan see the event it's the cover of).",
         "operationId": "file_link",
         "parameters": [
           {
@@ -9441,6 +9555,12 @@
             "title": "File Id",
             "description": "The photo, when kind is photo"
           },
+          "small_file_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Small File Id",
+            "description": "A small square cut from the photo (128 px), for lists that show many groups at once (Cycle 18). Uploaded like the photo. Older covers have none."
+          },
           "height": {
             "$ref": "#/components/schemas/CoverHeight",
             "default": "short"
@@ -9736,6 +9856,10 @@
             "maxItems": 200,
             "title": "Invitees"
           },
+          "cover": {
+            "$ref": "#/components/schemas/EventCover",
+            "description": "`{\"kind\": \"none\"}` removes it"
+          },
           "clear": {
             "items": {
               "type": "string",
@@ -9774,6 +9898,73 @@
         ],
         "title": "EventConflictOut",
         "description": "409 from a change: the event as it is now (`deleted_at` set if it was\ndeleted), so you can compare it with what you started from."
+      },
+      "EventCover": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EventCoverKind",
+            "default": "none"
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "File Id",
+            "description": "The photo, when kind is photo"
+          },
+          "small_file_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Small File Id",
+            "description": "A small square cut from the photo (128 px), for lists"
+          },
+          "width": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Width",
+            "description": "The photo's size in pixels",
+            "default": 0
+          },
+          "height": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Height",
+            "default": 0
+          },
+          "x": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "X",
+            "default": 50
+          },
+          "y": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "default": 50
+          },
+          "zoom": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Zoom",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "title": "EventCover",
+        "description": "An event's cover photo (Cycle 18), uploaded from\nPOST /spaces/{id}/event-covers/uploads, and how it's framed: which part\nshows (`x`, `y`: 0 is the left or top, 100 the right or bottom) and how\nfar it's zoomed in (1 just fills the banner)."
+      },
+      "EventCoverKind": {
+        "type": "string",
+        "enum": [
+          "none",
+          "photo"
+        ],
+        "title": "EventCoverKind"
       },
       "EventIn": {
         "properties": {
@@ -9862,6 +10053,17 @@
             "title": "Invitees",
             "description": "Anyone",
             "default": []
+          },
+          "cover": {
+            "$ref": "#/components/schemas/EventCover",
+            "default": {
+              "kind": "none",
+              "width": 0,
+              "height": 0,
+              "x": 50.0,
+              "y": 50.0,
+              "zoom": 1.0
+            }
           }
         },
         "type": "object",
@@ -9936,6 +10138,9 @@
           "capacity": {
             "type": "integer",
             "title": "Capacity"
+          },
+          "cover": {
+            "$ref": "#/components/schemas/EventCover"
           },
           "host": {
             "$ref": "#/components/schemas/Person"
@@ -10013,6 +10218,7 @@
           "notes",
           "color",
           "visibility",
+          "cover",
           "cohosts",
           "version",
           "updated_at",

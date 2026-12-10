@@ -46,7 +46,6 @@ import { uses } from '../../state/features.js';
 import { h, replaceChildren } from '../../ui/dom.js';
 import { icon } from '../../ui/icons.js';
 import { showToast } from '../../ui/toast.js';
-import { groupInitials } from '../../utils/initials.js';
 import { timeAgo, formatShortDate } from '../../utils/dates.js';
 import { getMember } from '../../state/store.js';
 import { updateEvent } from '../../state/events.js';
@@ -63,8 +62,12 @@ import { colorValue } from '../calendar/calendar-data.js';
 import { toggleNotifications } from '../../editor/notification-bell.js';
 import { availabilityChip } from '../../ui/availability-chip.js';
 import { avatar } from '../../ui/avatar.js';
+import { groupMini, eventMini } from '../../ui/mini-picture.js';
 import { getState, subscribe } from '../../state/store.js';
 import { loadHomeMessages, loadEarlierHomeMessages, replyFromHome, showChatOnHome } from '../../api/messages-api.js';
+
+/** The small pictures beside each row (Cycle 18), in pixels. */
+const MINI = 32;
 
 /** How many of each list the card shows (the full page shows all). */
 const CARD_LIMITS = { rsvps: 2, groups: 4, events: 4, tasks: 4, chats: 4 };
@@ -159,11 +162,11 @@ function renderDashboard(container, context, isFullPage) {
     const unreadMessages = uses(me, 'messages') ? needs.unreadMessages : 0;
     const rows = [
       ...invites.map(({ space, invite }) => h('li', { class: 'dashboard__row' },
-        h('span', { class: 'dashboard__icon', 'aria-hidden': 'true' }, icon('plus', 14)),
+        groupMini(space, { size: MINI }),
         h('span', { class: 'dashboard__text' }, `${getMember(invite.invitedBy)?.name ?? 'Someone'} invited you to join `, h('strong', {}, space.name)),
         h('a', { class: 'button button--small button--primary', href: '#groups' }, 'Answer'))),
       ...joinRequests.map(({ space, count }) => h('li', { class: 'dashboard__row' },
-        h('span', { class: 'dashboard__icon', 'aria-hidden': 'true' }, icon('flag', 14)),
+        groupMini(space, { size: MINI }),
         h('span', { class: 'dashboard__text' }, `${count} ${count === 1 ? 'person wants' : 'people want'} to join `, h('strong', {}, space.name)),
         h('a', { class: 'button button--small', href: settingsHref(space.id, 'members') }, 'Review'))),
     ];
@@ -237,10 +240,11 @@ function renderDashboard(container, context, isFullPage) {
     const author = getMember(message.authorId);
     const open = replyingTo === message.id;
     return h('li', { class: `dashboard__row dashboard__row--chat${message.unread ? ' is-unread' : ''}`, 'data-message-id': message.id },
-      author ? avatar(author, 28) : h('span', { class: 'dashboard__icon', 'aria-hidden': 'true' }, icon('chat', 14)),
+      groupMini(getSpace(message.spaceId) ?? { id: message.spaceId, name: message.spaceName }, { size: MINI }),
       h('span', { class: 'dashboard__text' },
         h('span', { class: 'dashboard__chat-head' },
           message.unread ? h('span', { class: 'dashboard__unread-dot', role: 'img', 'aria-label': 'Unread' }) : null,
+          author ? avatar(author, 18) : null,
           h('strong', {}, author?.name ?? 'Someone'), ' in ',
           h('a', { class: 'dashboard__chat-group', href: `#messages-${message.conversationId}` }, message.spaceName),
           h('span', { class: 'dashboard__meta' }, ` · ${timeAgo(message.createdAt)}`)),
@@ -321,7 +325,7 @@ function renderDashboard(container, context, isFullPage) {
     ].filter(Boolean);
 
     return h('li', { class: 'dashboard__row dashboard__row--group' },
-      h('span', { class: 'groups-menu__badge dashboard__badge', 'aria-hidden': 'true' }, groupInitials(space.name)),
+      groupMini(space, { size: MINI }),
       h('span', { class: 'dashboard__text' },
         h('a', { class: 'dashboard__group-name', href: spaceHref(space.id) }, space.name),
         news.length
@@ -359,6 +363,7 @@ function renderDashboard(container, context, isFullPage) {
       h('a', { class: 'dashboard__date', href, tabindex: '-1', 'aria-hidden': 'true', style: { '--event-color': colorValue(event.color) } },
         h('span', { class: 'dashboard__date-month' }, monthName(month - 1).slice(0, 3)),
         h('span', { class: 'dashboard__date-day' }, String(day))),
+      eventMini(event, space, { size: MINI }),
       h('span', { class: 'dashboard__text' },
         h('a', { class: 'dashboard__event-title', href }, event.title),
         h('span', { class: 'dashboard__meta' }, [time, space.kind === 'personal' ? 'My calendar' : space.name].filter(Boolean).join(' · ')),
@@ -401,6 +406,7 @@ function renderDashboard(container, context, isFullPage) {
               draw();
             },
           }),
+          groupMini(space, { size: MINI }),
           h('span', { class: 'dashboard__text' },
             h('a', { href: `#module-${moduleId}`, onClick: openItem(moduleId, task.id) }, task.text),
             h('span', { class: `dashboard__meta${isOverdue(task) ? ' is-overdue' : ''}` }, [space.kind === 'personal' ? 'My list' : space.name, due].filter(Boolean).join(' · '))));

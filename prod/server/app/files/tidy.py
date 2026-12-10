@@ -5,7 +5,8 @@
   deleted). Once a minute or so.
 - `tidy`: once an hour, lets go of files nobody will use:
   - uploads never finished, after a day;
-  - cover pictures uploaded but never used as the cover, after a day;
+  - cover pictures uploaded but never used as a group's or an event's
+    cover (or its small square), after a day;
   - the files and folders of a Files module removed from the page more
     than a week ago (until then, putting the module back brings them back).
 """
@@ -16,9 +17,10 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import String, and_, delete, or_, select
 from sqlalchemy.orm import Session
 
+from app.files import covers
 from app.files.models import Folder, StorageDeletion, StoredFile
 from app.files.storage import get_storage
-from app.pages.models import Page, PageModule
+from app.pages.models import PageModule
 
 log = logging.getLogger("worker")
 
@@ -51,7 +53,7 @@ def delete_stored(db: Session) -> int:
 def tidy(db: Session, now: datetime | None = None) -> int:
     """Lets go of unused files (their stored copies follow). Returns how many rows."""
     now = now or datetime.now(UTC)
-    covers_in_use = select(Page.cover["file_id"].astext).where(Page.cover["kind"].astext == "photo")
+    covers_in_use = covers.in_use()
     unused = db.execute(
         delete(StoredFile).where(
             StoredFile.created_at < now - UNFINISHED,

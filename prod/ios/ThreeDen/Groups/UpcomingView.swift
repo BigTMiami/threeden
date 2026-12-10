@@ -115,19 +115,22 @@ struct UpcomingList: View {
             Button {
                 if event.isEvent { onOpen(event) }
             } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(event.title)
-                            .font(event.isEvent ? .headline : .body)
-                            .foregroundStyle(event.isEvent ? .primary : .secondary)
-                        Spacer()
-                        if event.isEvent {
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                HStack(alignment: .top, spacing: 10) {
+                    MiniPicture(space: event.space, eventCover: event.cover)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(event.title)
+                                .font(event.isEvent ? .headline : .body)
+                                .foregroundStyle(event.isEvent ? .primary : .secondary)
+                            Spacer()
+                            if event.isEvent {
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            }
                         }
+                        Text([event.timeText, event.space.name, event.location].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
-                    Text([event.timeText, event.space.name, event.location].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
             }

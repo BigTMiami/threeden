@@ -18,7 +18,9 @@
  * Whoever can edit the event can press "Customize page": change the cover
  * right there, move sections up and down, hide the ones they don't need,
  * and add their own (text, a schedule, links, photos and videos), saved as
- * event.page (js/events/event-page-layout.js).
+ * event.page (js/events/event-page-layout.js). An event saved on the 3den
+ * server keeps only its cover there (Cycle 18), so its button is "Change
+ * cover", and it changes just the cover.
  *
  * Who can open it is decided by canViewEvent (js/state/events.js): public
  * events are open to everyone signed in; group events to the group (and
@@ -165,6 +167,8 @@ export function renderEventPage(container, eventId, friendCode = null) {
   };
 
   const editing = canEdit && customizing.has(event.id);
+  // A server event: only the cover is saved on the server, so only it changes here.
+  const editingLayout = editing && !event.server;
   const page = normalizePage(event.page);
   const savePage = (changeFn, { redraw: again = true } = {}) => {
     updateEvent(event.id, (e) => {
@@ -215,7 +219,7 @@ export function renderEventPage(container, eventId, friendCode = null) {
   const slot = (id, index) => {
     const block = page.blocks.find((b) => b.id === id);
     const hidden = page.hidden.includes(id);
-    if (!editing) {
+    if (!editingLayout) {
       if (hidden) return null;
       return block ? renderBlock(block) : sections[id];
     }
@@ -242,13 +246,13 @@ export function renderEventPage(container, eventId, friendCode = null) {
 
   const customizeBar = editing ? h('div', { class: 'event-page__customize' },
     h('div', { class: 'event-page__customize-head' },
-      h('strong', {}, 'Customizing this page'),
+      h('strong', {}, event.server ? 'Changing the cover' : 'Customizing this page'),
       h('span', { class: 'event-details__muted' }, 'Changes save as you go. Everyone who opens the event sees them.'),
       h('button', { type: 'button', class: 'button button--primary button--small', onClick: () => { customizing.delete(event.id); redraw(); } }, 'Done')),
     h('div', { class: 'event-page__customize-cover' },
       h('span', { class: 'settings-field__label' }, 'Cover'),
       coverPicker(event.cover, (cover) => updateEvent(event.id, (e) => { e.cover = cover; }))),
-    h('div', { class: 'event-page__add-blocks' },
+    event.server ? null : h('div', { class: 'event-page__add-blocks' },
       h('span', { class: 'settings-field__label' }, 'Add a section'),
       h('div', { class: 'event-page__block-kinds' }, BLOCK_KINDS.map((kind) => h('button', {
         type: 'button', class: 'event-page__block-kind', title: kind.hint,
@@ -263,7 +267,7 @@ export function renderEventPage(container, eventId, friendCode = null) {
         h('div', { class: 'event-page__hero-top' },
           h('span', { class: `event-badge event-badge--${event.visibility} event-page__badge` }, visibility?.label),
           h('span', { class: 'event-page__hero-actions' },
-            canEdit && !editing && !event.server ? h('button', { type: 'button', class: 'button button--small', onClick: () => { customizing.add(event.id); redraw(); } }, icon('pencil', 14), ' Customize page') : null,
+            canEdit && !editing ? h('button', { type: 'button', class: 'button button--small event-page__customize-button', onClick: () => { customizing.add(event.id); redraw(); } }, icon(event.server ? 'image' : 'pencil', 14), event.server ? ' Change cover' : ' Customize page') : null,
             // Hosts (and whoever else may edit it) change or delete it right here.
             canEdit && !editing ? h('button', { type: 'button', class: 'button button--small event-page__edit', onClick: () => openEditor(found, me, redraw) }, icon('pencil', 14), ' Edit') : null,
             canEdit && !editing ? h('button', { type: 'button', class: 'button button--small event-page__delete', onClick: () => deleteEvent(found) }, icon('trash', 14), ' Delete') : null,

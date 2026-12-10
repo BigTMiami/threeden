@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// An event's fields as New event and Edit show them, and what changed
@@ -6,7 +7,7 @@ import SwiftUI
 struct EventDraft: Equatable {
     /// What the form changes, in the groups people think of them in.
     enum Field: String, CaseIterable, Sendable {
-        case kind, title, when, location, notes, visibility, limit
+        case kind, title, when, location, notes, visibility, limit, cover
 
         var label: String {
             switch self {
@@ -17,6 +18,7 @@ struct EventDraft: Equatable {
             case .notes: "Notes"
             case .visibility: "Who can see it"
             case .limit: "Limit"
+            case .cover: "Cover photo"
             }
         }
     }
@@ -32,6 +34,11 @@ struct EventDraft: Equatable {
     var limit: Int?
     /// Where it happens: the form's dates and times are on its clocks.
     var timeZone: TimeZone
+    /// The cover to send (Cycle 18): the event's own, or one just uploaded. Nil for none.
+    var cover: EventCover?
+    /// A photo picked in the form, not uploaded yet. Saving uploads it first
+    /// (CoverModel.prepare), and it becomes `cover`.
+    var coverPhoto: Data?
 
     /// A new event: the next whole hour, for an hour, where you are.
     init(now: Date = .now, timeZone: TimeZone = .current) {
@@ -56,7 +63,11 @@ struct EventDraft: Equatable {
         visibility = event.visibility.rawValue
         limit = event.capacity
         timeZone = event.zone
+        cover = event.cover.kind == .photo ? event.cover : nil
     }
+
+    /// Whether it has a cover photo, uploaded or just picked.
+    var hasCover: Bool { coverPhoto != nil || cover != nil }
 
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -86,6 +97,10 @@ struct EventDraft: Equatable {
         case .notes: return notes
         case .visibility: return isEvent ? visibility : "group"
         case .limit: return isEvent ? limit.map(String.init) ?? "" : ""
+        case .cover:
+            if let coverPhoto { return "picked \(coverPhoto.count) \(coverPhoto.hashValue)" }
+            guard let cover else { return "none" }
+            return "\(cover.fileId ?? "") \(cover.smallFileId ?? "") \(cover.x ?? 50) \(cover.y ?? 50) \(cover.zoom ?? 1)"
         }
     }
 
@@ -108,6 +123,7 @@ struct EventDraft: Equatable {
         case .notes: return notes.isEmpty ? "No notes" : String(notes.prefix(80))
         case .visibility: return Self.visibilities.first { $0.id == visibility }?.label ?? visibility
         case .limit: return limit.map { "\($0) people" } ?? "No limit"
+        case .cover: return hasCover ? "A cover photo" : "No cover"
         }
     }
 
@@ -126,7 +142,7 @@ struct EventDraft: Equatable {
         return NewEvent(
             kind: kind, title: trimmedTitle, startsAt: startsAt, endsAt: endsAt, allDay: allDay,
             timeZone: timeZone.identifier, location: location.trimmingCharacters(in: .whitespacesAndNewlines),
-            notes: notes, visibility: visibilityValue, capacity: isEvent ? limit : nil)
+            notes: notes, visibility: visibilityValue, capacity: isEvent ? limit : nil, cover: cover)
     }
 
     /// For PATCH /events/{id}: just these fields, on top of `version`.
@@ -147,6 +163,8 @@ struct EventDraft: Equatable {
             case .visibility: changes.visibility = visibilityValue
             case .limit:
                 if let limit, isEvent { changes.capacity = limit } else { changes.clear = [.capacity] }
+            case .cover:
+                changes.cover = cover ?? EventCover(kind: Components.Schemas.EventCoverKind.none)
             }
         }
         return changes
@@ -165,6 +183,8 @@ struct EventFormView: View {
     @State private var saving = false
     @State private var problem: String?
     @State private var limitText = ""
+    @State private var picked: PhotosPickerItem?
+    @Environment(\.groupPictures) private var pictures
 
     init(heading: String, draft: EventDraft, onSave: @escaping (EventDraft) async -> String?) {
         self.heading = heading
@@ -208,6 +228,10 @@ struct EventFormView: View {
                 }
 
                 if draft.isEvent {
+                    coverSection
+                }
+
+                if draft.isEvent {
                     Section {
                         Picker("Who can see it", selection: $draft.visibility) {
                             ForEach(EventDraft.visibilities, id: \.id) { Text($0.label).tag($0.id) }
@@ -241,7 +265,55 @@ struct EventFormView: View {
                 }
             }
             .interactiveDismissDisabled(saving)
+            .onChange(of: picked) { _, item in
+                guard let item else { return }
+                Task {
+                    guard let data = try? await item.loadTransferable(type: Data.self), UIImage(data: data) != nil else {
+                        problem = "That photo couldn’t be read."
+                        return
+                    }
+                    draft.coverPhoto = data
+                }
+            }
         }
+    }
+
+    /// The cover photo (Cycle 18): a preview, Add or Choose another, and Remove.
+    @ViewBuilder private var coverSection: some View {
+        Section {
+            if let preview {
+                Image(uiImage: preview)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 120)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+                    .listRowInsets(EdgeInsets())
+                    .accessibilityLabel("The cover photo")
+            }
+            let pickText = draft.hasCover ? "Choose another photo" : "Add a cover photo"
+            PhotosPicker(selection: $picked, matching: .images) {
+                Label(pickText, systemImage: "photo")
+            }
+            if draft.hasCover {
+                Button("Remove the photo", role: .destructive) {
+                    picked = nil
+                    draft.coverPhoto = nil
+                    draft.cover = nil
+                }
+            }
+        } header: {
+            Text("Cover (optional)")
+        } footer: {
+            Text("Across the top of the event’s page, and small beside it in lists.")
+        }
+    }
+
+    /// The photo just picked, or the event's cover.
+    private var preview: UIImage? {
+        if let data = draft.coverPhoto { return UIImage(data: data) }
+        guard let id = draft.cover?.fileId, let pictures else { return nil }
+        return pictures.covers.image(id)
     }
 
     private func save() async {
