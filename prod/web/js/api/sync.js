@@ -48,6 +48,7 @@ import { upNextStarter } from '../data/starters.js';
 import { applyPage, pageBusy } from './page-api.js';
 import { loadBoards } from './boards-api.js';
 import { loadFiles, openUrl } from './files-api.js';
+import { photoUrl } from './profile-api.js';
 import { loadChats, loadConversations, loadBlocks } from './messages-api.js';
 import { normalizeEvent } from '../modules/calendar/calendar-data.js';
 import { addDays } from '../utils/dates.js';
@@ -152,18 +153,26 @@ export function putPeople(state, people) {
   for (const person of people) {
     const id = memberIdOf(person.id);
     const existing = state.members.find((m) => m.id === id);
+    const looks = personLooks(person);
     if (existing) {
-      if (existing.name !== person.name || existing.username !== person.username) {
-        Object.assign(existing, { name: person.name, username: person.username, initials: initialsFor(person.name) });
-      }
+      const now = { name: person.name, username: person.username, initials: initialsFor(person.name), ...looks };
+      if (Object.entries(now).some(([key, value]) => existing[key] !== value)) Object.assign(existing, now);
       continue;
     }
     state.members.push({
       id, name: person.name, username: person.username, email: '', initials: initialsFor(person.name),
       color: AVATAR_COLORS[state.members.length % AVATAR_COLORS.length], bio: '', password: null,
-      server: true, serverPerson: true, createdAt: Date.now(),
+      server: true, serverPerson: true, createdAt: Date.now(), ...looks,
     });
   }
+}
+
+/** Someone's photo and color, as the server has them (Cycle 19). Left out if the server didn't say. */
+function personLooks(person) {
+  if (!('photo_id' in person)) return {};
+  const looks = { photoId: person.photo_id ?? null, photo: person.photo_id ? photoUrl(person.photo_id) : null };
+  if (person.color) looks.color = person.color;
+  return looks;
 }
 
 /** A new local copy of a server group: Up next, Upcoming events, and the Calendar. */

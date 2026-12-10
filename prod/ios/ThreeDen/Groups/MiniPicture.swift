@@ -13,7 +13,8 @@ import SwiftUI
 /// A group's small picture comes from its cover: the small square cut from
 /// the photo (or the photo itself, for covers from before Cycle 18), the
 /// ready-made design, or, with no cover, its initials on a colored square.
-/// Your own items (My calendar, My list) show your initials.
+/// Your own items (My calendar, My list) show your photo, or your initials
+/// (Cycle 19).
 ///
 /// MainTabs puts `GroupPictures` in the environment; without it (previews,
 /// tests) nothing is drawn.
@@ -28,7 +29,8 @@ struct MiniPicture: View {
 
     var body: some View {
         if let pictures {
-            let art = Self.art(space: space, cover: space.flatMap { pictures.cover(of: $0.id) }, myName: pictures.myName)
+            let art = Self.art(space: space, cover: space.flatMap { pictures.cover(of: $0.id) }, myName: pictures.myName,
+                               myPhotoID: pictures.myPhotoID)
             Group {
                 if let eventPhoto = Self.eventPhoto(eventCover) {
                     Photo(image: pictures.covers.image(eventPhoto))
@@ -62,12 +64,15 @@ struct MiniPicture: View {
         case design(String)
         /// Initials, and which of the colors.
         case initials(String, color: Int)
+        /// Your profile photo, by its id (Cycle 19).
+        case profilePhoto(String)
     }
 
     /// The small square, else the photo, else the design, else initials.
-    /// Your own space (or none) shows your initials.
-    nonisolated static func art(space: SpaceBrief?, cover: Cover?, myName: String) -> Art {
+    /// Your own space (or none) shows your photo, or your initials.
+    nonisolated static func art(space: SpaceBrief?, cover: Cover?, myName: String, myPhotoID: String? = nil) -> Art {
         guard let space, space.kind != .personal else {
+            if let myPhotoID { return .profilePhoto(myPhotoID) }
             return .initials(initials(myName), color: 0)
         }
         if let cover, cover.kind == .photo, let id = cover.smallFileId ?? cover.fileId {
@@ -120,6 +125,8 @@ struct GroupPictures {
     /// Each group's cover, by its id (lowercase).
     let coverByID: [String: Cover]
     let myName: String
+    /// Your profile photo's id, if you have one (Cycle 19).
+    var myPhotoID: String?
 
     func cover(of spaceID: String) -> Cover? { coverByID[spaceID.lowercased()] }
 }
@@ -133,11 +140,14 @@ private struct ArtFill: View {
     let art: MiniPicture.Art
     let covers: CoverModel
     let fontSize: CGFloat
+    @Environment(\.profilePhotos) private var photos
 
     var body: some View {
         switch art {
         case .photo(let id):
             Photo(image: covers.image(id))
+        case .profilePhoto(let id):
+            Photo(image: photos?.image(id))
         case .design(let id):
             if let design = CoverModel.design(id) {
                 DesignFill(design: design)

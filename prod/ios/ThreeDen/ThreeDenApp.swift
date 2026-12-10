@@ -96,6 +96,8 @@ struct MainTabs: View {
     @State private var messagesPath: [MessagesRoute] = []
     /// Group chats on Home (Cycle 16).
     @State private var groupChats: GroupChatsModel
+    /// People's profile photos (Cycle 19), for every face in the app.
+    @State private var photos: ProfilePhotos
     @State private var tab = AppTab.home
     /// Live updates while the app is open (Live/LiveConnection.swift).
     @State private var live: LiveConnection?
@@ -115,17 +117,20 @@ struct MainTabs: View {
         _notificationSettings = State(initialValue: NotificationSettingsModel(api: events))
         _conversations = State(initialValue: ConversationsModel(api: events, meID: meID) { error in session.handle(error) })
         _groupChats = State(initialValue: GroupChatsModel(api: events, meID: meID) { error in session.handle(error) })
+        _photos = State(initialValue: ProfilePhotos(api: session.api))
     }
 
     /// The number on the app's icon: the bell's unread, plus unread messages.
     private var badge: Int { notifications.unread + conversations.unread }
 
     /// Each group's small picture, for lists that show more than one group
-    /// (Cycle 18): from the groups' covers, with your name for your own items.
+    /// (Cycle 18): from the groups' covers, with your photo (or name) for
+    /// your own items (Cycle 19).
     private var pictures: GroupPictures {
         let covers = groups.spaces.compactMap { space in space.cover.map { (space.id.lowercased(), $0) } }
         return GroupPictures(
-            covers: groups.covers, coverByID: Dictionary(covers) { first, _ in first }, myName: account.name)
+            covers: groups.covers, coverByID: Dictionary(covers) { first, _ in first }, myName: account.name,
+            myPhotoID: account.photoKey)
     }
 
     var body: some View {
@@ -151,6 +156,7 @@ struct MainTabs: View {
             }
         }
         .environment(\.groupPictures, pictures)
+        .environment(\.profilePhotos, photos)
         .task { if !groups.loaded { await groups.load() } }  // their covers, for the small pictures
         .onChange(of: tab) { old, new in
             // Leaving Home settles what you answered there; coming back reloads it.

@@ -285,6 +285,8 @@ def test_finding_someone_by_username(client: TestClient, world: World) -> None:
         "id": str(world.people["olive"].id),
         "name": "Olive",
         "username": "olive",
+        "photo_id": None,
+        "color": None,
     }
     assert client.get("/api/v1/accounts/nobody", headers=world.auth("leo")).status_code == 404
     assert client.get("/api/v1/accounts/olive").status_code == 401

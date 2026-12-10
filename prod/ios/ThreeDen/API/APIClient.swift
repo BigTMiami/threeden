@@ -50,6 +50,35 @@ struct APIClient: Sendable {
         try await send(get("api/v1/me"))
     }
 
+    /// Change your profile (Cycle 19). Returns the account as saved.
+    func updateProfile(_ changes: ProfileChanges) async throws(APIError) -> Account {
+        var request = post("api/v1/me", body: changes)
+        request.httpMethod = "PATCH"
+        return try await send(request)
+    }
+
+    /// Where to send a new profile photo (a JPEG of `size` bytes).
+    func startPhotoUpload(size: Int) async throws(APIError) -> PhotoUpload {
+        try await send(post("api/v1/me/photo/uploads", body: PhotoUploadStart(size: size, type: "image/jpeg")))
+    }
+
+    /// The photo is in storage: the server checks it. Then save it with updateProfile.
+    func finishPhotoUpload(_ id: UUID) async throws(APIError) {
+        try await sendExpectingNothing(post("api/v1/me/photo/\(id.uuidString.lowercased())/done", body: Empty()))
+    }
+
+    /// A link to someone's profile photo that works for 10 minutes.
+    func photoLink(_ id: String) async throws(APIError) -> URL {
+        let found: PhotoLink = try await send(get("api/v1/photos/\(id.lowercased())/link"))
+        guard let url = URL(string: found.url) else { throw .decoding("The photo link didn’t look right.") }
+        return url
+    }
+
+    private struct PhotoUploadStart: Encodable {
+        let size: Int
+        let type: String
+    }
+
     func sessions() async throws(APIError) -> [DeviceSession] {
         try await send(get("api/v1/me/sessions"))
     }

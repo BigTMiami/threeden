@@ -190,7 +190,14 @@ def test_a_small_conversation_renamed_and_left(client: TestClient, world: World)
     left = client.post(f"{API}/conversations/{conversation}/leave", headers=world.auth("grace"))
     assert left.status_code == 204
     assert opened(client, world, "leo", conversation)["people"] == [
-        {"id": str(world.people[p].id), "name": p.title(), "username": p} for p in ("leo", "maya")
+        {
+            "id": str(world.people[p].id),
+            "name": p.title(),
+            "username": p,
+            "photo_id": None,
+            "color": None,
+        }
+        for p in ("leo", "maya")
     ]
     gone = client.get(f"{API}/conversations/{conversation}", headers=world.auth("grace"))
     assert gone.status_code == 404

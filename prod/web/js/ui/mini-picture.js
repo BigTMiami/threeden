@@ -10,7 +10,8 @@
  *   cover photo:         │ 📷 │   the event's small square, with the group's
  *                        └──◉─┘   small picture on its corner as a circle
  *
- * Your own things ("My calendar", "My list") show your initials. The
+ * Your own things ("My calendar", "My list") show your photo, or your
+ * initials if you have none. The
  * pictures are decorative: the group's name is always in the row's text.
  *
  *   groupMini(space, { size })        → an element
@@ -71,9 +72,10 @@ function draw(picture, size, extraClass = '') {
   }, picture.text);
 }
 
-/** Your own space's picture: your initials. */
+/** Your own space's picture: your photo (Cycle 19), else your initials. */
 function personalPicture() {
   const me = getCurrentUser();
+  if (me?.photo) return { kind: 'photo', src: me.photo };
   return { kind: 'initials', text: me?.initials ?? 'Me', color: me?.color ?? ACCENTS[0] };
 }
 

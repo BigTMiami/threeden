@@ -69,6 +69,9 @@ private struct ConversationRow: View {
             if brief.kind == .group {
                 // A group's chat: the group's small picture (Cycle 18).
                 MiniPicture(space: brief.space)
+            } else if let other = brief.people.first(where: { $0.id.lowercased() != meID.lowercased() }) {
+                // Someone else's face (Cycle 19); in a small group, the first.
+                PersonFace(person: other, size: 32)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ConversationsModel.title(brief, meID: meID))
@@ -368,7 +371,10 @@ private struct MessageRow: View {
     var body: some View {
         VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
             HStack(spacing: 6) {
-                if !mine { Text(message.author?.name ?? "Former member").font(.caption.bold()) }
+                if !mine {
+                    if let author = message.author { PersonFace(person: author, size: 20) }
+                    Text(message.author?.name ?? "Former member").font(.caption.bold())
+                }
                 Text(message.createdAt, style: .time).font(.caption).foregroundStyle(.secondary)
                 if message.editedAt != nil && !message.deleted {
                     Text("edited").font(.caption).foregroundStyle(.secondary)

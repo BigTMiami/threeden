@@ -123,7 +123,7 @@ struct NotificationRow: View {
     }
 }
 
-/// Up to three people's initials, overlapping; a bell when no one did it.
+/// Up to three people's faces (photo or initials), overlapping; a bell when no one did it.
 private struct Faces: View {
     let people: [Person]
 
@@ -137,27 +137,13 @@ private struct Faces: View {
                     .background(Color.threeDenAccent, in: Circle())
             }
             ForEach(Array(people.prefix(3).enumerated()), id: \.offset) { index, person in
-                Text(initials(person.name))
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(color(person.id), in: Circle())
+                PersonFace(person: person, size: 32)
                     .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
                     .offset(x: CGFloat(index) * 12)
             }
         }
         .frame(width: 32 + CGFloat(max(0, min(people.count, 3) - 1)) * 12, alignment: .leading)
         .accessibilityHidden(true)
-    }
-
-    private func initials(_ name: String) -> String {
-        name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-    }
-
-    /// The same person gets the same color each time.
-    private func color(_ id: String) -> Color {
-        let colors: [Color] = [.blue, .purple, .orange, .teal, .pink, .green, .indigo]
-        return colors[id.unicodeScalars.reduce(0) { $0 + Int($1.value) } % colors.count]
     }
 }
 

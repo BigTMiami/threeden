@@ -12,6 +12,7 @@ MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 200
 MAX_NAME_LENGTH = 100
 MAX_EMAIL_LENGTH = 254
+MAX_BIO_LENGTH = 300
 
 
 def normalize_username(username: str) -> str:
@@ -23,6 +24,12 @@ def name_problem(name: str) -> str | None:
         return "Add your name."
     if len(name.strip()) > MAX_NAME_LENGTH:
         return f"Use at most {MAX_NAME_LENGTH} characters for your name."
+    return None
+
+
+def bio_problem(bio: str) -> str | None:
+    if len(bio) > MAX_BIO_LENGTH:
+        return f"Use at most {MAX_BIO_LENGTH} characters about you."
     return None
 
 

@@ -94,6 +94,19 @@ final class SessionModel {
         endLocally()
     }
 
+    /// Save changes to your profile (Cycle 19). Everything that shows your
+    /// account (the Me tab, your small picture on Home) then shows the new one.
+    /// Throws APIError with the server's message ("@maya is taken.").
+    func saveProfile(_ changes: ProfileChanges) async throws(APIError) {
+        guard !changes.isEmpty else { return }
+        do {
+            state = .signedIn(try await api.updateProfile(changes))
+        } catch {
+            handle(error)
+            throw error
+        }
+    }
+
     func loadDevices() async {
         do {
             devices = try await api.sessions()

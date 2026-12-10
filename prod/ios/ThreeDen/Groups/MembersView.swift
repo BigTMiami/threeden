@@ -114,7 +114,7 @@ struct MembersScreen: View {
                     Task { await model.invite(person) }
                 } label: {
                     HStack {
-                        PersonText(name: person.name, username: person.username)
+                        PersonText(person: person)
                         Spacer()
                         Image(systemName: "plus.circle").accessibilityLabel("Invite \(person.name)")
                     }
@@ -134,7 +134,7 @@ struct MembersScreen: View {
         Section("Invited, waiting for an answer") {
             ForEach(model.invited, id: \.account.id) { invitation in
                 HStack {
-                    PersonText(name: invitation.account.name, username: invitation.account.username)
+                    PersonText(person: invitation.account)
                     Spacer()
                     if model.canCancel(invitation) {
                         Button("Cancel") { Task { await model.cancel(invitation) } }
@@ -150,7 +150,7 @@ struct MembersScreen: View {
         Section("Asking to join") {
             ForEach(model.requests, id: \.account.id) { request in
                 HStack {
-                    PersonText(name: request.account.name, username: request.account.username)
+                    PersonText(person: request.account)
                     Spacer()
                     Button("Decline") { Task { await model.answer(request, yes: false) } }
                         .buttonStyle(.borderless)
@@ -166,7 +166,7 @@ struct MembersScreen: View {
         Section(model.members.count == 1 ? "1 member" : "\(model.members.count) members") {
             ForEach(model.members, id: \.account.id) { member in
                 HStack {
-                    PersonText(name: member.account.name + (model.isMe(member) ? " (you)" : ""), username: member.account.username)
+                    PersonText(person: member.account, you: model.isMe(member))
                     Spacer()
                     Text(member.role.label)
                         .font(.caption)
@@ -220,7 +220,7 @@ struct MembersScreen: View {
                     handingOver = false
                     Task { await model.handOver(to: member) }
                 } label: {
-                    PersonText(name: member.account.name, username: member.account.username)
+                    PersonText(person: member.account)
                 }
                 .foregroundStyle(.primary)
             }
@@ -240,15 +240,19 @@ struct MembersScreen: View {
     }
 }
 
-/// "Maya Chen" over "@maya".
+/// Their face (Cycle 19), then "Maya Chen" over "@maya".
 struct PersonText: View {
-    let name: String
-    let username: String
+    let person: Person
+    /// Adds " (you)" after the name.
+    var you = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(name)
-            Text("@\(username)").font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            PersonFace(person: person, size: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(person.name + (you ? " (you)" : ""))
+                Text("@\(person.username)").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }

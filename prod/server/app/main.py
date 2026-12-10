@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
 from app import health
+from app.accounts import photos
 from app.accounts import routes as me
 from app.auth import routes as auth
 from app.board import routes as board
@@ -82,6 +83,7 @@ app.include_router(hello.router)
 app.include_router(auth.router)
 app.include_router(me.router)
 app.include_router(me.people)
+app.include_router(photos.router)
 app.include_router(spaces.router)
 app.include_router(manage.router)
 app.include_router(joining.router)

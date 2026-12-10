@@ -79,6 +79,10 @@ class Person(BaseModel):
     id: uuid.UUID
     name: str
     username: str
+    # Their profile photo and initials color (Cycle 19). The photo opens
+    # with GET /photos/{id}/link (or /open on the website).
+    photo_id: uuid.UUID | None = None
+    color: str | None = None
 
 
 class SpaceBrief(BaseModel):

@@ -27,9 +27,10 @@ import { blockedBy, mutedBy, setBlocked, setMuted } from '../state/blocks.js';
 import { renderPrivacyCheckup } from './privacy-checkup.js';
 import { roleOf, roleLabel } from '../state/permissions.js';
 import {
-  AVATAR_COLORS, usernameProblem, emailProblem, initialsFor, updateProfile, setPassword,
-  groupsOwnedBy, deleteAccount, exportAccountData,
+  AVATAR_COLORS, USERNAME_PATTERN, usernameProblem, emailProblem, initialsFor, updateProfile, setPassword,
+  groupsOwnedBy, deleteAccount, exportAccountData, adoptServerAccount,
 } from '../state/accounts.js';
+import { saveProfile, sendProfilePhoto } from '../api/profile-api.js';
 import { isServerMode, signOutHere } from '../api/server-mode.js';
 import { hashPassword, checkPassword, passwordProblem } from './password.js';
 import { goTo, settingsHref, spaceHref, getRoute } from '../router.js';
@@ -189,9 +190,18 @@ function renderProfileSection(user, pageContainer) {
   const helpInput = h('input', { type: 'text', class: 'input', value: (user.helpWith ?? []).join(', '), placeholder: 'driving, Spanish, spreadsheets, cooking for a crowd', 'aria-label': 'I can help with', list: 'help-with-ideas' });
   const helpIdeas = h('datalist', { id: 'help-with-ideas' }, HELP_IDEAS.map((idea) => h('option', { value: idea })));
   bioInput.value = user.bio ?? '';
+  // A real account (Cycle 19): the server keeps the profile. Email can't
+  // change yet (it needs a check that the new address is yours), and
+  // "I can help with" stays in the demo.
+  const real = Boolean(user.server);
+  if (real) {
+    bioInput.maxLength = 300;
+    emailInput.disabled = true;
+  }
   const preview = h('div', { class: 'account-preview' });
   const picturePanel = h('div', { class: 'avatar-editor', id: 'avatar-editor' });
   const error = h('p', { class: 'form-error', role: 'alert' });
+  const saveButton = h('button', { type: 'submit', class: 'button button--primary' }, 'Save profile');
   const photoInput = h('input', {
     type: 'file', accept: 'image/*', hidden: true,
     onChange: async () => {
@@ -256,6 +266,7 @@ function renderProfileSection(user, pageContainer) {
       event.preventDefault();
       const name = nameInput.value.trim();
       const username = usernameInput.value.trim();
+      if (real) { saveToServer(name, username); return; }
       const email = emailInput.value.trim();
       // Email can be left empty by people who signed up with a phone number.
       const emailCheck = email ? emailProblem(email, user.id) : (user.phone ? '' : 'Add an email address.');
@@ -275,12 +286,34 @@ function renderProfileSection(user, pageContainer) {
     picturePanel,
     field('Display name', nameInput, 'How your name appears to others.'),
     field('Username', usernameInput, 'People mention you with @username. Lowercase letters, numbers, dots, and underscores.'),
-    field('Email', emailInput, user.phone ? `Optional. You signed up with ${user.phone}.` : null),
-    field('About you', bioInput),
-    field('I can help with', h('span', {}, helpInput, helpIdeas), 'A few words, with commas. People in your groups see them in the member directory, and organizers can look for them.'),
+    field('Email', emailInput, real ? 'Changing your email isn’t ready yet.' : (user.phone ? `Optional. You signed up with ${user.phone}.` : null)),
+    field('About you', bioInput, real ? 'Up to 300 characters.' : null),
+    real ? null : field('I can help with', h('span', {}, helpInput, helpIdeas), 'A few words, with commas. People in your groups see them in the member directory, and organizers can look for them.'),
     error,
-    h('div', { class: 'form-row' }, h('button', { type: 'submit', class: 'button button--primary' }, 'Save profile')),
+    h('div', { class: 'form-row' }, saveButton),
   );
+
+  /** A real account: send the changes (and a new photo) to the server. */
+  async function saveToServer(name, username) {
+    const problem = (!name && 'Your name can’t be empty.')
+      || (!USERNAME_PATTERN.test(username) && 'Use 3–20 lowercase letters, numbers, dots, or underscores.');
+    if (problem) { error.textContent = problem; return; }
+    error.textContent = '';
+    saveButton.disabled = true;
+    saveButton.textContent = 'Saving…';
+    try {
+      const changes = { name, username, bio: bioInput.value.trim(), color };
+      // A new photo is a data URL until it's uploaded; the one you have is an address.
+      if (photo !== (user.photo ?? null)) changes.photo_id = photo ? await sendProfilePhoto(photo) : null;
+      adoptServerAccount(await saveProfile(changes));
+      showToast('Profile saved.');
+      renderAccountPage(pageContainer); // the header shows the new name
+    } catch (problem) {
+      error.textContent = problem.message || 'Your profile couldn’t be saved. Try again.';
+      saveButton.disabled = false;
+      saveButton.textContent = 'Save profile';
+    }
+  }
 
   drawPreview();
   return section('Profile', null, form);

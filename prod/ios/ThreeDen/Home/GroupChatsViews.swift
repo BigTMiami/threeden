@@ -56,8 +56,11 @@ struct GroupChatRow: View {
                         .accessibilityHidden(true)
                     MiniPicture(space: message.space)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(GroupChatsModel.heading(message, meID: meID))
-                            .font(.subheadline.bold())
+                        HStack(spacing: 5) {
+                            if let author = message.author { PersonFace(person: author, size: 18) }
+                            Text(GroupChatsModel.heading(message, meID: meID))
+                                .font(.subheadline.bold())
+                        }
                         Text(message.createdAt.formatted(.relative(presentation: .named)))
                             .font(.caption).foregroundStyle(.secondary)
                         if let quote = GroupChatsModel.quote(message) {

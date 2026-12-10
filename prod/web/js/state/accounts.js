@@ -41,6 +41,7 @@ import { changeState, getState, getMember, resetCurrentSpace } from './store.js'
 import { createStarterHomepage } from '../data/starters.js';
 import { newOnboarding } from '../onboarding/onboarding-state.js';
 import { makeId } from '../ui/dom.js';
+import { photoUrl } from '../api/profile-api.js';
 
 export const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;
 
@@ -208,7 +209,7 @@ export function finishAccount(memberId, { name, username, password, email = null
  * Make (or update) its local member, "m-<server id>", and sign in as it here.
  * Its password lives only on the server, so the local member has none.
  *
- * @param {{ id: string, name: string, username: string, email: string, created_at: string }} account
+ * @param {{ id: string, name: string, username: string, email: string, created_at: string, bio?: string, color?: string | null, photo_id?: string | null }} account
  * @returns {string} the local member id
  */
 export function adoptServerAccount(account) {
@@ -217,12 +218,8 @@ export function adoptServerAccount(account) {
   if (!existing) {
     const member = {
       id,
-      name: account.name,
-      username: account.username,
-      email: account.email,
-      initials: initialsFor(account.name),
-      color: AVATAR_COLORS[getAccounts().length % AVATAR_COLORS.length],
-      bio: '',
+      ...serverProfile(account),
+      color: account.color ?? AVATAR_COLORS[getAccounts().length % AVATAR_COLORS.length],
       password: null,
       server: true,
       createdAt: Date.parse(account.created_at) || Date.now(),
@@ -232,12 +229,27 @@ export function adoptServerAccount(account) {
       state.members.push(member);
       state.spaces.push(createStarterHomepage(member.id, member.onboarding.layout));
     });
-  } else if (existing.name !== account.name || existing.username !== account.username || existing.email !== account.email) {
+  } else {
     // Changed on the server (or on another device): the server wins.
-    updateProfile(id, { name: account.name, username: account.username, email: account.email });
+    const profile = serverProfile(account);
+    if (account.color) profile.color = account.color;
+    if (Object.entries(profile).some(([key, value]) => existing[key] !== value)) updateProfile(id, profile);
   }
   if (getState().currentUserId !== id) signIn(id);
   return id;
+}
+
+/** What the server keeps of a profile (Cycle 19), as the local member has it. */
+function serverProfile(account) {
+  return {
+    name: account.name,
+    username: account.username,
+    email: account.email,
+    initials: initialsFor(account.name),
+    bio: account.bio ?? '',
+    photoId: account.photo_id ?? null,
+    photo: account.photo_id ? photoUrl(account.photo_id) : null,
+  };
 }
 
 /** Sign in as an account (the password, if any, has already been checked). */

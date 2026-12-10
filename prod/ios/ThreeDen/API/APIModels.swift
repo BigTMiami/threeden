@@ -44,6 +44,59 @@ struct Account: Codable, Sendable, Equatable, Identifiable {
     let email: String
     let name: String
     let createdAt: Date
+    /// Your profile (Cycle 19). Missing from servers before 0.20.0.
+    var bio: String? = nil
+    /// The color behind your initials ("#3366CC"), or nil (the app picks one).
+    var color: String? = nil
+    /// Your profile photo (GET /photos/{id}/link), or nil.
+    var photoId: UUID? = nil
+
+    /// The photo id as the server writes it (lowercase), for the picture store.
+    var photoKey: String? { photoId?.uuidString.lowercased() }
+}
+
+/// PATCH /api/v1/me (Cycle 19): only what's set is sent. `color` and
+/// `photoId` can also be sent as null: `.some(nil)` lets the app pick a
+/// color again, or removes your photo.
+struct ProfileChanges: Encodable, Sendable, Equatable {
+    var name: String?
+    var username: String?
+    var bio: String?
+    var color: String??
+    var photoId: UUID??
+
+    var isEmpty: Bool { name == nil && username == nil && bio == nil && color == nil && photoId == nil }
+
+    private enum CodingKeys: String, CodingKey { case name, username, bio, color, photoId }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(name, forKey: .name)
+        try container.encodeIfPresent(username, forKey: .username)
+        try container.encodeIfPresent(bio, forKey: .bio)
+        if let color {
+            if let color { try container.encode(color, forKey: .color) } else { try container.encodeNil(forKey: .color) }
+        }
+        if let photoId {
+            if let photoId {
+                try container.encode(photoId.uuidString.lowercased(), forKey: .photoId)
+            } else {
+                try container.encodeNil(forKey: .photoId)
+            }
+        }
+    }
+}
+
+/// POST /api/v1/me/photo/uploads: where to send a new profile photo.
+struct PhotoUpload: Codable, Sendable, Equatable {
+    let photoId: UUID
+    let url: String
+    let fields: [String: String]
+}
+
+/// GET /api/v1/photos/{id}/link
+struct PhotoLink: Codable, Sendable, Equatable {
+    let url: String
 }
 
 /// POST /api/v1/auth/signin
@@ -103,6 +156,14 @@ enum AccountRules {
 
     static func passwordProblem(_ password: String) -> String? {
         password.count < minPasswordLength ? "Use at least \(minPasswordLength) characters." : nil
+    }
+
+    static let maxBioLength = 300
+
+    static func nameProblem(_ name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return "Add your name." }
+        return trimmed.count > 100 ? "Use at most 100 characters for your name." : nil
     }
 
     static func emailProblem(_ email: String) -> String? {

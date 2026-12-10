@@ -7,6 +7,7 @@
   - uploads never finished, after a day;
   - cover pictures uploaded but never used as a group's or an event's
     cover (or its small square), after a day;
+  - profile photos no one uses (never saved, or replaced), after a day;
   - the files and folders of a Files module removed from the page more
     than a week ago (until then, putting the module back brings them back).
 """
@@ -17,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import String, and_, delete, or_, select
 from sqlalchemy.orm import Session
 
+from app.accounts.photos import unused_photos
 from app.files import covers
 from app.files.models import Folder, StorageDeletion, StoredFile
 from app.files.storage import get_storage
@@ -66,6 +68,7 @@ def tidy(db: Session, now: datetime | None = None) -> int:
             ),
         )
     ).rowcount
+    unused += db.execute(unused_photos(now, UNFINISHED)).rowcount
     # A module removed over a week ago: its folders (the database takes
     # their files with them) and the files at its top level.
     removed = select(PageModule.space_id, PageModule.id).where(

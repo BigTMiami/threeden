@@ -12,8 +12,10 @@ Status: **in progress** (Dec 10, 2026).
 - **Cycle 17 (group covers and inviting people):** on the testing server
   and TestFlight in version 0.18.0. It's waiting for you to try it (step
   17.6).
-- **Cycle 18 (small group and event pictures):** built and checked on the
-  Mac (version 0.19.0). Not yet on the testing server or TestFlight.
+- **Cycle 18 (small group and event pictures):** on the testing server and
+  TestFlight (version 0.19.0, Dec 10). Next: try it (step 18.6).
+- **Cycle 19 (your profile and picture):** built and checked on the Mac
+  (version 0.20.0).
 Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
@@ -34,7 +36,7 @@ that waits for your OK, and ends with "try it" and "review and commit".
 File paths are relative to `prod/` unless they say otherwise. Progress:
 change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exceptions
 are Cycle 14, which is 0.16.x, Cycle 16, which is 0.17.x, Cycle 17,
-which is 0.18.x, and Cycle 18, which is 0.19.x. Cycle 14 was
+which is 0.18.x, Cycle 18, which is 0.19.x, and Cycle 19, which is 0.20.x. Cycle 14 was
 built after Cycle 15 (0.15.x), and TestFlight won't take a lower version
 than one it already has.
 
@@ -1435,7 +1437,7 @@ top. It's still there after a reload, and on the other device.
 | ✅ | **18.2** Server: small cover pictures; event covers | 🤖 Claude | `make test` passes |
 | ✅ | **18.3** Website: small pictures on Home, Messages and the bell; event covers saved | 🤖 Claude | A browser check: an event's cover is still there after a reload, and Home shows the small pictures |
 | ✅ | **18.4** iPhone app: small pictures; event covers shown, added and changed | 🤖 Claude | Builds; tests pass |
-| ⬜ | **18.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.19.0 on both |
+| ✅ | **18.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.19.0 on both |
 | ⬜ | **18.6** Try it, with PBallers and Endless Tigers | 🧑 You | Works |
 | ⬜ | **18.7** Review and commit | 🧑 You | Reviewed |
 
@@ -1611,6 +1613,142 @@ people** (Cycle 17).
 8. Edit the Endless Tigers event, tap **Add a cover photo**, and save.
    Home shows its new small picture, and the website does too after it
    updates.
+
+---
+
+## Cycle 19: Your profile and picture
+
+**Planned Dec 10.** You tried to add a picture to Leo's profile on the
+testing site and got "@leo is taken." Two things were wrong:
+
+1. **The "taken" check was wrong.** The website still keeps the practice
+   demo's pretend people, and one of them is also called "leo". The check
+   found him and stopped.
+2. **Real accounts can't change their profile.** The server had no way
+   to take a new name, photo or bio. Save profile only changed that one
+   browser, and the next sign-in undid it.
+
+**Done when:** Leo adds a photo to his profile on the website and changes
+his bio. Chaz sees Leo's photo next to Leo's messages, in PBallers'
+member list and on Leo's RSVP. On his phone, Chaz sees the same photo.
+Leo changes his photo on his phone, and the website shows the new one.
+
+**In this cycle:**
+
+- **Your profile is saved on the server:** your name, username, a line
+  about you (bio), the color behind your initials, and your photo.
+  - A username someone else has gets "@name is taken" from the server.
+    The pretend demo people no longer count.
+  - Your photo is a 256 × 256 square, cut from the middle of the picture
+    you pick.
+- **Everyone signed in sees your photo** wherever your name shows up
+  with a face: chats, members, RSVPs, the bell, task assignees.
+- **The website:** Account settings > Profile saves to the server.
+- **The iPhone app:** the Me tab shows your photo, with **Edit profile**
+  to change your photo, name, username, bio and color. Faces show photos
+  in Chat, Messages, members and notifications.
+- **Your own things on Home** ("My calendar", "My list") show your photo
+  instead of your initials (Cycle 18's small pictures).
+
+**Not in this cycle:**
+
+- **Changing your email.** That needs a check that the new address is
+  yours. The website shows your email, but it can't be changed yet.
+- **"I can help with."** It stays in the practice demo only. The website
+  hides it for real accounts.
+- **Old @mentions.** If you change your username, messages that already
+  say "@leo" keep saying it.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ✅ | **19.1** Plan | 🤖 Claude | Your OK (Dec 10: "fully develop it and deploy it") |
+| ✅ | **19.2** Server: profile changes and photos | 🤖 Claude | `make test` passes |
+| ✅ | **19.3** Website: Profile saves to the server; photos everywhere | 🤖 Claude | A browser check: Leo's photo and bio are still there after a reload, and someone in his group sees the photo |
+| ✅ | **19.4** iPhone app: Edit profile; photos on faces | 🤖 Claude | Builds; tests pass |
+| ⬜ | **19.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.20.0 on both |
+| ⬜ | **19.6** Try it | 🧑 You | Works |
+| ⬜ | **19.7** Review and commit | 🧑 You | Reviewed |
+
+### Design note (step 19.1)
+
+**On the server:**
+
+- **New fields on each account:** `bio` (up to 300 characters), `color`
+  (one of the website's avatar colors, or none) and `photo_id`.
+- **Profile photos get their own table,** `account_photos`. They aren't
+  part of any group, so they don't count toward a group's space. As with
+  group files, the picture goes straight from the browser or phone to
+  storage, and is deleted from storage when its row goes.
+- **New routes:**
+
+  | Route | What it does |
+  |---|---|
+  | `PATCH /me` | Change your name, username, bio, color or photo |
+  | `POST /me/photo/uploads` | An upload link for a new photo (at most 2 MB) |
+  | `POST /me/photo/{id}/done` | The upload has finished |
+  | `GET /photos/{id}/link` | A link to a photo, for the phone |
+  | `GET /photos/{id}/open` | Opens a photo, for the website |
+
+- **Who sees a photo:** anyone signed in, like your name and username.
+- **Everywhere a person is listed** (members, RSVPs, chats, tasks,
+  notifications), they now come with `photo_id` and `color`.
+- **Tidying:** a photo that was uploaded but never used, or that was
+  replaced, is deleted.
+
+### How Cycle 19 was built (Dec 10)
+
+- **Why "@leo is taken":** the website checked usernames against every
+  person it knew, and the practice demo has a pretend Leo. For real
+  accounts, the website now only checks the username's letters. The
+  server decides whether it's taken.
+- **Server:** the routes are as planned in the design note. Photos are
+  saved under `photos/` in the same storage folder as group files, so
+  the testing server needed no AWS changes. A new photo replaces the old
+  one as soon as you save, and the old one is deleted. Migration 0015
+  adds the fields and the table.
+- **Website:** Save profile uploads a new photo first, then saves. Your
+  email shows but can't be changed. "I can help with" is hidden. Old
+  photos saved only in a browser are replaced by what the server has.
+- **iPhone app:**
+  - The Me tab shows your face, name, username and bio, with **Edit
+    profile**. A picked photo is cut to its middle square.
+  - Faces with photos show in notifications, members (and invites and
+    join requests), the Messages list, conversations, Home's group chats
+    and an event's guests.
+  - Task assignees show only names on the phone, so they have no face to
+    change.
+- **Checked:** 321 server tests (6 new), 160 iPhone tests (12 new), and
+  all 234 browser checks, including a new check,
+  `e2e/web_profile.py`.
+
+### Trying it (step 19.6)
+
+On testing.threeden.com and TestFlight 0.20.0, with Leo and someone in
+PBallers with him.
+
+**On the website, as Leo:**
+
+1. Open **Account settings**. Leo's own username no longer says "@leo is
+   taken." when he presses **Save profile**.
+2. Press the pencil on his picture, **Upload a photo**, and write a line
+   in **About you**. Press **Save profile**. Reload: both are still there.
+3. Change his username to someone else's. Saving says that username is
+   taken, and his own stays as it was.
+4. Go to **Home**. His own items ("My calendar", "My list") show his
+   photo.
+
+**As the other person:**
+
+5. On the website, open PBallers' members, its Chat, and an event Leo
+   answered. Leo's face is his photo.
+6. On the phone, the same places show his photo, and so do the bell's
+   notifications from him.
+
+**On Leo's phone:**
+
+7. Open the **Me** tab. It shows his photo and bio. Tap **Edit profile**,
+   pick a different photo, and save. The website shows the new one after
+   a reload.
 
 ---
 

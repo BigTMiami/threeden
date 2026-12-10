@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// You: your account, your signed-in devices, Sign out, and the server check.
+/// You: your profile (Edit profile, Cycle 19), your signed-in devices,
+/// Sign out, and the server check.
 struct MeView: View {
     let session: SessionModel
     let account: Account
@@ -16,10 +17,18 @@ struct MeView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name).font(.headline)
-                    Text("@\(account.username)").foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    PersonFace(account: account, size: 64)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(account.name).font(.headline)
+                        Text("@\(account.username)").foregroundStyle(.secondary)
+                        if let bio = account.bio, !bio.isEmpty {
+                            Text(bio).font(.subheadline).padding(.top, 2)
+                        }
+                    }
                 }
+                .padding(.vertical, 4)
+                NavigationLink("Edit profile") { EditProfileView(session: session, account: account) }
                 LabeledContent("Email", value: account.email)
             }
 

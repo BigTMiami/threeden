@@ -182,6 +182,11 @@ def get_storage() -> Storage | None:
     return _storage()
 
 
+def photo_key_for(account_id: object, photo_id: object) -> str:
+    """Where a profile photo is kept (Cycle 19)."""
+    return f"{get_settings().files_prefix}photos/{account_id}/{photo_id}"
+
+
 def key_for(space_id: object, file_id: object) -> str:
     """Where a file is kept: never under its name, so renaming and moving it
     only change the database."""

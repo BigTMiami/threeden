@@ -18,7 +18,44 @@ class AccountOut(BaseModel):
     username: str
     email: str
     name: str
+    bio: str = ""
+    color: str | None = None
+    photo_id: uuid.UUID | None = Field(
+        default=None, description="Your profile photo: open it with GET /photos/{id}/link"
+    )
     created_at: datetime
+
+
+COLOR = r"^#[0-9A-Fa-f]{6}$"
+
+
+class ProfileChanges(BaseModel):
+    """PATCH /me: only what's sent changes. `color: null` lets the apps pick
+    a color again; `photo_id: null` removes your photo."""
+
+    name: str | None = Field(default=None, max_length=500)
+    username: str | None = Field(default=None, max_length=100)
+    bio: str | None = Field(default=None, max_length=1000)
+    color: str | None = Field(default=None, pattern=COLOR, examples=["#3366CC"])
+    photo_id: uuid.UUID | None = Field(
+        default=None, description="A photo you uploaded (POST /me/photo/uploads), once it's done"
+    )
+
+
+class PhotoUploadIn(BaseModel):
+    size: int = Field(ge=1, description="Bytes; at most 2 MB")
+    type: str = Field(description="image/jpeg, image/png, image/webp or image/gif")
+
+
+class PhotoUploadOut(BaseModel):
+    """Send the picture to `url` as a form (POST, multipart/form-data): every
+    one of `fields`, then the picture as `file`, last. Then POST
+    /me/photo/{photo_id}/done, and save it with PATCH /me."""
+
+    photo_id: uuid.UUID
+    url: str
+    fields: dict[str, str]
+    expires_at: datetime
 
 
 class SignUpIn(BaseModel):

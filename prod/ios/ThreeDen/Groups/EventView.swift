@@ -99,8 +99,11 @@ struct EventView: View {
                 }
                 ForEach(rows, id: \.0) { answer, people in
                     LabeledContent(answer == .no ? "Can’t go" : answer.label) {
-                        Text(people.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
-                            .joined(separator: ", "))
+                        HStack(spacing: 8) {
+                            FaceStack(people: people)
+                            Text(people.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
+                                .joined(separator: ", "))
+                        }
                     }
                 }
             }
