@@ -22,7 +22,7 @@ const browser = Object.fromEntries([
 
 export default [
   {
-    files: ['js/**/*.js', 'hello.js', 'tests/**/*.js'],
+    files: ['js/**/*.js', 'hello.js', 'set-password.js', 'tests/**/*.js'],
     // 2025: import attributes, for the shared JSON files (js/state/permissions.js).
     languageOptions: { ecmaVersion: 2025, sourceType: 'module', globals: browser },
     rules: {

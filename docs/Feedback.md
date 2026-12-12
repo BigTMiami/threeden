@@ -11,3 +11,5 @@ This document is for review with Leo, not a todo list for tasks.  Do not include
     * Should there be direct chats between users, or just in groups?
 
 * Overall, iPhone app is pretty different from web interface.  It needs work, but I am not sure if the goal is to make it look like the web (then why have it at all, except for push notifications).  I think it should be reviewed with what you want
+
+* My tasks location on iphone app in me is weird?

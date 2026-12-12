@@ -34,6 +34,11 @@ class Account(Base):
     notification_settings: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # The admin site (docs/dev_plan_admin.md): a site admin may sign in to
+    # it. Only set from the server's terminal (app/tools/make_admin.py).
+    is_site_admin: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    # Suspended by an admin: can't sign in, and nothing is deleted.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

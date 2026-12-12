@@ -12,6 +12,9 @@
 #   HTTP_PORT      80 on the server, 8081 locally: the redirect to HTTPS.
 #                  (No https_port: the site's port comes from SITE_ADDRESS,
 #                  and the redirect then keeps it, e.g. :8443)
+#   ADMIN_ADDRESS  the admin site (docs/dev_plan_admin.md):
+#                  admin.testing.threeden.com on the server (its DNS name
+#                  comes from admin_setup.sh), admin.localhost:8443 locally
 #   HSTS_MAX_AGE   a year on the server; 0 locally, so a browser doesn't
 #                  remember "HTTPS only" for localhost and break the dev
 #                  stack's plain http://localhost:8080
@@ -31,6 +34,11 @@
 	}
 
 	encode zstd gzip
+
+	# The admin site's API answers only on the admin site's address.
+	handle /api/admin/* {
+		respond 404
+	}
 
 	handle /api/* {
 		reverse_proxy api:8000
@@ -58,6 +66,41 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		# Don't say which server this is (audit items 19 and 20).
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+
+# The admin site: its own address, its own pages, and only /api/admin/*.
+{$ADMIN_ADDRESS} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	encode zstd gzip
+
+	handle /api/admin/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv/admin
+		header Cache-Control no-cache
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age={$HSTS_MAX_AGE:31536000}"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'"
+		# Search engines: not this one.
+		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
 

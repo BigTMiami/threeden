@@ -63,6 +63,20 @@ address, so the Mac may look for the old one for up to 5 minutes.
 certificate Caddy had, so Let's Encrypt isn't asked again. Let's Encrypt
 allows five certificates for one name a week.
 
+## The admin site (once)
+
+See [docs/dev_plan_admin.md](../../../docs/dev_plan_admin.md).
+
+```sh
+./admin_setup.sh testing --check   # what's there (the cost-tag look costs a cent)
+./admin_setup.sh testing           # its DNS name, a read-only AWS key, cost tags
+# then deploy, then:
+./ssh.sh testing make-admin tony   # who may sign in at https://admin.testing.threeden.com
+```
+
+Make the DNS name before the first deploy that has the admin site. Without
+it, Caddy keeps failing to get that site's certificate.
+
 ## Updating it
 
 ```sh
@@ -128,6 +142,7 @@ The database's own password is set when its volume is first made, so a new
 | `instances/testing.json` | EC2_AFM's settings: t4g.small, IMDSv2, a 20 GB encrypted disk, the Elastic IP and DNS name |
 | `env/testing.env` | settings that aren't secret, for these scripts and the server |
 | `aws_groundwork.sh`, `make_secrets.sh` | the AWS pieces and secrets, once |
+| `admin_setup.sh` | the admin site's DNS name, read-only AWS key and cost tags, once |
 | `refresh_ami.sh`, `setup_instance.sh`, `steps/01–12` | a new server |
 | `deploy.sh`, `steps/deploy_*` | updating it, and going back |
 | `backup_now.sh`, `status.sh`, `ssh.sh`, `ssh_allow_my_ip.sh` | looking after it |

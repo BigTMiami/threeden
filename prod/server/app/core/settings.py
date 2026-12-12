@@ -56,6 +56,28 @@ class Settings(BaseSettings):
     files_secret_access_key: str = ""
     aws_region: str = "us-east-1"
 
+    # The admin site (docs/dev_plan_admin.md).
+    # Its address, for links in the warning and weekly emails.
+    admin_url: str = "http://localhost:8090"
+    # The switch at the top of the admin site: "Testing=https://…,Production=https://…".
+    admin_sites: str = ""
+    # Charts' days and the weekly email (Mondays at 8:00) use this time zone.
+    admin_time_zone: str = "America/New_York"
+    # How long an admin sign-in lasts.
+    admin_session_hours: int = 8
+    # A read-only AWS key for the Infrastructure page (admin_setup.sh). With
+    # none, the page shows what the server knows by itself, and says AWS
+    # isn't connected.
+    admin_aws_access_key_id: str = ""
+    admin_aws_secret_access_key: str = ""
+    # What it looks at in AWS.
+    backup_bucket: str = ""
+    admin_instance_name: str = ""  # the EC2 instance's Name tag, "3den testing"
+    budget_usd: float = 30.0
+    # The certificate's address (empty: no HTTPS here, as on a Mac). Caddy
+    # is asked as "web:443", by this name.
+    site_address: str = ""
+
     @property
     def is_development(self) -> bool:
         return self.app_env == "development"
@@ -74,6 +96,12 @@ class Settings(BaseSettings):
         https://localhost:8443 (make prod-local) would quietly sign the dev
         stack's page out after every sign-in."""
         return "__Host-threeden_session" if self.cookie_secure else "threeden_dev_session"
+
+    @property
+    def admin_cookie_name(self) -> str:
+        """The admin site's own sign-in cookie: separate from the 3den
+        site's, so signing in to one never signs you in to the other."""
+        return "__Host-threeden_admin" if self.cookie_secure else "threeden_dev_admin"
 
     @property
     def allowed_origins(self) -> set[str]:

@@ -4,6 +4,7 @@
 !shared/version.json
 !shared/permissions.json
 !web/
+!admin/
 # The web app's checks and packages, not served
 web/node_modules/
 web/tests/

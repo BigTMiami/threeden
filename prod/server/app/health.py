@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.admin.watch import note_version
 from app.core.db import get_db
 from app.core.settings import get_settings
 from app.core.version import VERSION
@@ -26,4 +27,8 @@ def health(response: Response, db: Annotated[Session, Depends(get_db)]) -> dict[
     except SQLAlchemyError:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "degraded", "database": "unavailable", **about}
+    try:
+        note_version(db)  # for the admin site's list of deploys
+    except SQLAlchemyError:
+        db.rollback()
     return {"status": "ok", "database": "ok", **about}

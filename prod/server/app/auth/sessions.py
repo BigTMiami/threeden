@@ -13,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.accounts.models import Account
+from app.admin import activity
 from app.auth.models import AuthSession
 from app.core.db import get_db
 from app.core.settings import get_settings
@@ -26,10 +27,20 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_session(db: Session, account: Account, client: str, device_name: str) -> str:
-    """Start a session and return its token (shown once, never stored)."""
+def create_session(
+    db: Session,
+    account: Account,
+    client: str,
+    device_name: str,
+    lasts: timedelta | None = None,
+    app_version: str | None = None,
+) -> str:
+    """Start a session and return its token (shown once, never stored).
+    It lasts SESSION_DAYS, or `lasts` (the admin site's 8 hours)."""
     token = secrets.token_urlsafe(32)
     now = datetime.now(UTC)
+    if lasts is None:
+        lasts = timedelta(days=get_settings().session_days)
     db.add(
         AuthSession(
             account_id=account.id,
@@ -38,9 +49,11 @@ def create_session(db: Session, account: Account, client: str, device_name: str)
             device_name=device_name[:100],
             created_at=now,
             last_used_at=now,
-            expires_at=now + timedelta(days=get_settings().session_days),
+            expires_at=now + lasts,
+            app_version=(app_version or "").strip()[:20] or None,
         )
     )
+    activity.note(db, account.id, client, now)
     return token
 
 
@@ -126,15 +139,27 @@ def _unauthorized() -> HTTPException:
     )
 
 
-def _auth_from(request: Request, db: Session) -> Auth | None:
-    token = token_from(request)
-    session = find_session(db, token) if token else None
-    if session is None:
-        return None
+def touch(db: Session, session: AuthSession, request: Request) -> None:
+    """Note that the session was used: last_used_at, the day's activity
+    (app/admin/activity.py) and the app's version. At most every 5 minutes."""
     now = datetime.now(UTC)
     if now - session.last_used_at > TOUCH_EVERY:
         session.last_used_at = now
+        version = request.headers.get("x-client-version", "").strip()[:20]
+        if version:
+            session.app_version = version
+        activity.note(db, session.account_id, session.client, now)
         db.commit()
+
+
+def _auth_from(request: Request, db: Session) -> Auth | None:
+    token = token_from(request)
+    session = find_session(db, token) if token else None
+    # An admin site sign-in only works there (app/admin/access.py), and a
+    # suspended account doesn't work anywhere.
+    if session is None or session.client == "admin" or session.account.suspended_at is not None:
+        return None
+    touch(db, session, request)
     return Auth(account=session.account, session=session)
 
 

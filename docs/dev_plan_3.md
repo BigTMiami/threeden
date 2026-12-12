@@ -14,8 +14,13 @@ Status: **in progress** (Dec 10, 2026).
   17.6).
 - **Cycle 18 (small group and event pictures):** on the testing server and
   TestFlight (version 0.19.0, Dec 10). Next: try it (step 18.6).
-- **Cycle 19 (your profile and picture):** built and checked on the Mac
-  (version 0.20.0).
+- **Cycle 19 (your profile and picture):** on the testing server and
+  TestFlight (version 0.20.0, Dec 10). Next: try it (step 19.6).
+- **Cycle 20 (delete my account):** planned (Dec 10). Apple needs it.
+  Next: the design note (step 20.1). The server's part (deleting an
+  account) was built with the admin site, which uses it.
+- **The admin site (0.21.0):** built on your Mac (Dec 11), not deployed.
+  See [dev_plan_admin.md](dev_plan_admin.md).
 Outlined in step 10.6 of
 [dev_plan_notifications.md](dev_plan_notifications.md).
 
@@ -36,7 +41,7 @@ that waits for your OK, and ends with "try it" and "review and commit".
 File paths are relative to `prod/` unless they say otherwise. Progress:
 change ⬜ to ✅. Versions: 0.11.x is Cycle 11, and so on. The exceptions
 are Cycle 14, which is 0.16.x, Cycle 16, which is 0.17.x, Cycle 17,
-which is 0.18.x, Cycle 18, which is 0.19.x, and Cycle 19, which is 0.20.x. Cycle 14 was
+which is 0.18.x, Cycle 18, which is 0.19.x, Cycle 19, which is 0.20.x, and Cycle 20, which is 0.22.x (the admin site, [dev_plan_admin.md](dev_plan_admin.md), took 0.21.x). Cycle 14 was
 built after Cycle 15 (0.15.x), and TestFlight won't take a lower version
 than one it already has.
 
@@ -1665,7 +1670,7 @@ Leo changes his photo on his phone, and the website shows the new one.
 | ✅ | **19.2** Server: profile changes and photos | 🤖 Claude | `make test` passes |
 | ✅ | **19.3** Website: Profile saves to the server; photos everywhere | 🤖 Claude | A browser check: Leo's photo and bio are still there after a reload, and someone in his group sees the photo |
 | ✅ | **19.4** iPhone app: Edit profile; photos on faces | 🤖 Claude | Builds; tests pass |
-| ⬜ | **19.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.20.0 on both |
+| ✅ | **19.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.20.0 on both |
 | ⬜ | **19.6** Try it | 🧑 You | Works |
 | ⬜ | **19.7** Review and commit | 🧑 You | Reviewed |
 
@@ -1752,6 +1757,54 @@ PBallers with him.
 
 ---
 
+## Cycle 20: Delete my account
+
+**Planned Dec 10.** Apple says that if people can make an account in an
+app, they must also be able to delete it in that app. A link to email us
+isn't enough. 3den can't delete an account yet, so Apple's review could
+turn down a build, either for TestFlight's outside testers or for the App
+Store.
+
+**Done when:** Chaz deletes his account on his phone. He can't sign in
+any more, and his username is free for someone else. PBallers still works
+for Leo: Chaz is gone from its members, and his old messages say they're
+from a deleted account. The same works on the website.
+
+**In this cycle:**
+
+- **A "Delete my account" button,** on the website (Account settings) and
+  in the iPhone app (Me tab). It's easy to find, as Apple asks.
+  - You type your password to confirm, so someone holding your unlocked
+    phone can't do it.
+  - It says plainly what will go and what will stay.
+- **What goes:** your profile, photo, sign-ins on every device, your phone's
+  push sign-up, your notifications, your own calendar and list, and your
+  place in every group.
+- **Groups you own:** you hand each one to someone else first, or delete
+  it. A group with only you in it is deleted with your account.
+- **What stays, so groups still make sense:** your messages, posts and
+  files in groups. They show "Deleted account" instead of your name and
+  face.
+
+**Decided (Dec 11):**
+
+1. **Right away.** There's no waiting period. Once you confirm, the
+   account is gone.
+2. **Your messages and posts stay,** marked "Deleted account", so a
+   group's conversations don't have holes in them.
+
+| | Step | Who | Done when |
+|---|---|---|---|
+| ⬜ | **20.1** Design note | 🤖 Claude | Your OK |
+| ⬜ | **20.2** Server: delete an account | 🤖 Claude | `make test` passes |
+| ⬜ | **20.3** Website: Delete my account | 🤖 Claude | A browser check: Chaz deletes his account, can't sign in, and Leo sees "Deleted account" in PBallers' Chat |
+| ⬜ | **20.4** iPhone app: Delete my account | 🤖 Claude | Builds; tests pass |
+| ⬜ | **20.5** Deploy to the testing server and TestFlight | 🤖 Claude | 0.22.0 on both |
+| ⬜ | **20.6** Try it | 🧑 You | Works |
+| ⬜ | **20.7** Review and commit | 🧑 You | Reviewed |
+
+---
+
 ## After this plan
 
 Candidates for dev_plan_4.md, besides each cycle's "next plan" list:
@@ -1763,3 +1816,5 @@ Candidates for dev_plan_4.md, besides each cycle's "next plan" list:
 - **Search and Explore,** and the rest of **Safety:** reports, a moderation
   queue, and child accounts.
 - **Android,** once the API settles.
+- **An admin site:** servers, costs, people, usage and features. Built
+  on your Mac (Dec 11): [dev_plan_admin.md](dev_plan_admin.md).

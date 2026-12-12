@@ -29,6 +29,11 @@
 #   FILES_BUCKET, FILES_PREFIX, AWS_REGION   where the group's files go (the API
 #                         and worker; empty: Files isn't set up, as for make prod-local)
 #   FILES_ACCESS_KEY_ID, FILES_SECRET_ACCESS_KEY   from Parameter Store (files_setup.sh)
+#   ADMIN_ADDRESS         the admin site's address (Caddy; docs/dev_plan_admin.md)
+#   ADMIN_SITES           the admin site's switch: "Testing=https://…,Production=https://…"
+#   ADMIN_AWS_ACCESS_KEY_ID, ADMIN_AWS_SECRET_ACCESS_KEY   a read-only AWS key for
+#                         the Infrastructure page, from Parameter Store (admin_setup.sh)
+#   BACKUP_BUCKET, ADMIN_INSTANCE_NAME, BUDGET_USD   what that page looks at
 #
 # Differences from compose.yaml: the `prod` API stage (no dev packages, no
 # --reload, two workers, code baked in), a web image with the site baked in,
@@ -37,6 +42,40 @@
 x-logging: &logging
   driver: json-file
   options: { max-size: 10m, max-file: "3" } # audit item 34
+
+# Settings the API and the worker share.
+# The group's files, in S3 (docs/dev_plan_files.md). The key reaches only
+# that bucket; it comes from Parameter Store (files_setup.sh).
+x-files: &files
+  FILES_BUCKET: ${FILES_BUCKET:-}
+  FILES_PREFIX: ${FILES_PREFIX:-}
+  AWS_REGION: ${AWS_REGION:-us-east-1}
+  FILES_ACCESS_KEY_ID: ${FILES_ACCESS_KEY_ID:-}
+  FILES_SECRET_ACCESS_KEY: ${FILES_SECRET_ACCESS_KEY:-}
+
+# Email through Amazon SES (step 9.6). With no SMTP_HOST, nothing is sent:
+# the worker marks those jobs "skipped", and the admin site shows password
+# links instead of emailing them. The user name and password come from
+# Parameter Store (ses_setup.sh makes them).
+x-mail: &mail
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-3den <notifications@threeden.com>}
+
+# The admin site (docs/dev_plan_admin.md). The AWS key is read-only, from
+# Parameter Store (admin_setup.sh); with none, the Infrastructure page shows
+# only what the server knows by itself.
+x-admin: &admin
+  ADMIN_URL: https://${ADMIN_ADDRESS:-admin.localhost}
+  ADMIN_SITES: ${ADMIN_SITES:-}
+  ADMIN_AWS_ACCESS_KEY_ID: ${ADMIN_AWS_ACCESS_KEY_ID:-}
+  ADMIN_AWS_SECRET_ACCESS_KEY: ${ADMIN_AWS_SECRET_ACCESS_KEY:-}
+  BACKUP_BUCKET: ${BACKUP_BUCKET:-}
+  ADMIN_INSTANCE_NAME: ${ADMIN_INSTANCE_NAME:-}
+  BUDGET_USD: ${BUDGET_USD:-30}
+  SITE_ADDRESS: ${SITE_ADDRESS:?set in the env file}
 
 services:
   db:
@@ -79,14 +118,9 @@ services:
       # Trust Caddy's X-Forwarded-For, so rate limits see each visitor's
       # address. Safe because only Caddy can reach the API.
       FORWARDED_ALLOW_IPS: "*"
-      # The group's files, in S3 (docs/dev_plan_files.md). The key reaches
-      # only that bucket; it comes from Parameter Store (files_setup.sh).
-      <<: &files
-        FILES_BUCKET: ${FILES_BUCKET:-}
-        FILES_PREFIX: ${FILES_PREFIX:-}
-        AWS_REGION: ${AWS_REGION:-us-east-1}
-        FILES_ACCESS_KEY_ID: ${FILES_ACCESS_KEY_ID:-}
-        FILES_SECRET_ACCESS_KEY: ${FILES_SECRET_ACCESS_KEY:-}
+      # Links the API makes (password links, invite links on the admin site).
+      PUBLIC_URL: https://${SITE_ADDRESS:?set in the env file}
+      <<: [*files, *mail, *admin]
     # No ports: Caddy reaches it as api:8000.
     depends_on:
       db: { condition: service_healthy }
@@ -116,20 +150,13 @@ services:
       APP_ENV: ${APP_ENV:?set in the env file}
       # Links in emails point here.
       PUBLIC_URL: https://${SITE_ADDRESS:?set in the env file}
-      # Email through Amazon SES (step 9.6). With no SMTP_HOST, the worker
-      # sends no email and marks those jobs "skipped". The user name and
-      # password come from Parameter Store (ses_setup.sh makes them).
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-3den <notifications@threeden.com>}
       # Pushes through Apple (step 9.9). With no key, push jobs are "skipped".
       APNS_KEY: ${APNS_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
-      # Deletes files from S3 once they're deleted here.
-      <<: *files
+      # Email (x-mail), deleting files from S3 once they're deleted here
+      # (x-files), and the admin site's warnings and weekly email (x-admin).
+      <<: [*files, *mail, *admin]
     depends_on:
       db: { condition: service_healthy }
     # Alive: it touched /tmp/worker-alive in the last minute.
@@ -153,6 +180,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set in the env file}
+      ADMIN_ADDRESS: ${ADMIN_ADDRESS:-admin.localhost}
       ACME_EMAIL: ${ACME_EMAIL:?set in the env file}
       ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
       HTTP_PORT: ${HTTP_PORT:-80}

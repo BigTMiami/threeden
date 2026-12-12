@@ -19,7 +19,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -100,6 +100,10 @@ def load(db: Session, data: dict[str, Any], password: str = DEFAULT_PASSWORD) ->
         ["id"],
         ["username", "email", "name", "password_hash"],
     )
+    # Development demo only: Leo is a site admin, so he can sign in to the
+    # admin site (docs/dev_plan_admin.md) and the browser check
+    # (e2e/web_admin.py) can too.
+    db.execute(update(Account).where(Account.username == "leo").values(is_site_admin=True))
 
     items = 0
     for space in data["spaces"]:

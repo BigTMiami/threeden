@@ -1,6 +1,9 @@
 """The worker: sends notification emails and pushes, and task reminders
 (once a minute), and deletes files from storage once they're deleted here
-(app/files/tidy.py). `python -m app.worker`.
+(app/files/tidy.py). For the admin site (docs/dev_plan_admin.md) it notes
+that it's alive (each minute), sends warning emails (every 15 minutes) and
+the Monday summary, and tidies old activity and errors (hourly).
+`python -m app.worker`.
 
 It runs in its own container, with the API's code. The API adds jobs to the
 `jobs` table and sends a Postgres NOTIFY when it does, so the worker wakes
@@ -19,6 +22,8 @@ from pathlib import Path
 import psycopg
 from sqlalchemy.engine import make_url
 
+from app.admin import activity, alerts, infra, watch
+from app.auth import password_links
 from app.core.db import SessionLocal
 from app.core.settings import get_settings
 from app.files import tidy as files
@@ -27,7 +32,8 @@ from app.notifications.notify import WAKE_WORKER
 from app.tasks import reminders
 
 LOOK_EVERY = 10  # seconds
-REMIND_EVERY = 60  # task reminders (Remind me)
+REMIND_EVERY = 60  # task reminders (Remind me), and "the worker is alive"
+ADMIN_EVERY = 15 * 60  # the admin site's warnings (app/admin/alerts.py)
 TIDY_EVERY = 60 * 60
 # Touched on every pass, so the container's health check can tell it's alive.
 ALIVE = Path("/tmp/worker-alive")
@@ -65,6 +71,7 @@ def main() -> None:
     log.info("worker started; listening on %r", channel)
     last_tidy = 0.0
     last_remind = 0.0
+    last_admin = 0.0
     try:
         with psycopg.connect(_listen_url(), autocommit=True) as listener:
             listener.execute(f"LISTEN {channel}")
@@ -76,7 +83,13 @@ def main() -> None:
                             sent = reminders.send_due(db)
                             if sent:
                                 log.info("sent %d task reminder(s)", sent)
+                            infra.note_worker_alive(db)
                             last_remind = time.monotonic()
+                        if time.monotonic() - last_admin > ADMIN_EVERY:
+                            last_admin = time.monotonic()
+                            emailed = alerts.check(db) + alerts.weekly(db)
+                            if emailed:
+                                log.info("sent %d admin email(s)", emailed)
                         ran = delivery.run_due(db)
                         if ran:
                             log.info("ran %d job(s)", ran)
@@ -86,6 +99,9 @@ def main() -> None:
                         if time.monotonic() - last_tidy > TIDY_EVERY:
                             delivery.tidy(db)
                             files.tidy(db)
+                            activity.summarize_old(db)
+                            watch.tidy(db)
+                            password_links.tidy(db)
                             last_tidy = time.monotonic()
                 except Exception:
                     # For example, the tables aren't made yet (the worker can

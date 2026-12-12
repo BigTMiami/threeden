@@ -139,6 +139,7 @@ struct ServerTransport: ClientTransport {
         for field in request.headerFields {
             urlRequest.addValue(field.value, forHTTPHeaderField: field.name.canonicalName)
         }
+        urlRequest.setValue(AppConfig.version, forHTTPHeaderField: "X-Client-Version")
         if let token = api.tokens.token {
             urlRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }

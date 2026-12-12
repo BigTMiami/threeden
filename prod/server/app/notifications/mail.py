@@ -148,3 +148,64 @@ def send(db: Session, notification: Notification) -> str:
             smtp.login(settings.smtp_username, settings.smtp_password)
         smtp.send_message(message)
     return "sent"
+
+
+def compose(
+    to_name: str,
+    to_email: str,
+    subject: str,
+    lines: list[str],
+    button: tuple[str, str] | None = None,
+    footer: str = "Please don’t reply: this address has no inbox.",
+) -> EmailMessage:
+    """A plain email in 3den's look, for things that aren't notifications:
+    password links, and the admin site's warnings and weekly summary. Each
+    line is a paragraph; `button` is (url, label)."""
+    settings = get_settings()
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings.mail_from
+    message["To"] = Address(display_name=to_name, addr_spec=to_email)
+    message["Date"] = formatdate(localtime=False)
+    message["Message-ID"] = make_msgid(domain=settings.mail_from.rsplit("@", 1)[-1].strip("> "))
+    message["Auto-Submitted"] = "auto-generated"
+    message["X-Auto-Response-Suppress"] = "All"
+    text = "\n\n".join(lines)
+    if button:
+        text += f"\n\n{button[1]}: {button[0]}"
+    message.set_content(f"{text}\n\n--\n{footer}\n")
+    e = html.escape
+    paragraphs = "".join(f'<p style="{TEXT}">{e(line)}</p>' for line in lines)
+    action = (
+        f'<p style="margin:0 0 24px"><a href="{e(button[0])}" style="{BUTTON}">'
+        f"{e(button[1])}</a></p>"
+        if button
+        else ""
+    )
+    message.add_alternative(
+        f"""<!doctype html>
+<html><body style="{PAGE}">
+<div style="{CARD}">
+<p style="{BRAND}">3den</p>
+{paragraphs}
+{action}
+<p style="{SMALL}">{e(footer)}</p>
+</div></body></html>
+""",
+        subtype="html",
+    )
+    return message
+
+
+def deliver(message: EmailMessage) -> bool:
+    """Send it now. False when email isn't set up here (no SMTP_HOST).
+    Raises if the mail server fails."""
+    settings = get_settings()
+    if not settings.smtp_host:
+        return False
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+        if settings.smtp_username:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(settings.smtp_username, settings.smtp_password)
+        smtp.send_message(message)
+    return True

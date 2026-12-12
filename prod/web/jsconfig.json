@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["js/**/*.js", "hello.js"]
+  "include": ["js/**/*.js", "hello.js", "set-password.js"]
 }

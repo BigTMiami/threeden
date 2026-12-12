@@ -95,6 +95,8 @@ struct APIClient: Sendable {
     private func get(_ path: String) -> URLRequest {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Which version of the app this is, for the admin site's Usage page.
+        request.setValue(AppConfig.version, forHTTPHeaderField: "X-Client-Version")
         if let token = tokens.token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }

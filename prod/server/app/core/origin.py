@@ -40,7 +40,10 @@ def origin_problem(headers: dict[str, str]) -> str | None:
     settings = get_settings()
     origin = headers.get("origin")
     if origin is None:
-        if has_session_cookie(headers.get("cookie", ""), settings.session_cookie_name):
+        cookies = headers.get("cookie", "")
+        if has_session_cookie(cookies, settings.session_cookie_name) or has_session_cookie(
+            cookies, settings.admin_cookie_name
+        ):
             return "Missing Origin header."
         return None
     origin = origin.rstrip("/")

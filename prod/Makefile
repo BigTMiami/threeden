@@ -7,7 +7,7 @@ RUN_API := $(COMPOSE) run --rm api
 # (threeden-prodlocal, named in infra/prodlocal.env), next to the dev stack.
 PROD_LOCAL := $(COMPOSE) --env-file infra/prodlocal.env -f compose.prod.yaml
 
-.PHONY: help up down build logs migrate revision openapi test e2e make-account psql seed reset-db check check-server check-web check-infra format prod-local prod-local-account prod-local-down ios ios-build ios-test ios-icon
+.PHONY: help up down build logs migrate revision openapi test e2e make-account psql seed reset-db check check-server check-web check-infra format make-admin prod-local prod-local-account prod-local-down ios ios-build ios-test ios-icon
 
 help: ## list the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -42,6 +42,10 @@ e2e: seed ## browser checks of the web app against the running stack (Chromium, 
 
 make-account: ## make an account from the terminal (asks for each field; works when sign-up is invite-only)
 	$(COMPOSE) exec api python -m app.tools.make_account
+
+make-admin: ## make someone a site admin, who can then sign in to the admin site at http://localhost:8090: make make-admin u=leo (u="--remove leo" to undo, u=--list to list)
+	@test -n "$(u)" || (echo 'usage: make make-admin u=leo' && exit 1)
+	$(COMPOSE) exec api python -m app.tools.make_admin $(u)
 
 psql: ## a database prompt
 	$(COMPOSE) exec db psql -U threeden threeden

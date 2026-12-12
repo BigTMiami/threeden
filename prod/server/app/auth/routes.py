@@ -34,6 +34,7 @@ DB = Annotated[Session, Depends(get_db)]
 
 WRONG_LOGIN = "That username or email and password don’t match."
 INVITE_ONLY = "3den is invite-only for now. Ask someone in a group for an invite link."
+SUSPENDED = "This account is turned off for now. Ask the people who run 3den about it."
 
 
 def client_ip(request: Request) -> str:
@@ -55,7 +56,9 @@ def _start(
         )
     else:
         name = clean_device_name(device_name) or f"3den app ({client})"
-    token = create_session(db, account, client, name)
+    token = create_session(
+        db, account, client, name, app_version=request.headers.get("x-client-version")
+    )
     db.commit()
     out = AccountOut.model_validate(account)
     if client == "web":
@@ -103,7 +106,7 @@ def sign_up(body: SignUpIn, request: Request, response: Response, db: DB) -> Sig
     return signed_in.model_copy(update={"joined": joined})
 
 
-@router.post("/signin")
+@router.post("/signin", responses=errors(401, 403, 429))
 def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> SignedIn:
     """Sign in with a username (or @username) or email, and a password."""
     login = rules.normalize_username(body.login)
@@ -117,6 +120,8 @@ def sign_in(body: SignInIn, request: Request, response: Response, db: DB) -> Sig
     if not passwords.check_password(body.password, account.password_hash if account else None):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=WRONG_LOGIN)
     assert account is not None
+    if account.suspended_at is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=SUSPENDED)
 
     if passwords.needs_rehash(account.password_hash):
         account.password_hash = passwords.hash_password(body.password)

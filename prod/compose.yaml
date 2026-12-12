@@ -129,9 +129,11 @@ services:
     image: caddy:2
     ports:
       - "8080:8080" # open to your Wi-Fi so your iPhone can reach it
+      - "127.0.0.1:8090:8090" # the admin site: this Mac only
     volumes:
       - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./web:/srv/web:ro
+      - ./admin:/srv/admin:ro
       # Caddy serves only the shared files the browser reads (infra/Caddyfile).
       - ./shared:/srv/shared:ro
     depends_on:

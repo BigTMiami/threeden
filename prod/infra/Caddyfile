@@ -1,8 +1,14 @@
-# One site: /api/* goes to FastAPI, everything else is the web app's static files.
-# See docs/development_setup.md §6.
+# Two sites. :8080 is 3den: /api/* goes to FastAPI, everything else is the
+# web app's static files (docs/development_setup.md §6). :8090 is the admin
+# site (docs/dev_plan_admin.md): only /api/admin/* and its own pages.
 
 :8080 {
 	encode zstd gzip
+
+	# The admin site's API answers only on the admin site's address.
+	handle /api/admin/* {
+		respond 404
+	}
 
 	handle /api/* {
 		reverse_proxy api:8000
@@ -39,5 +45,26 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+:8090 {
+	encode zstd gzip
+
+	handle /api/admin/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv/admin
+		header Cache-Control no-cache
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'"
 	}
 }

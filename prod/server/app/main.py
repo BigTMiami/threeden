@@ -10,6 +10,12 @@ from fastapi.routing import APIRoute
 from app import health
 from app.accounts import photos
 from app.accounts import routes as me
+from app.admin import access as admin_access
+from app.admin import infra as admin_infra
+from app.admin import people as admin_people
+from app.admin import stats as admin_stats
+from app.admin.watch import ErrorsMiddleware
+from app.auth import password_links
 from app.auth import routes as auth
 from app.board import routes as board
 from app.chat import routes as chat
@@ -77,10 +83,13 @@ def openapi() -> dict:
 app.openapi = openapi  # type: ignore[method-assign]
 
 app.add_middleware(OriginCheckMiddleware)
+# Outermost: notes requests that fail with a 500 (app/admin/watch.py).
+app.add_middleware(ErrorsMiddleware)
 
 app.include_router(health.router)
 app.include_router(hello.router)
 app.include_router(auth.router)
+app.include_router(password_links.router)
 app.include_router(me.router)
 app.include_router(me.people)
 app.include_router(photos.router)
@@ -99,3 +108,9 @@ app.include_router(forum.router)
 app.include_router(files.router)
 app.include_router(notifications.router)
 app.include_router(live.router)
+# The admin site (docs/dev_plan_admin.md). Not in the API description
+# (shared/openapi.json): the apps never use it.
+app.include_router(admin_access.router)
+app.include_router(admin_people.router)
+app.include_router(admin_stats.router)
+app.include_router(admin_infra.router)
